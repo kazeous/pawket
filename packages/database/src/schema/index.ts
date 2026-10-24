@@ -2,6 +2,8 @@ export { systemOutbox } from "./system-outbox.js";
 export {
   NOTIFICATION_KINDS, NOTIFICATION_CATEGORIES, OPTIONAL_EMAIL_CATEGORIES, NOTIFICATION_CHANNELS,
   NOTIFICATION_CLOCKS, NOTIFICATION_SUBJECT_TYPES, notifications, notificationPreferences, notificationReminders,
+  DISCORD_CATEGORIES, DISCORD_UNREACHABLE_REASONS, DISCORD_DELIVERY_STATES, DISCORD_DELIVERY_FAILURES,
+  notificationDiscordLinks, notificationDiscordLinkAttempts, notificationDiscordDeliveries,
 } from "./notifications.js";
 export { trustEnforcementPauses, trustPolicyRevisions, trustPolicyCurrent, trustPenalties, trustPenaltyEvents, trustReports, trustContentHides, trustHelpLinks, trustHelpSessions, trustHelpLinkRequests, trustAppeals } from "./trust-enforcement.js";
 export { commissionProposals, commissionDisputes, commissionDisputeStatements, commissionRulings, commissionRulingCorrections, commissionLatePaymentClaims, commissionResolutionPauses } from "./resolutions.js";
