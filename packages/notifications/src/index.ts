@@ -35,3 +35,5 @@ export {
   DISCORD_CATEGORIES, DISCORD_UNREACHABLE_REASONS, DISCORD_DELIVERY_STATES, DISCORD_DELIVERY_FAILURES,
   NOTIFICATION_DISCORD_POLICY, isDiscordCategory, type NotificationsDiscordMode, type DiscordCategory, type DiscordUnreachableReason,
 } from "./discord/policy.js";
+export { createDiscordClient, type DiscordClient, type DiscordFailure, type DiscordResult } from "./discord/client.js";
+export { createDiscordLinkService, type DiscordLinkService, type DiscordLinkView, type DiscordLinkResult, type DiscordLinkOutcome } from "./discord/link-service.js";
