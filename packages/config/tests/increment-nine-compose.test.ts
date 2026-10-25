@@ -5,8 +5,12 @@ const compose = readFileSync(new URL("../../../compose.prod.yaml", import.meta.u
 const service = (name: string) => { const start = compose.indexOf(`\n  ${name}:\n`); const next = compose.slice(start + 1).search(/\n  [a-z][a-z0-9-]*:\n/u); return compose.slice(start, next < 0 ? undefined : start + 1 + next); };
 
 describe("production compose for Discord notifications", () => {
-  test("web and worker ship NOTIFICATIONS_DISCORD_MODE disabled", () => {
-    for (const name of ["web", "worker"]) expect(service(name)).toMatch(/^      NOTIFICATIONS_DISCORD_MODE: disabled$/mu);
+  test("web and worker enable NOTIFICATIONS_DISCORD_MODE together with NOTIFICATIONS_MODE (owner decision 2026-10-25)", () => {
+    for (const name of ["web", "worker"]) {
+      // Discord delivery rides on Stage A notices, so a service never enables it alone (B8).
+      expect(service(name)).toMatch(/^      NOTIFICATIONS_DISCORD_MODE: enabled$/mu);
+      expect(service(name)).toMatch(/^      NOTIFICATIONS_MODE: enabled$/mu);
+    }
     expect(readFileSync(new URL("../../../.env.example", import.meta.url), "utf8")).toMatch(/^NOTIFICATIONS_DISCORD_MODE=disabled\r?$/mu);
   });
   test("only web receives the client id, client secret and guild id", () => {

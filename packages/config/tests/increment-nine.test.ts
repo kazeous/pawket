@@ -98,14 +98,14 @@ describe("notification controls", () => {
     expect(parseServerEnv({ ...base, ...storage, COMMISSION_PAYMENTS_MODE: payments, NOTIFICATIONS_MODE: "enabled" }))
       .toMatchObject({ COMMISSION_PAYMENTS_MODE: payments, NOTIFICATIONS_MODE: "enabled" });
   });
-  test("delivery surfaces keep notifications disabled", () => {
+  test("local and CI defaults keep notifications disabled; production enables them by owner decision 2026-10-25", () => {
     const root = new URL("../../../", import.meta.url);
     expect(readFileSync(new URL(".env.example", root), "utf8")).toContain("NOTIFICATIONS_MODE=disabled");
     expect(readFileSync(new URL(".github/workflows/verify.yml", root), "utf8")).toMatch(/^  NOTIFICATIONS_MODE: disabled$/mu);
     const compose = readFileSync(new URL("compose.prod.yaml", root), "utf8");
     for (const name of ["web", "worker"]) {
       const service = compose.split(`\n  ${name}:`)[1]!.split(/\n  [a-z][a-z-]*:/u)[0]!;
-      expect(service).toMatch(/^      NOTIFICATIONS_MODE: disabled$/mu);
+      expect(service).toMatch(/^      NOTIFICATIONS_MODE: enabled\r?$/mu);
     }
   });
 });
