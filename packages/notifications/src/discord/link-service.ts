@@ -5,6 +5,7 @@ import { decryptSensitiveField, encryptSensitiveField, hashOpaqueToken, type Enc
 import { NotificationError } from "../policy.js";
 import { DISCORD_CATEGORIES, NOTIFICATION_DISCORD_POLICY, isDiscordCategory, type DiscordCategory, type DiscordUnreachableReason, type NotificationsDiscordMode } from "./policy.js";
 import type { DiscordClient, DiscordResult } from "./client.js";
+import { renderDiscordTestMessage } from "./copy.js";
 
 type Actor = { userId: string; sessionId: string };
 export type DiscordLinkResult = "linked" | "unreachable" | "cancelled" | "expired" | "in_use" | "failed";
@@ -144,8 +145,7 @@ export function createDiscordLinkService(input: {
       }
       try {
         let channel: DiscordResult<{ channelId: string }> = link.dmChannelId ? { ok: true, value: { channelId: link.dmChannelId } } : await open();
-        // Task 4 extracts this exact planned test copy into renderDiscordTestMessage.
-        const content = `**Pawket · Tin thử**\nDiscord đã được liên kết. Bạn sẽ nhận thông báo Pawket tại đây theo nhóm bạn chọn.\n${new URL("/settings/notifications", input.redirectUri).href}`;
+        const content = renderDiscordTestMessage(new URL(input.redirectUri).origin);
         let sent: DiscordResult<unknown> = channel.ok ? await provider.sendMessage(channel.value.channelId, content) : channel;
         if (!sent.ok && sent.failure.kind === "unknown_channel") {
           channel = await open(); sent = channel.ok ? await provider.sendMessage(channel.value.channelId, content) : channel;

@@ -3,7 +3,7 @@ import type { ServerEnv } from "@pawket/config";
 import { findOperationalEmailUser, type PawketDatabase } from "@pawket/database";
 import { queueSecurityEmailHandoff, recordSecurityEmailAttentionRequired } from "@pawket/identity/security-email-handoff";
 import { createNotificationMaintenance, createNotificationMaterializer, type NotificationDeadlinePort, type NotificationEmailPort,
-  type NotificationMaintenanceFailure } from "@pawket/notifications";
+  type NotificationMaintenanceFailure, type NotificationsDiscordMode } from "@pawket/notifications";
 import { readCommissionCompletionDueAt } from "@pawket/orders";
 import { effectiveResolutionDeadline } from "@pawket/resolutions";
 import { effectiveEnforcementDeadline } from "@pawket/trust";
@@ -33,12 +33,12 @@ export function createNotificationEmailPort(input: { keyring: EncryptionKeyring;
 }
 
 /** One materializer per event so email metrics are recorded only after that event's transaction commits. */
-export function createWorkerNotificationMaterializer(input: { db: PawketDatabase; keyring: EncryptionKeyring; now?: () => Date }): NotificationWorkerMaterializer {
+export function createWorkerNotificationMaterializer(input: { db: PawketDatabase; keyring: EncryptionKeyring; discord?: NotificationsDiscordMode; now?: () => Date }): NotificationWorkerMaterializer {
   return {
     async materialize(event) {
       const outcomes: EmailOutcome[] = [];
       const email = createNotificationEmailPort({ keyring: input.keyring, onQueued: (outcome) => outcomes.push(outcome) });
-      const result = await createNotificationMaterializer({ db: input.db, mode: "enabled", email, now: input.now }).materialize(event);
+      const result = await createNotificationMaterializer({ db: input.db, mode: "enabled", email, discord: input.discord, now: input.now }).materialize(event);
       for (const outcome of outcomes) {
         recordSecurityEmailMetrics({ purpose: "notification", outcome });
         recordNotificationOperation({ operation: "email", outcome });
@@ -61,13 +61,13 @@ function recordCount(operation: "digest" | "reminder" | "retention", outcome: st
 }
 
 /** One maintenance run per call; email and outcome metrics are recorded once the run returns. */
-export function createWorkerNotificationMaintenance(input: { db: PawketDatabase; keyring: EncryptionKeyring; now?: () => Date; batch?: number;
+export function createWorkerNotificationMaintenance(input: { db: PawketDatabase; keyring: EncryptionKeyring; discord?: NotificationsDiscordMode; now?: () => Date; batch?: number;
   onFailure?: (failure: NotificationMaintenanceFailure) => void }): NotificationWorkerMaintenance {
   return {
     async runOnce() {
       const outcomes: EmailOutcome[] = [];
       const email = createNotificationEmailPort({ keyring: input.keyring, onQueued: (outcome) => outcomes.push(outcome) });
-      const result = await createNotificationMaintenance({ db: input.db, mode: "enabled", email, deadlines: workerNotificationDeadlines, now: input.now,
+      const result = await createNotificationMaintenance({ db: input.db, mode: "enabled", email, discord: input.discord, deadlines: workerNotificationDeadlines, now: input.now,
         batch: input.batch, onFailure: input.onFailure }).runOnce();
       // Rare: an email queued inside an item transaction that later rolled back is still counted; the handoff row is the source of truth.
       for (const outcome of outcomes) {
@@ -86,7 +86,7 @@ export function createWorkerNotificationMaintenance(input: { db: PawketDatabase;
   };
 }
 
-export function createWorkerNotificationConfiguration(env: Pick<ServerEnv, "NOTIFICATIONS_MODE">, keyring: EncryptionKeyring): NotificationWorkerConfiguration {
-  return { mode: env.NOTIFICATIONS_MODE, createMaterializer: (db) => createWorkerNotificationMaterializer({ db, keyring }),
-    createMaintenance: (db, onFailure) => createWorkerNotificationMaintenance({ db, keyring, onFailure }) };
+export function createWorkerNotificationConfiguration(env: Pick<ServerEnv, "NOTIFICATIONS_MODE"> & Partial<Pick<ServerEnv, "NOTIFICATIONS_DISCORD_MODE">>, keyring: EncryptionKeyring): NotificationWorkerConfiguration {
+  return { mode: env.NOTIFICATIONS_MODE, createMaterializer: (db) => createWorkerNotificationMaterializer({ db, keyring, discord: env.NOTIFICATIONS_DISCORD_MODE }),
+    createMaintenance: (db, onFailure) => createWorkerNotificationMaintenance({ db, keyring, discord: env.NOTIFICATIONS_DISCORD_MODE, onFailure }) };
 }

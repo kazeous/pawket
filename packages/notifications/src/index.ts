@@ -37,3 +37,5 @@ export {
 } from "./discord/policy.js";
 export { createDiscordClient, type DiscordClient, type DiscordFailure, type DiscordResult } from "./discord/client.js";
 export { createDiscordLinkService, type DiscordLinkService, type DiscordLinkView, type DiscordLinkResult, type DiscordLinkOutcome } from "./discord/link-service.js";
+export { renderDiscordMessage, renderDiscordTestMessage } from "./discord/copy.js";
+export { enqueueDiscordDelivery } from "./discord/delivery.js";

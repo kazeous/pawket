@@ -6,6 +6,7 @@ import { CLOCK_CATEGORIES, readOpenClock, readOpenClocks, readReminderKeys, remi
 import { writeNotice } from "./materializer.js";
 import { NOTIFICATION_CLOCKS, NOTIFICATION_POLICY, NotificationError, type NotificationsMode } from "./policy.js";
 import type { NotificationDeadlinePort, NotificationEmailPort } from "./ports.js";
+import type { NotificationsDiscordMode } from "./discord/policy.js";
 
 export type NotificationMaintenanceResult = {
   digestsQueued: number; digestsDeferred: number; digestsSuppressed: number; digestsFailed: number;
@@ -34,7 +35,7 @@ const digestItem = (at: Date) => and(eq(notifications.emailState, "pending"), lt
  * `onFailure` by id, and does not stop the rest of the batch.
  */
 export function createNotificationMaintenance(input: {
-  db: PawketDatabase; mode: NotificationsMode; email: NotificationEmailPort; deadlines: NotificationDeadlinePort;
+  db: PawketDatabase; mode: NotificationsMode; email: NotificationEmailPort; deadlines: NotificationDeadlinePort; discord?: NotificationsDiscordMode;
   now?: () => Date; idFactory?: () => string; batch?: number; onFailure?: (failure: NotificationMaintenanceFailure) => void;
 }) {
   const batch = input.batch ?? NOTIFICATION_POLICY.scanBatch;
@@ -109,7 +110,7 @@ export function createNotificationMaintenance(input: {
       if (!ledger) return false;
       // The 24-hour reminder goes to the acting party; a scan-made missed notice goes to both parties.
       for (const recipient of stage === "missed" ? current.recipients : current.recipients.slice(0, 1)) {
-        await writeNotice(tx, { notice: reminderNotice(current, stage, recipient), sourceKey: ledger.id, at, id: newId, email: input.email });
+        await writeNotice(tx, { notice: reminderNotice(current, stage, recipient), sourceKey: ledger.id, at, id: newId, email: input.email, discord: input.discord });
       }
       return true;
     });
