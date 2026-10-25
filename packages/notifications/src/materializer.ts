@@ -50,7 +50,7 @@ function messageSequence(source: CommittedOutboxRow): number {
 
 /** Section 8: one unread item per (recipient, order) collapses new messages. Replays and late deliveries are ignored by
  * the thread sequence; the partial unique index serializes concurrent jobs, so two messages never open two items. */
-async function collapseMessage(tx: PawketTransaction, input: { notice: NoticeDraft; sequence: number; sourceKey: string; at: Date; id: string; discord?: NotificationsDiscordMode }): Promise<boolean> {
+async function collapseMessage(tx: PawketTransaction, input: { notice: NoticeDraft; sequence: number; sourceKey: string; at: Date; id: string; discord?: NotificationsDiscordMode; onDiscordFailure?: () => void }): Promise<boolean> {
   const { notice, sequence, at } = input; const collapseKey = notice.collapseKey!;
   const [seen] = await tx.select({ id: notifications.id }).from(notifications).where(and(eq(notifications.recipientUserId, notice.recipientUserId),
     eq(notifications.collapseKey, collapseKey), gte(notifications.lastSequence, sequence))).limit(1);
@@ -69,7 +69,7 @@ async function collapseMessage(tx: PawketTransaction, input: { notice: NoticeDra
       setWhere: sql`${notifications.lastSequence} < excluded.last_sequence` })
     .returning({ id: notifications.id, inserted: sql<boolean>`(xmax = 0)` });
   if (row?.inserted && input.discord === "enabled") await enqueueDiscordDelivery(tx, { notificationId: row.id, userId: notice.recipientUserId,
-    category: notice.category, availableAt: new Date(at.getTime() + NOTIFICATION_POLICY.digestDelayMs), at });
+    category: notice.category, availableAt: new Date(at.getTime() + NOTIFICATION_POLICY.digestDelayMs), at, onFailure: input.onDiscordFailure });
   return row?.inserted === true;
 }
 
@@ -93,7 +93,7 @@ async function recipientOpen(tx: PawketTransaction, userId: string): Promise<boo
  * on (source_key, recipient), and an immediate email queued with the item (P7) unless the recipient opted out of an
  * informational category. Shared by event materialization and the reminder scan (source_key = ledger row id).
  */
-export async function writeNotice(tx: PawketTransaction, input: { notice: NoticeDraft; sourceKey: string; at: Date; id: () => string; email: NotificationEmailPort; discord?: NotificationsDiscordMode }):
+export async function writeNotice(tx: PawketTransaction, input: { notice: NoticeDraft; sourceKey: string; at: Date; id: () => string; email: NotificationEmailPort; discord?: NotificationsDiscordMode; onDiscordFailure?: () => void }):
   Promise<{ created: boolean; emailed: boolean }> {
   const { notice, at } = input;
   checkDraft(notice);
@@ -106,7 +106,7 @@ export async function writeNotice(tx: PawketTransaction, input: { notice: Notice
     .onConflictDoNothing({ target: [notifications.sourceKey, notifications.recipientUserId] }).returning({ id: notifications.id });
   if (!row) return { created: false, emailed: false }; // Already written by an earlier delivery of the same source.
   if (input.discord === "enabled") await enqueueDiscordDelivery(tx, { notificationId: row.id, userId: notice.recipientUserId,
-    category: notice.category, availableAt: at, at });
+    category: notice.category, availableAt: at, at, onFailure: input.onDiscordFailure });
   if (notice.email !== "now" || suppressed) return { created: true, emailed: false };
   // P7: the handoff and the item's email state commit together, so a replay never queues twice.
   const handoff = await input.email.queue(tx, { notificationId: row.id, userId: notice.recipientUserId, kind: notice.kind, variant: notice.variant,
@@ -118,7 +118,9 @@ export async function writeNotice(tx: PawketTransaction, input: { notice: Notice
 }
 
 export function createNotificationMaterializer(input: {
-  db: PawketDatabase; mode: NotificationsMode; email: NotificationEmailPort; discord?: NotificationsDiscordMode; now?: () => Date; idFactory?: () => string;
+  db: PawketDatabase; mode: NotificationsMode; email: NotificationEmailPort; discord?: NotificationsDiscordMode;
+  /** Called once per Discord delivery that failed to queue; the notice and its email still commit (B7). */
+  onDiscordFailure?: () => void; now?: () => Date; idFactory?: () => string;
 }) {
   const now = input.now ?? (() => new Date()); const id = input.idFactory ?? randomUUID;
   return {
@@ -138,10 +140,10 @@ export function createNotificationMaterializer(input: {
           if (notice.email === "digest") {
             checkDraft(notice);
             if (!await recipientOpen(tx, notice.recipientUserId)) continue;
-            if (await collapseMessage(tx, { notice, sequence: messageSequence(source), sourceKey: source.id, at, id: id(), discord: input.discord })) created += 1;
+            if (await collapseMessage(tx, { notice, sequence: messageSequence(source), sourceKey: source.id, at, id: id(), discord: input.discord, onDiscordFailure: input.onDiscordFailure })) created += 1;
             continue;
           }
-          const written = await writeNotice(tx, { notice, sourceKey: source.id, at, id, email: input.email, discord: input.discord });
+          const written = await writeNotice(tx, { notice, sourceKey: source.id, at, id, email: input.email, discord: input.discord, onDiscordFailure: input.onDiscordFailure });
           if (written.created) created += 1;
           if (written.emailed) emailed += 1;
         }

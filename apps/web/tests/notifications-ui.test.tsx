@@ -110,6 +110,13 @@ test("Discord settings are absent while disabled and unlinked category switches 
   expect(switches).toHaveLength(4); for (const control of switches) expect(control.getAttribute("aria-disabled")).toBe("true");
   expect(container.textContent?.match(/Không gửi qua Discord/gu)).toHaveLength(2); expect(fetch).not.toHaveBeenCalled();
 });
+test("a rate-limited Discord link start shows the link message, not the test-message one", async () => {
+  await mount(<NotificationPreferences initial={{ ...preferences, discord: { state: "unlinked" } }} />);
+  fetch.mockResolvedValueOnce(Response.json({ code: "rate_limited" }, { status: 429 }));
+  await act(async () => button("Liên kết Discord").click());
+  expect(container.textContent).toContain("Bạn đã bắt đầu liên kết nhiều lần. Vui lòng thử lại sau ít phút.");
+  expect(container.textContent).not.toContain("gửi tin thử lại");
+});
 test("Discord preferences save only the selected category and preserve its state on failure", async () => {
   fetch.mockResolvedValueOnce(new Response(null, { status: 204 }));
   await mount(<NotificationPreferences initial={{ ...preferences, discord }} />);

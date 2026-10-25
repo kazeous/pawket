@@ -32,13 +32,16 @@ export function createNotificationEmailPort(input: { keyring: EncryptionKeyring;
   };
 }
 
+/** A Discord delivery that failed to queue; the notice and email still commit, so this counter is the only trace of the lost DM. */
+const recordDiscordEnqueueFailure = () => recordNotificationOperation({ operation: "discord", outcome: "enqueue_failed" });
+
 /** One materializer per event so email metrics are recorded only after that event's transaction commits. */
 export function createWorkerNotificationMaterializer(input: { db: PawketDatabase; keyring: EncryptionKeyring; discord?: NotificationsDiscordMode; now?: () => Date }): NotificationWorkerMaterializer {
   return {
     async materialize(event) {
       const outcomes: EmailOutcome[] = [];
       const email = createNotificationEmailPort({ keyring: input.keyring, onQueued: (outcome) => outcomes.push(outcome) });
-      const result = await createNotificationMaterializer({ db: input.db, mode: "enabled", email, discord: input.discord, now: input.now }).materialize(event);
+      const result = await createNotificationMaterializer({ db: input.db, mode: "enabled", email, discord: input.discord, onDiscordFailure: recordDiscordEnqueueFailure, now: input.now }).materialize(event);
       for (const outcome of outcomes) {
         recordSecurityEmailMetrics({ purpose: "notification", outcome });
         recordNotificationOperation({ operation: "email", outcome });
@@ -67,7 +70,7 @@ export function createWorkerNotificationMaintenance(input: { db: PawketDatabase;
     async runOnce() {
       const outcomes: EmailOutcome[] = [];
       const email = createNotificationEmailPort({ keyring: input.keyring, onQueued: (outcome) => outcomes.push(outcome) });
-      const result = await createNotificationMaintenance({ db: input.db, mode: "enabled", email, discord: input.discord, deadlines: workerNotificationDeadlines, now: input.now,
+      const result = await createNotificationMaintenance({ db: input.db, mode: "enabled", email, discord: input.discord, onDiscordFailure: recordDiscordEnqueueFailure, deadlines: workerNotificationDeadlines, now: input.now,
         batch: input.batch, onFailure: input.onFailure }).runOnce();
       // Rare: an email queued inside an item transaction that later rolled back is still counted; the handoff row is the source of truth.
       for (const outcome of outcomes) {

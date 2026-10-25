@@ -23,7 +23,8 @@ const discordCategory = (category: OptionalEmailCategory): category is DiscordCa
 const statuses = { saved: "Đã lưu lựa chọn.", failed: "Chưa lưu được lựa chọn. Vui lòng thử lại.",
   test_sent: "Đã gửi tin thử.", test_failed: "Chưa gửi được tin thử. Vui lòng thử lại.", unlinked: "Đã hủy liên kết Discord.",
   link_failed: "Chưa liên kết được Discord. Vui lòng thử lại.", unlink_failed: "Chưa hủy được liên kết Discord. Vui lòng thử lại.",
-  rate_limited: "Vui lòng chờ một phút trước khi gửi tin thử lại." };
+  rate_limited: "Vui lòng chờ một phút trước khi gửi tin thử lại.",
+  link_rate_limited: "Bạn đã bắt đầu liên kết nhiều lần. Vui lòng thử lại sau ít phút." };
 export function NotificationPreferences({ initial, discordResult }: Readonly<{ initial: Preferences; discordResult?: DiscordLinkResult }>) {
   const [email, setEmail] = useState(initial.email); const [discord, setDiscord] = useState(initial.discord);
   const [callback, setCallback] = useState(discordResult); const [busy, setBusy] = useState(false); const [status, setStatus] = useState<keyof typeof statuses | null>(null);
@@ -43,13 +44,14 @@ export function NotificationPreferences({ initial, discordResult }: Readonly<{ i
       else if (action === "unlink") { await writeNotification("/api/v1/notifications/discord/link", "DELETE"); setDiscord({ state: "unlinked" }); setStatus("unlinked"); }
       else { const next = await sendDiscordTest(); setDiscord(next); setStatus(next.state === "active" ? "test_sent" : "test_failed"); }
     } catch (error) {
-      setStatus(error instanceof TipRequestError && error.code === "rate_limited" ? "rate_limited"
+      const limited = error instanceof TipRequestError && error.code === "rate_limited";
+      setStatus(limited ? action === "link" ? "link_rate_limited" : "rate_limited"
         : action === "test" ? "test_failed" : action === "link" ? "link_failed" : "unlink_failed");
       // Failed tests are throttled by the server too; keep the button paused when its response is unavailable.
       if (action === "test") setDiscord((current) => current && current.state !== "unlinked" ? { ...current, testAvailableAt: new Date(Date.now() + 60_000).toISOString() } : current);
     } finally { running.current = false; setBusy(false); }
   }
-  const failed = status !== null && ["failed", "test_failed", "link_failed", "unlink_failed", "rate_limited"].includes(status);
+  const failed = status !== null && ["failed", "test_failed", "link_failed", "unlink_failed", "rate_limited", "link_rate_limited"].includes(status);
   return <section className="flex min-w-0 flex-col gap-5" aria-label={discord ? "Cài đặt thông báo" : "Cài đặt email thông báo"} aria-busy={busy}>
     <p className="text-muted-foreground">{discord ? "Thông báo trong ứng dụng luôn nhận đầy đủ. Chọn email và nhóm thông báo bạn muốn nhận thêm qua Discord." : "Thông báo trong ứng dụng luôn nhận đầy đủ. Các lựa chọn dưới đây chỉ áp dụng cho email về cập nhật mới."}</p>
     {status && failed ? <Alert variant="destructive"><AlertDescription>{statuses[status]}</AlertDescription></Alert> : null}

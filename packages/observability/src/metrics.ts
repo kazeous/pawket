@@ -937,7 +937,7 @@ const notificationOutcomes: Readonly<Record<string, readonly string[]>> = {
   reminder: ["created", "skipped", "failed"],
   retention: ["deleted", "failed"],
   discord_link: ["linked", "unreachable", "cancelled", "expired", "in_use", "failed", "revoke_failed", "test_sent", "test_failed"],
-  discord: ["sent", "deferred", "skipped", "failed", "retried", "rate_limited", "unauthorized"],
+  discord: ["sent", "deferred", "skipped", "failed", "retried", "rate_limited", "unauthorized", "enqueue_failed"],
 };
 export function recordNotificationOperation(input: { operation: string; outcome: string; count?: number }): void {
   assertSafeStructuredData(input, "metric"); const count = input.count ?? 1;

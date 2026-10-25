@@ -56,6 +56,16 @@ test("start stores a hashed state and an encrypted verifier and returns an autho
   for (const value of [callback.state!, started.browserBinding, verifier]) expect(JSON.stringify(row)).not.toContain(value);
   expect(fake.requests).toHaveLength(0);
 });
+test("a sixth live link start is rate_limited until an attempt expires", async () => {
+  const actor = { userId: await f.person(), sessionId: "FAKE-SESSION-MARKER" };
+  for (let started = 0; started < 5; started++) await service.start(actor);
+  await expect(service.start(actor)).rejects.toMatchObject({ code: "rate_limited" });
+  expect(await f.db.select().from(notificationDiscordLinkAttempts).where(eq(notificationDiscordLinkAttempts.userId, actor.userId))).toHaveLength(5);
+  await service.start({ userId: await f.person(), sessionId: "FAKE-SESSION-MARKER" });
+  at = new Date(at.getTime() + 600_000);
+  await service.start(actor);
+  expect(fake.requests).toHaveLength(0);
+});
 test("a full link stores the id, display name and active state with no categories", async () => {
   const attempt = await begin(); const exchange = client.exchangeCode;
   client.exchangeCode = async (input) => {

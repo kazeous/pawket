@@ -68,6 +68,11 @@ export function createDiscordLinkService(input: {
       const state = random(32); const verifier = random(32); const browserBinding = random(32);
       if (!opaque(state) || !opaque(verifier) || !opaque(browserBinding)) throw new NotificationError("dependency_unavailable");
       const authorizationUrl = provider.authorizeUrl({ state, codeChallenge: createHash("sha256").update(verifier).digest("base64url"), redirectUri: input.redirectUri });
+      // Each start writes a row until retention; a few live attempts per user is enough for retries and caps that growth.
+      const attempts = notificationDiscordLinkAttempts;
+      const [live] = await input.db.select({ count: sql<number>`count(*)::int` }).from(attempts)
+        .where(and(eq(attempts.userId, actor.userId), isNull(attempts.claimedAt), gt(attempts.expiresAt, at)));
+      if (Number(live?.count ?? 0) >= NOTIFICATION_DISCORD_POLICY.liveLinkAttemptsPerUser) throw new NotificationError("rate_limited");
       await input.db.insert(notificationDiscordLinkAttempts).values({ id, userId: actor.userId, sessionId: actor.sessionId,
         stateHash: hashOpaqueToken(state, "notification-discord-state"), browserBindingHash: hashOpaqueToken(browserBinding, "notification-discord-browser"),
         verifierEnvelope: encryptSensitiveField({ keyring: input.keyring, plaintext: verifier, binding: verifierBinding(id) }),

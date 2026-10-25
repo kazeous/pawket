@@ -7,6 +7,7 @@ export type DiscordUnreachableReason = (typeof DISCORD_UNREACHABLE_REASONS)[numb
 
 export const NOTIFICATION_DISCORD_POLICY = Object.freeze({
   linkAttemptMs: 600_000,
+  liveLinkAttemptsPerUser: 5,
   linkAttemptRetentionMs: 3_600_000,
   testSpacingMs: 60_000,
   sendIntervalMs: 5_000,

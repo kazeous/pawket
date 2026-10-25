@@ -5,7 +5,7 @@ import { isDiscordCategory } from "./policy.js";
 
 /** An extra channel may fail without rolling back the Stage A item or email; a savepoint still commits with its notice. */
 export async function enqueueDiscordDelivery(tx: PawketTransaction, input: {
-  notificationId: string; userId: string; category: NotificationCategory; availableAt: Date; at: Date;
+  notificationId: string; userId: string; category: NotificationCategory; availableAt: Date; at: Date; onFailure?: () => void;
 }): Promise<boolean> {
   if (!isDiscordCategory(input.category)) return false;
   try {
@@ -19,5 +19,9 @@ export async function enqueueDiscordDelivery(tx: PawketTransaction, input: {
         .onConflictDoNothing({ target: notificationDiscordDeliveries.notificationId }).returning({ id: notificationDiscordDeliveries.id });
       return row !== undefined;
     });
-  } catch { return false; }
+  } catch {
+    // Reported so a persistent fault shows in metrics instead of silently dropping every DM.
+    try { input.onFailure?.(); } catch { /* reporting never changes the notice */ }
+    return false;
+  }
 }

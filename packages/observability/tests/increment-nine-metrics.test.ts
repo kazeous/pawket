@@ -22,7 +22,7 @@ test("notification metrics render with fixed labels and accept the notification 
 });
 
 test("Discord delivery metrics accept only fixed outcomes and the delivery scan", async () => {
-  for (const outcome of ["sent", "deferred", "skipped", "failed", "retried", "rate_limited", "unauthorized"]) {
+  for (const outcome of ["sent", "deferred", "skipped", "failed", "retried", "rate_limited", "unauthorized", "enqueue_failed"]) {
     recordNotificationOperation({ operation: "discord", outcome });
   }
   for (const outcome of ["dm_closed", "FAKE-PRIVATE-MARKER", "queued"]) {
@@ -32,6 +32,7 @@ test("Discord delivery metrics accept only fixed outcomes and the delivery scan"
   setWorkerLastSuccessMetric({ scan: "discord_delivery", timestampSeconds: 123 });
   const text = await metricsRegistry.metrics();
   expect(text).toContain('pawket_notification_operations_total{operation="discord",outcome="unauthorized"} 1');
+  expect(text).toContain('pawket_notification_operations_total{operation="discord",outcome="enqueue_failed"} 1');
   expect(text).toContain('pawket_worker_scan_healthy{scan="discord_delivery"} 1');
   expect(text).toContain('pawket_worker_last_success_timestamp_seconds{scan="discord_delivery"} 123');
   expect(text).not.toContain("FAKE-PRIVATE-MARKER");

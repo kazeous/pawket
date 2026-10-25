@@ -130,9 +130,17 @@ test("an action-required notice with Discord on still queues its email", async (
   await f.db.execute(sql.raw("create function fail_discord_enqueue() returns trigger language plpgsql as $$ begin raise exception 'Synthetic Discord enqueue failure'; end $$"));
   await f.db.execute(sql.raw("create trigger fail_discord_enqueue before insert on notification_discord_deliveries for each row execute function fail_discord_enqueue()"));
   try {
-    const source = await orderEvent(broken, "commission.requested.v1");
-    expect(await materializer().service.materialize(event(source))).toEqual({ created: 1, emailed: 1 });
+    const source = await orderEvent(broken, "commission.requested.v1"); let failures = 0;
+    const reporting = createNotificationMaterializer({ db: f.db, mode: "enabled", discord: "enabled", email: createTestEmailPort().port, now: () => T,
+      onDiscordFailure: () => { failures += 1; } });
+    expect(await reporting.materialize(event(source))).toEqual({ created: 1, emailed: 1 });
     expect(await itemsFor(source.id)).toMatchObject([{ emailState: "queued" }]); expect(await deliveriesFor(broken.creator.userId)).toEqual([]);
+    expect(failures).toBe(1);
+    // The reminder scan reports the same failure; its notice and email still commit.
+    const request = await f.requestedOrder({ expiresAt: new Date(fixtureAt.getTime() + 3 * DAY) }); await link(request.creator.userId, ["orders"]);
+    await createNotificationMaintenance({ db: f.db, mode: "enabled", discord: "enabled", email: createTestEmailPort().port, deadlines,
+      now: () => new Date(fixtureAt.getTime() + 2.5 * DAY), onDiscordFailure: () => { failures += 1; } }).runOnce();
+    expect(failures).toBe(2); expect(await deliveriesFor(request.creator.userId)).toEqual([]);
   } finally {
     await f.db.execute(sql.raw("drop trigger fail_discord_enqueue on notification_discord_deliveries"));
     await f.db.execute(sql.raw("drop function fail_discord_enqueue()"));
