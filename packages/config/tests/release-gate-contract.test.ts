@@ -92,7 +92,7 @@ describe("release-gate workflow contract", () => {
     indexOfRequired("--log-opts=--all");
   });
 
-  it("suppresses only reviewed historical image-tag and synthetic idempotency-key false positives", () => {
+  it("suppresses only reviewed historical image-tag, synthetic idempotency-key and Discord setting-name false positives", () => {
     // Catches broad secret-scan suppression that could conceal unrelated history findings.
     expect(gitleaksIgnore).toBe(
       [
@@ -104,6 +104,10 @@ describe("release-gate workflow contract", () => {
         "4004a30b48f5e06674134be40b43530172186b1e:packages/admin/tests/tip-policy-http.test.ts:generic-api-key:31",
         // The valkey image tag ("val-key") copied into the parallel browser job's services.
         "a48241a5ae8acbf91a92918ca52fa0fc702408e9:.github/workflows/verify.yml:generic-api-key:266",
+        // discord-client-secret matched the next setting's 32-character name (NOTIFICATIONS_DISCORD_BOT_TOKEN=,
+        // NOTIFICATIONS_DISCORD_API_ORIGIN) after an empty value or a field list; neither line holds a credential.
+        "bfea7f1f12c333f7b583a64d5f20483db7e94259:.env.example:discord-client-secret:21",
+        "bfea7f1f12c333f7b583a64d5f20483db7e94259:packages/config/tests/increment-nine.test.ts:discord-client-secret:61",
       ].join("\n"),
     );
   });
