@@ -539,6 +539,7 @@ async function verifyOperationalEvidence(
     commissionResolutionScan: "up",
     trustEnforcementScan: "up",
     notificationScan: "not_configured",
+    discordDelivery: "not_configured",
     commissionFilesScan: "not_configured",
     commissionFileScanner: "not_configured",
     revision: candidateRevision,

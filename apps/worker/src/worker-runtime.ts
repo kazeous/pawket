@@ -7,7 +7,7 @@ import type { createEnforcementMaintenance } from "@pawket/trust";
 import { DelayedError, Worker, type Job, type Processor } from "bullmq";
 import { isTipPaymentsEnabled, type TipPaymentsMode } from "@pawket/config/increment-four";
 import type { CommissionOrderMaintenanceService } from "@pawket/orders";
-import { NOTIFICATION_POLICY, NOTIFICATION_SOURCE_EVENTS, type NotificationMaintenanceFailure, type NotificationMaintenanceResult, type NotificationsMode,
+import { NOTIFICATION_DISCORD_POLICY, NOTIFICATION_POLICY, NOTIFICATION_SOURCE_EVENTS, type DiscordSendFailure, type DiscordSendResult, type NotificationsDiscordMode, type NotificationMaintenanceFailure, type NotificationMaintenanceResult, type NotificationsMode,
   type NotificationSourceEvent } from "@pawket/notifications";
 import { expireOidcTransientData } from "@pawket/identity/oidc-cleanup";
 
@@ -197,6 +197,8 @@ export type TrustEnforcementWorkerConfiguration = Readonly<{ mode: "disabled" | 
   createService(db: DatabaseResource["db"], onPenaltyFailure: (penaltyId: string) => void): Pick<ReturnType<typeof createEnforcementMaintenance>, "runOnce"> }>;
 export type NotificationWorkerMaterializer = { materialize(event: NotificationSourceEvent): Promise<{ created: number; emailed: number }> };
 export type NotificationWorkerMaintenance = { runOnce(): Promise<NotificationMaintenanceResult> };
+export type DiscordWorkerConfiguration = Readonly<{ mode: NotificationsDiscordMode;
+  createSender(db: DatabaseResource["db"], onFailure: (failure: DiscordSendFailure) => void): { runOnce(): Promise<DiscordSendResult> } }>;
 export type NotificationWorkerConfiguration = Readonly<{ mode: NotificationsMode; createMaterializer(db: DatabaseResource["db"]): NotificationWorkerMaterializer;
   createMaintenance(db: DatabaseResource["db"], onFailure: (failure: NotificationMaintenanceFailure) => void): NotificationWorkerMaintenance }>;
 export type CommissionWorkerConfiguration = {
@@ -262,6 +264,7 @@ export type StartWorkerOptions = {
   commissions?: CommissionWorkerConfiguration;
   trustEnforcement?: TrustEnforcementWorkerConfiguration;
   notifications?: NotificationWorkerConfiguration;
+  discord?: DiscordWorkerConfiguration;
   concurrency: number;
   batchSize: number;
   leaseMs: number;
@@ -701,6 +704,7 @@ export async function startWorker(options: StartWorkerOptions): Promise<WorkerHa
     typeof options.commissions.resolution.createService !== "function")) throw new Error("Invalid resolution worker configuration");
   if (options.notifications && (!["disabled", "enabled"].includes(options.notifications.mode) ||
     typeof options.notifications.createMaterializer !== "function" || typeof options.notifications.createMaintenance !== "function")) throw new Error("Invalid notification worker configuration");
+  if (options.discord && (!["disabled", "enabled"].includes(options.discord.mode) || typeof options.discord.createSender !== "function")) throw new Error("Invalid Discord worker configuration");
   const dependencies = { ...defaultDependencies, ...options.dependencies };
   const logger = options.logger ?? defaultLogger;
   const signalSource = options.signalSource ?? process;
@@ -728,6 +732,7 @@ export async function startWorker(options: StartWorkerOptions): Promise<WorkerHa
   let trustEnforcementService: ReturnType<TrustEnforcementWorkerConfiguration["createService"]> | undefined;
   let trustEnforcementFailedCount = 0;
   let notificationMaintenance: NotificationWorkerMaintenance | undefined;
+  let discordSender: ReturnType<DiscordWorkerConfiguration["createSender"]> | undefined;
 
   const startupCleanup = async (): Promise<void> => {
     const attemptCleanup = async (
@@ -791,6 +796,10 @@ export async function startWorker(options: StartWorkerOptions): Promise<WorkerHa
     if (options.notifications?.mode === "enabled") notificationMaintenance = options.notifications.createMaintenance(database.db, (failure) => {
       if (failure.step === "digest") logger.error({ category: "notification_digest_failed", notificationId: failure.notificationId }, "Notification digest failed");
       else logger.error({ category: "notification_reminder_failed", clock: failure.clock, subjectId: failure.subjectId }, "Notification reminder failed");
+    });
+    if (options.discord?.mode === "enabled") discordSender = options.discord.createSender(database.db, (failure) => {
+      if ("deliveryId" in failure) logger.error({ category: "discord_delivery_failed", deliveryId: failure.deliveryId }, "Discord delivery failed");
+      else logger.error({ category: "discord_unauthorized" }, "Discord bot authorization failed");
     });
     producerConnection = dependencies.createProducerConnection(options.valkeyUrl);
     await connectQueueProducer(producerConnection, options.producerOperationTimeoutMs);
@@ -866,6 +875,8 @@ export async function startWorker(options: StartWorkerOptions): Promise<WorkerHa
   let lastTrustEnforcementScanAt = 0;
   let currentNotificationMaintenance: Promise<void> | undefined;
   let lastNotificationMaintenanceAt = 0;
+  let currentDiscordDelivery: Promise<void> | undefined;
+  let lastDiscordDeliveryAt = 0;
   let commissionCompletionCursor: { reviewEndsAt: Date; id: string } | null = null;
   let currentCommissionFilesScan: Promise<void> | undefined;
   let currentScannerProbe: Promise<void> | undefined;
@@ -912,6 +923,9 @@ export async function startWorker(options: StartWorkerOptions): Promise<WorkerHa
     options.healthState.notificationScanConfigured = options.notifications?.mode === "enabled";
     options.healthState.notificationScanMaximumAgeMs = options.notifications?.mode === "enabled" ? 180_000 : null;
     options.healthState.lastNotificationScanSucceededAt = null;
+    options.healthState.discordDeliveryConfigured = options.discord?.mode === "enabled";
+    options.healthState.lastDiscordDeliverySucceededAt = null;
+    options.healthState.discordDeliveryUnauthorized = false;
     options.healthState.trustEnforcementConfigured = Boolean(options.databaseUrl);
     options.healthState.trustEnforcementMaximumAgeMs = options.databaseUrl ? 180_000 : null;
     options.healthState.lastTrustEnforcementSucceededAt = null;
@@ -937,6 +951,7 @@ export async function startWorker(options: StartWorkerOptions): Promise<WorkerHa
   if (options.commissions?.resolution) setWorkerScanHealthMetric({ scan: "commission_resolution", healthy: false });
   if (options.databaseUrl) setWorkerScanHealthMetric({ scan: "trust_enforcement", healthy: false });
   if (options.notifications?.mode === "enabled") setWorkerScanHealthMetric({ scan: "notification", healthy: false });
+  if (options.discord?.mode === "enabled") setWorkerScanHealthMetric({ scan: "discord_delivery", healthy: false });
 
   const cleanupRules: readonly PublicMediaCleanupRule[] = [
     "processed_source",
@@ -1259,6 +1274,27 @@ export async function startWorker(options: StartWorkerOptions): Promise<WorkerHa
     }
   };
 
+  const runDiscordDeliveryIfDue = async (scanAt: number): Promise<void> => {
+    if (!running || !discordSender || scanAt - lastDiscordDeliveryAt < NOTIFICATION_DISCORD_POLICY.sendIntervalMs) return;
+    lastDiscordDeliveryAt = scanAt;
+    setWorkerScanHealthMetric({ scan: "discord_delivery", healthy: false });
+    try {
+      const result = await discordSender.runOnce();
+      const counts = result ? [result.sent, result.deferred, result.skipped, result.failed, result.retried] : [];
+      if (counts.length === 0 || !counts.every((n) => Number.isSafeInteger(n) && n >= 0 && n <= 100_000)
+        || ![null, "rate_limited", "unauthorized"].includes(result.pauseReason)
+        || (result.pausedUntil !== null && (!(result.pausedUntil instanceof Date) || !Number.isFinite(result.pausedUntil.getTime())))
+        || (result.pauseReason === null) !== (result.pausedUntil === null)) throw new Error("Invalid Discord delivery result");
+      const unauthorized = result.pauseReason === "unauthorized";
+      if (options.healthState) options.healthState.discordDeliveryUnauthorized = unauthorized;
+      if (unauthorized) return;
+      const succeededAt = Date.now();
+      setWorkerScanHealthMetric({ scan: "discord_delivery", healthy: true });
+      setWorkerLastSuccessMetric({ scan: "discord_delivery", timestampSeconds: succeededAt / 1_000 });
+      if (options.healthState) options.healthState.lastDiscordDeliverySucceededAt = succeededAt;
+    } catch { logger.error({ category: "discord_delivery_failed" }, "Discord delivery failed"); }
+  };
+
   const scanCommissionFilesIfDue = async (scanAt: number): Promise<void> => {
     const config = options.commissionFiles; const queueResource = commissionFileQueue;
     if (!running || !config || !queueResource || scanAt - lastCommissionFilesScanAt < config.scanIntervalMs) return;
@@ -1423,6 +1459,7 @@ export async function startWorker(options: StartWorkerOptions): Promise<WorkerHa
       if (!currentCommissionResolutionScan) currentCommissionResolutionScan = scanCommissionResolutionIfDue(Date.now()).finally(() => { currentCommissionResolutionScan = undefined; });
       if (!currentTrustEnforcementScan) currentTrustEnforcementScan = scanTrustEnforcementIfDue(Date.now()).finally(() => { currentTrustEnforcementScan = undefined; });
       if (!currentNotificationMaintenance) currentNotificationMaintenance = runNotificationMaintenanceIfDue(Date.now()).finally(() => { currentNotificationMaintenance = undefined; });
+      if (!currentDiscordDelivery) currentDiscordDelivery = runDiscordDeliveryIfDue(Date.now()).finally(() => { currentDiscordDelivery = undefined; });
       if (!currentCommissionFilesScan) currentCommissionFilesScan = scanCommissionFilesIfDue(Date.now()).finally(() => { currentCommissionFilesScan = undefined; });
       if (!currentScannerProbe) currentScannerProbe = probeCommissionFileScannerIfDue(Date.now()).finally(() => { currentScannerProbe = undefined; });
       // Provider readback has its own bounded network budget. Keep one scan in
@@ -1477,6 +1514,7 @@ export async function startWorker(options: StartWorkerOptions): Promise<WorkerHa
       await currentCommissionResolutionScan;
       await currentTrustEnforcementScan;
       await currentNotificationMaintenance;
+      await currentDiscordDelivery;
       await currentCommissionFilesScan;
       if (mediaWorker) await attemptClose("media-worker", () => mediaWorker.close());
       if (commissionFileWorker) await attemptClose("commission-file-worker", () => commissionFileWorker.close());

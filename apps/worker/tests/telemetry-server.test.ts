@@ -58,6 +58,7 @@ describe("worker telemetry server", () => {
       commissionResolutionScan: "not_configured",
       trustEnforcementScan: "not_configured",
       notificationScan: "not_configured",
+      discordDelivery: "not_configured",
       oidcCleanupScan: "not_configured",
       sepay: "disabled",
       sepayRecoveryScan: "not_configured",

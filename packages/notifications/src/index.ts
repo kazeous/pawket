@@ -39,3 +39,4 @@ export { createDiscordClient, type DiscordClient, type DiscordFailure, type Disc
 export { createDiscordLinkService, type DiscordLinkService, type DiscordLinkView, type DiscordLinkResult, type DiscordLinkOutcome } from "./discord/link-service.js";
 export { renderDiscordMessage, renderDiscordTestMessage } from "./discord/copy.js";
 export { enqueueDiscordDelivery } from "./discord/delivery.js";
+export { createDiscordSender, type DiscordSendResult, type DiscordSendFailure } from "./discord/sender.js";
