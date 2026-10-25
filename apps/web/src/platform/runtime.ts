@@ -101,6 +101,7 @@ import { oidcCommand } from "./oidc-command-registry.js";
 
 export type WebPlatformRuntime = {
   notifications: ReturnType<typeof createNotificationInbox>;
+  notificationDiscord: ReturnType<typeof createDiscordLinkService>;
   notificationHandlers: ReturnType<typeof createNotificationHttpHandlers>;
   partyTrust: ReturnType<typeof createTrustPartyView>;
   helpLinkHandlers: ReturnType<typeof createHelpLinkHttpHandlers>;
@@ -734,6 +735,7 @@ export function getPlatformRuntime(): WebPlatformRuntime {
   const notificationHandlers = createNotificationHttpHandlers({ appBaseUrl: env.APP_BASE_URL, authenticate, inbox: notifications, discord });
   runtime = {
     notifications,
+    notificationDiscord: discord,
     notificationHandlers,
     partyTrust,
     helpLinks,

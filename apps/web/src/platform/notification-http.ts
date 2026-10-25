@@ -92,7 +92,15 @@ export function createNotificationHttpHandlers(input: Input) {
       response.headers.set("set-cookie", cookie(started.browserBinding, 600)); return response;
     }, true),
     discordUnlink: (request: Request) => run(request, "DELETE", async ({ userId }) => {
-      noQuery(request); if (request.body) fail(400, "invalid_request");
+      noQuery(request);
+      // Next.js supplies a stream even for an empty DELETE. Only actual bytes make this request invalid.
+      if (request.body) {
+        const reader = request.body.getReader();
+        try {
+          for (;;) { const chunk = await reader.read(); if (chunk.done) break;
+            if (chunk.value.byteLength > 0) { void reader.cancel().catch(() => undefined); fail(400, "invalid_request"); } }
+        } finally { reader.releaseLock(); }
+      }
       await input.discord.unlink(userId); return new Response(null, { status: 204, headers: COMMISSION_PRIVATE_HEADERS });
     }, true),
     discordTest: (request: Request) => run(request, "POST", async ({ userId }) => {

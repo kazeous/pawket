@@ -1,4 +1,7 @@
 import { describe, expect, test, vi } from "vitest";
+import { Readable } from "node:stream";
+import { NodeNextRequest } from "next/dist/server/base-http/node.js";
+import { NextRequestAdapter } from "next/dist/server/web/spec-extension/adapters/next-request.js";
 import { NotificationError, type OptionalEmailCategory, type DiscordLinkView, type DiscordLinkResult } from "@pawket/notifications";
 import { createNotificationHttpHandlers } from "../src/platform/notification-http.js";
 
@@ -65,6 +68,16 @@ describe("notification HTTP", () => {
       const unlinked = await f.http.discordUnlink(new Request(`${base}/api/v1/notifications/discord/link`, { method: "DELETE", headers: { origin: base } }));
       expect(unlinked.status).toBe(204); expect(f.discord.unlink).toHaveBeenCalledWith(actor.userId);
     }
+  });
+  test("unlink accepts an empty Next.js DELETE stream and refuses a non-empty body", async () => {
+    const f = fixture({ discordMode: "enabled" });
+    for (const payload of ["", "{}", " ", "FAKE-BODY-MARKER"]) {
+      const incoming = Object.assign(Readable.from(payload ? [Buffer.from(payload)] : []), { method: "DELETE", url: `${origin}/api/v1/notifications/discord/link`, headers: { origin } });
+      const request = NextRequestAdapter.fromNodeNextRequest(new NodeNextRequest(incoming as unknown as ConstructorParameters<typeof NodeNextRequest>[0]), new AbortController().signal);
+      expect(request.body).not.toBeNull();
+      const response = await f.http.discordUnlink(request); expect(response.status).toBe(payload ? 400 : 204); privateHeaders(response);
+    }
+    expect(f.discord.unlink).toHaveBeenCalledExactlyOnceWith(actor.userId);
   });
   test("callback accepts a cross-site navigation and answers 303 to /settings/notifications?discord=<result> with no-store and a cleared cookie", async () => {
     const f = fixture({ discordMode: "enabled" }); const state = "S".repeat(43); const browserBinding = "A".repeat(43);
