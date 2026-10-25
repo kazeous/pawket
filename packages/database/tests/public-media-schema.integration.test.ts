@@ -570,8 +570,8 @@ describe("public media persistence", () => {
     expect(snapshot23.prevId).toBe(snapshot22.id);
     const journal = JSON.parse(await readFile(new URL("../migrations/meta/_journal.json", import.meta.url), "utf8")) as { entries: Array<{ idx: number; tag: string }> };
     expect(journal.entries[23]).toMatchObject({ idx: 23, tag: "0023_increment_3_immutability_and_retention" });
-    expect(journal.entries).toHaveLength(61);
-    expect(journal.entries.at(-1)).toMatchObject({ idx: 60, tag: "0060_increment_9_notifications" });
+    expect(journal.entries).toHaveLength(62);
+    expect(journal.entries.at(-1)).toMatchObject({ idx: 61, tag: "0061_increment_9_discord" });
   });
 
   test("keeps source and object identity private and has worker/quota/cleanup indexes", async () => {
@@ -625,10 +625,10 @@ describe("public media persistence", () => {
     expect(count?.count).toBe(0);
   });
 
-  test("applies the complete current migration journal through id/count 61", async () => {
+  test("applies the complete current migration journal through id/count 62", async () => {
     const [entry] = await client.unsafe<{ id: number; hash: string }[]>(`select id, hash from "${journalSchema}"."__drizzle_migrations" order by id desc limit 1`);
-    expect(entry?.id).toBe(61);
+    expect(entry?.id).toBe(62);
     const [count] = await client.unsafe<{ count: number }[]>(`select count(*)::int as count from "${journalSchema}"."__drizzle_migrations"`);
-    expect(count?.count).toBe(61);
+    expect(count?.count).toBe(62);
   });
 });

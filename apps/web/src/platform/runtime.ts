@@ -13,7 +13,7 @@ import {
   type VisibilityReadPort,
 } from "@pawket/catalog";
 import { loadServerEnv, parseOidcEnv } from "@pawket/config";
-import { createNotificationInbox } from "@pawket/notifications";
+import { createDiscordClient, createDiscordLinkService, createNotificationInbox } from "@pawket/notifications";
 import { createDatabase, type PawketDatabase, type PawketTransaction } from "@pawket/database";
 import {
   createOidcAccountHttpHandlers,
@@ -57,7 +57,7 @@ import {
   createSePayConnectionService, createSePayInboxService, createSePayReconciliationService, createSePayReviewService,
   createSePayOAuthProvider, createSePayBudgetedProvider, createSePayHttpHandlers,
 } from "@pawket/payments";
-import { createLogger, recordAuthAbuseControl } from "@pawket/observability";
+import { createLogger, recordAuthAbuseControl, recordNotificationOperation } from "@pawket/observability";
 import {
   createMediaHttpHandlers,
   createPublicMediaService,
@@ -101,6 +101,7 @@ import { oidcCommand } from "./oidc-command-registry.js";
 
 export type WebPlatformRuntime = {
   notifications: ReturnType<typeof createNotificationInbox>;
+  notificationDiscord: ReturnType<typeof createDiscordLinkService>;
   notificationHandlers: ReturnType<typeof createNotificationHttpHandlers>;
   partyTrust: ReturnType<typeof createTrustPartyView>;
   helpLinkHandlers: ReturnType<typeof createHelpLinkHttpHandlers>;
@@ -173,6 +174,11 @@ export function getPlatformRuntime(): WebPlatformRuntime {
   if (runtime) return runtime;
 
   const env = loadServerEnv();
+  if (env.NOTIFICATIONS_DISCORD_MODE === "enabled") {
+    const missing = (["NOTIFICATIONS_DISCORD_CLIENT_ID", "NOTIFICATIONS_DISCORD_CLIENT_SECRET", "NOTIFICATIONS_DISCORD_GUILD_ID", "NOTIFICATIONS_DISCORD_BOT_TOKEN"] as const)
+      .filter((field) => !env[field]);
+    if (missing.length > 0) throw new Error(`Missing Discord settings: ${missing.join(", ")}`);
+  }
   const oidcConfig = parseOidcEnv(process.env, env.APP_BASE_URL);
   const database = createDatabase(env.DATABASE_URL);
   const keyring = createEncryptionKeyring({
@@ -720,9 +726,16 @@ export function getPlatformRuntime(): WebPlatformRuntime {
   const commandHttp = createOidcCommandHttp({ db: database.db, baseUrl: env.APP_BASE_URL, commands: pendingCommands,
     context: commandContext, authenticate, commandFor, runtime: () => runtime! });
   const notifications = createNotificationInbox({ db: database.db, mode: env.NOTIFICATIONS_MODE });
-  const notificationHandlers = createNotificationHttpHandlers({ appBaseUrl: env.APP_BASE_URL, authenticate, inbox: notifications });
+  const discord = createDiscordLinkService({ db: database.db, mode: env.NOTIFICATIONS_DISCORD_MODE, keyring,
+    client: env.NOTIFICATIONS_DISCORD_MODE === "enabled" ? createDiscordClient({ origin: env.NOTIFICATIONS_DISCORD_API_ORIGIN ?? "https://discord.com",
+      appBaseUrl: env.APP_BASE_URL, botToken: env.NOTIFICATIONS_DISCORD_BOT_TOKEN!, clientId: env.NOTIFICATIONS_DISCORD_CLIENT_ID,
+      clientSecret: env.NOTIFICATIONS_DISCORD_CLIENT_SECRET }) : null,
+    guildId: env.NOTIFICATIONS_DISCORD_GUILD_ID ?? null, redirectUri: `${env.APP_BASE_URL}/api/v1/notifications/discord/callback`,
+    onOutcome: (outcome) => recordNotificationOperation({ operation: "discord_link", outcome }) });
+  const notificationHandlers = createNotificationHttpHandlers({ appBaseUrl: env.APP_BASE_URL, authenticate, inbox: notifications, discord });
   runtime = {
     notifications,
+    notificationDiscord: discord,
     notificationHandlers,
     partyTrust,
     helpLinks,

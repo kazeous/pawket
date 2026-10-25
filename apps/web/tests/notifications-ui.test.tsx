@@ -2,9 +2,10 @@
 import { act, type ReactNode } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
+import type { DiscordLinkView } from "@pawket/notifications";
 
 const { push, platform } = vi.hoisted(() => ({ push: vi.fn(), platform: {
-  notifications: { mode: "enabled", list: vi.fn(), readPreferences: vi.fn() }, authenticate: vi.fn(),
+  notifications: { mode: "enabled", list: vi.fn(), readPreferences: vi.fn() }, notificationDiscord: { mode: "disabled", read: vi.fn() }, authenticate: vi.fn(),
 } }));
 vi.mock("next/navigation", () => ({ useRouter: () => ({ push }), notFound: () => { throw new Error("NOT_FOUND"); }, redirect: (path: string) => { throw new Error(`REDIRECT:${path}`); } }));
 vi.mock("next/headers", () => ({ headers: async () => new Headers() }));
@@ -15,6 +16,7 @@ import { NotificationInbox } from "../src/ui/notifications/notification-inbox";
 import NotificationsPage from "../src/app/notifications/page";
 import { NotificationPreferences } from "../src/ui/notifications/notification-preferences";
 import NotificationSettingsPage from "../src/app/settings/notifications/page";
+import { sendDiscordTest, startDiscordLink } from "../src/ui/notifications/notification-client";
 
 const id = "10000000-0000-4000-8000-000000000001";
 const item = { id, kind: "order_completed" as const, variant: null, title: "Đơn đã hoàn tất", body: "Bạn có thể xem lại lịch sử đơn.", actionLabel: "Xem đơn",
@@ -23,6 +25,7 @@ let container: HTMLDivElement; let root: Root; let fetch: ReturnType<typeof vi.f
 beforeEach(() => {
   vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true); push.mockReset();
   platform.notifications.mode = "enabled"; platform.authenticate.mockReset().mockResolvedValue({ userId: "viewer" });
+  platform.notificationDiscord.mode = "disabled"; platform.notificationDiscord.read.mockReset().mockResolvedValue({ state: "unlinked" });
   platform.notifications.list.mockReset().mockResolvedValue({ items: [item], nextCursor: null });
   fetch = vi.fn(); vi.stubGlobal("fetch", fetch);
   container = document.createElement("div"); document.body.append(container); root = createRoot(container);
@@ -85,11 +88,89 @@ test("preferences show informational switches, always-on rows and save one categ
 });
 test("settings page is gated and shows the owner queue only with an active owner grant", async () => {
   platform.notifications.mode = "disabled";
-  await expect(NotificationSettingsPage()).rejects.toThrow("NOT_FOUND"); expect(platform.authenticate).not.toHaveBeenCalled();
+  await expect(NotificationSettingsPage({})).rejects.toThrow("NOT_FOUND"); expect(platform.authenticate).not.toHaveBeenCalled();
   platform.notifications.mode = "enabled"; platform.authenticate.mockResolvedValue(null);
-  await expect(NotificationSettingsPage()).rejects.toThrow("REDIRECT:/sign-in?returnTo=/settings/notifications");
+  await expect(NotificationSettingsPage({})).rejects.toThrow("REDIRECT:/sign-in?returnTo=/settings/notifications");
   platform.authenticate.mockResolvedValue({ userId: "viewer" });
   platform.notifications.readPreferences.mockResolvedValue({ owner: true, email: { orders: true, messages: true, deliveries: true, disputes_refunds: true, moderation: true, owner_queue: true } });
-  await mount(await NotificationSettingsPage()); expect(container.querySelectorAll('[role="switch"]')).toHaveLength(6);
+  await mount(await NotificationSettingsPage({})); expect(container.querySelectorAll('[role="switch"]')).toHaveLength(6);
   expect(platform.notifications.readPreferences).toHaveBeenCalledWith("viewer"); expect(container.textContent).toContain("Hàng đợi xử lý");
+});
+
+const discord: DiscordLinkView = { state: "active", displayName: "FAKE-DISPLAY-NAME-MARKER", reason: null,
+  categories: { orders: false, messages: false, deliveries: false, disputes_refunds: false }, testAvailableAt: null };
+const preferences = { owner: true, email: { orders: true, messages: true, deliveries: true, disputes_refunds: true, moderation: true, owner_queue: true } };
+const button = (text: string) => Array.from(container.querySelectorAll("button")).find((b) => b.textContent === text)!;
+test("Discord settings are absent while disabled and unlinked category switches cannot send", async () => {
+  await mount(<NotificationPreferences initial={preferences} />);
+  expect(container.textContent).not.toContain("Discord");
+  await mount(<NotificationPreferences initial={{ ...preferences, discord: { state: "unlinked" } }} key="unlinked" />);
+  expect(button("Liên kết Discord")).toBeDefined();
+  const switches = container.querySelectorAll<HTMLButtonElement>('[role="switch"][aria-label^="Tin nhắn Discord"]');
+  expect(switches).toHaveLength(4); for (const control of switches) expect(control.getAttribute("aria-disabled")).toBe("true");
+  expect(container.textContent?.match(/Không gửi qua Discord/gu)).toHaveLength(2); expect(fetch).not.toHaveBeenCalled();
+});
+test("a rate-limited Discord link start shows the link message, not the test-message one", async () => {
+  await mount(<NotificationPreferences initial={{ ...preferences, discord: { state: "unlinked" } }} />);
+  fetch.mockResolvedValueOnce(Response.json({ code: "rate_limited" }, { status: 429 }));
+  await act(async () => button("Liên kết Discord").click());
+  expect(container.textContent).toContain("Bạn đã bắt đầu liên kết nhiều lần. Vui lòng thử lại sau ít phút.");
+  expect(container.textContent).not.toContain("gửi tin thử lại");
+});
+test("Discord preferences save only the selected category and preserve its state on failure", async () => {
+  fetch.mockResolvedValueOnce(new Response(null, { status: 204 }));
+  await mount(<NotificationPreferences initial={{ ...preferences, discord }} />);
+  const orders = container.querySelector<HTMLButtonElement>('[role="switch"][aria-label="Tin nhắn Discord về đơn commission"]')!;
+  await act(async () => orders.click()); expect(JSON.parse(fetch.mock.calls[0]![1].body)).toEqual({ channel: "discord", category: "orders", enabled: true });
+  expect(orders.getAttribute("aria-checked")).toBe("true"); expect(container.textContent).toContain("Đã lưu lựa chọn.");
+  fetch.mockResolvedValueOnce(new Response(null, { status: 503 })); await act(async () => orders.click());
+  expect(orders.getAttribute("aria-checked")).toBe("true"); expect(container.querySelector('[role="alert"]')).not.toBeNull();
+});
+test("a Discord test updates the link state and cooldown and unlink sends no body", async () => {
+  fetch.mockResolvedValueOnce(Response.json({ discord: { ...discord, state: "unreachable", reason: "dm_closed", testAvailableAt: new Date(Date.now() + 60_000).toISOString() } }));
+  await mount(<NotificationPreferences initial={{ ...preferences, discord }} />);
+  await act(async () => button("Gửi tin thử").click());
+  expect(JSON.parse(fetch.mock.calls[0]![1].body)).toEqual({});
+  expect(container.textContent).toContain("Hãy cho phép tin nhắn trực tiếp từ thành viên máy chủ Pawket"); expect(button("Gửi tin thử").disabled).toBe(true);
+  fetch.mockResolvedValueOnce(new Response(null, { status: 204 })); await act(async () => button("Hủy liên kết").click());
+  expect(fetch.mock.calls[1]![1]).toMatchObject({ method: "DELETE", body: undefined }); expect(button("Liên kết Discord")).toBeDefined();
+  expect(container.querySelector('[role="switch"][aria-label="Tin nhắn Discord về đơn commission"]')!.getAttribute("aria-disabled")).toBe("true");
+});
+test("Discord test cooldown expires and failed requests never expose provider errors", async () => {
+  vi.useFakeTimers();
+  try {
+    await mount(<NotificationPreferences initial={{ ...preferences, discord: { ...discord, testAvailableAt: new Date(Date.now() + 60_000).toISOString() } }} />);
+    expect(button("Gửi tin thử").disabled).toBe(true); await act(async () => vi.advanceTimersByTime(60_000)); expect(button("Gửi tin thử").disabled).toBe(false);
+    fetch.mockRejectedValueOnce(new Error("FAKE-PRIVATE-PROVIDER-MARKER")); await act(async () => button("Gửi tin thử").click());
+    expect(button("Gửi tin thử").disabled).toBe(true); expect(container.textContent).not.toContain("FAKE-PRIVATE-PROVIDER-MARKER");
+    expect(container.querySelector('[role="alert"]')).not.toBeNull();
+  } finally { vi.useRealTimers(); }
+});
+test.each(["server_join_failed", "account_missing"] as const)("Discord reason %s asks the user to link again", async (reason) => {
+  await mount(<NotificationPreferences initial={{ ...preferences, discord: { ...discord, state: "unreachable", reason } }} />);
+  expect(button("Liên kết Discord")).toBeDefined(); expect(button("Gửi tin thử")).toBeUndefined(); expect(container.textContent).toContain("Vui lòng liên kết lại");
+});
+test.each(["linked", "unreachable", "cancelled", "expired", "in_use", "failed"] as const)("settings renders the fixed Discord callback status %s", async (result) => {
+  platform.notificationDiscord.mode = "enabled"; platform.notifications.readPreferences.mockResolvedValue(preferences);
+  await mount(await NotificationSettingsPage({ searchParams: Promise.resolve({ discord: result }) }));
+  expect(platform.notificationDiscord.read).toHaveBeenCalledExactlyOnceWith("viewer");
+  expect(container.querySelector('[role="status"]')?.textContent).toBeTruthy();
+});
+test.each(["FAKE-PRIVATE-QUERY-MARKER", "__proto__", ["linked", "failed"]])("settings ignores an invalid Discord callback value %s", async (value) => {
+  platform.notificationDiscord.mode = "enabled"; platform.notifications.readPreferences.mockResolvedValue(preferences);
+  await mount(await NotificationSettingsPage({ searchParams: Promise.resolve({ discord: value }) }));
+  expect(container.querySelector('[role="status"]')).toBeNull(); expect(container.textContent).not.toContain("FAKE-PRIVATE-QUERY-MARKER");
+});
+test("Discord link navigation accepts the provider and loopback fake and rejects other targets", async () => {
+  for (const authorizationUrl of ["https://discord.com/oauth2/authorize?state=FAKE-STATE-MARKER", "http://127.0.0.1:4190/oauth2/authorize?state=FAKE-STATE-MARKER"]) {
+    fetch.mockResolvedValueOnce(Response.json({ authorizationUrl })); expect(await startDiscordLink()).toBe(authorizationUrl);
+  }
+  for (const authorizationUrl of ["javascript:alert(1)", "https://example.invalid/oauth2/authorize", "https://discord.com/api/v10/users/@me"]) {
+    fetch.mockResolvedValueOnce(Response.json({ authorizationUrl })); await expect(startDiscordLink()).rejects.toThrow();
+  }
+});
+test("Discord test responses preserve Unicode display names and reject malformed link views", async () => {
+  const view = { ...discord, displayName: "🎨".repeat(100) };
+  fetch.mockResolvedValueOnce(Response.json({ discord: view })); expect(await sendDiscordTest()).toEqual(view);
+  fetch.mockResolvedValueOnce(Response.json({ discord: { ...discord, categories: { orders: true } } })); await expect(sendDiscordTest()).rejects.toThrow();
 });

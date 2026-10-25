@@ -7,6 +7,19 @@ test("trustEnforcementScan is not_configured without a database-backed scan", ()
   expect(workerReadiness({ state: createWorkerHealthState(), revision, now: 1_000 })).toMatchObject({ trustEnforcementScan: "not_configured" });
 });
 
+test("discordDelivery is not_configured while disabled and down after 60 seconds without success", () => {
+  expect(workerReadiness({ state: createWorkerHealthState(), revision, now: 1_000 })).toMatchObject({ discordDelivery: "not_configured" });
+  const state = createWorkerHealthState();
+  Object.assign(state, { initializedAt: 1_000, lastPollSucceededAt: 61_000, lastRefundScanSucceededAt: 61_000,
+    publicMediaCleanupConfigured: true, lastPublicMediaCleanupScanSucceededAt: 61_000, discordDeliveryConfigured: true });
+  expect(workerReadiness({ state, revision, now: 61_001 })).toMatchObject({ status: "ready", discordDelivery: "down" });
+  Object.assign(state, { lastDiscordDeliverySucceededAt: 1_000 });
+  expect(workerReadiness({ state, revision, now: 61_000 })).toMatchObject({ status: "ready", discordDelivery: "up" });
+  expect(workerReadiness({ state, revision, now: 61_001 })).toMatchObject({ status: "ready", discordDelivery: "down" });
+  Object.assign(state, { lastDiscordDeliverySucceededAt: 61_001, discordDeliveryUnauthorized: true });
+  expect(workerReadiness({ state, revision, now: 61_001 })).toMatchObject({ status: "ready", discordDelivery: "down" });
+});
+
 test("trustEnforcementScan becomes down after 180 seconds without success", () => {
   const state = createWorkerHealthState();
   Object.assign(state, { initializedAt: 1_000, lastPollSucceededAt: 181_000, lastRefundScanSucceededAt: 181_000,

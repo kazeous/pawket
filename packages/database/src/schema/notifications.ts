@@ -1,5 +1,6 @@
 import { sql } from "drizzle-orm";
-import { boolean, check, index, integer, pgTable, primaryKey, text, timestamp, uniqueIndex, uuid } from "drizzle-orm/pg-core";
+import { boolean, check, index, integer, jsonb, pgTable, primaryKey, text, timestamp, uniqueIndex, uuid } from "drizzle-orm/pg-core";
+import type { EncryptionEnvelope } from "@pawket/security";
 
 // eslint-disable-next-line @typescript-eslint/ban-ts-comment -- Drizzle Kit requires extensionless schema imports.
 // @ts-ignore Drizzle Kit resolves this TypeScript schema without the emitted suffix.
@@ -19,6 +20,10 @@ export const NOTIFICATION_KINDS = [
 export const NOTIFICATION_CATEGORIES = ["orders", "messages", "deliveries", "disputes_refunds", "moderation", "owner_queue", "tips", "account"] as const;
 export const OPTIONAL_EMAIL_CATEGORIES = ["orders", "messages", "deliveries", "disputes_refunds", "moderation", "owner_queue"] as const;
 export const NOTIFICATION_CHANNELS = ["email"] as const;
+export const DISCORD_CATEGORIES = ["orders", "messages", "deliveries", "disputes_refunds"] as const;
+export const DISCORD_UNREACHABLE_REASONS = ["dm_closed", "server_join_failed", "account_missing"] as const;
+export const DISCORD_DELIVERY_STATES = ["pending", "sending", "sent", "skipped", "failed"] as const;
+export const DISCORD_DELIVERY_FAILURES = ["unreachable", "rejected", "retry_limit", "not_linked", "category_off", "account_closed", "read_before_send", "stale"] as const;
 export const NOTIFICATION_CLOCKS = ["request_response", "quote_acceptance", "payment", "delivery_due", "review_window", "proposal_response", "dispute_response", "late_claim_response", "refund_send", "refund_confirm", "appeal_window"] as const;
 export const NOTIFICATION_SUBJECT_TYPES = ["commission_order", "commission_proposal", "commission_dispute", "commission_late_payment_claim",
   "commission_refund_obligation", "trust_case", "trust_content_hide", "trust_penalty", "trust_appeal", "trust_report",
@@ -94,4 +99,67 @@ export const notificationReminders = pgTable("notification_reminders", {
   uniqueIndex("notification_reminders_deadline_uidx").on(table.subjectType, table.subjectId, table.clock, table.stage, table.effectiveDeadline),
   check("notification_reminders_clock_check", sql`${table.clock} in (${enumValues(NOTIFICATION_CLOCKS)})`),
   check("notification_reminders_stage_check", sql`${table.stage} in ('due_24h','missed')`),
+]);
+
+export const notificationDiscordLinks = pgTable("notification_discord_links", {
+  userId: text("user_id").primaryKey().references(() => identityUsers.id, reference),
+  discordUserId: text("discord_user_id").notNull(),
+  displayName: text("display_name").notNull(),
+  state: text("state").notNull(),
+  unreachableReason: text("unreachable_reason"),
+  categories: text("categories").array().notNull().default(sql`'{}'::text[]`),
+  dmChannelId: text("dm_channel_id"),
+  lastTestAt: time("last_test_at"),
+  linkedAt: time("linked_at").notNull().defaultNow(),
+  updatedAt: time("updated_at").notNull().defaultNow(),
+}, (table) => [
+  uniqueIndex("notification_discord_links_discord_user_uidx").on(table.discordUserId),
+  check("notification_discord_links_discord_user_check", sql`${table.discordUserId} ~ '^[0-9]{17,20}$'`),
+  check("notification_discord_links_display_name_check", sql`char_length(${table.displayName}) between 1 and 100`),
+  check("notification_discord_links_state_check", sql`${table.state} in ('active','unreachable')`),
+  check("notification_discord_links_reason_check", sql`${table.unreachableReason} in (${enumValues(DISCORD_UNREACHABLE_REASONS)})`),
+  check("notification_discord_links_unreachable_check", sql`(${table.state} = 'unreachable') = (${table.unreachableReason} is not null)`),
+  check("notification_discord_links_categories_check", sql`${table.categories} <@ array[${enumValues(DISCORD_CATEGORIES)}]::text[]`),
+  check("notification_discord_links_dm_channel_check", sql`${table.dmChannelId} ~ '^[0-9]{17,20}$'`),
+]);
+
+export const notificationDiscordLinkAttempts = pgTable("notification_discord_link_attempts", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  userId: text("user_id").notNull().references(() => identityUsers.id, reference),
+  sessionId: text("session_id").notNull(),
+  stateHash: text("state_hash").notNull(),
+  browserBindingHash: text("browser_binding_hash").notNull(),
+  verifierEnvelope: jsonb("verifier_envelope").$type<EncryptionEnvelope<"notification_discord_link_attempt", "verifier">>().notNull(),
+  createdAt: time("created_at").notNull().defaultNow(),
+  expiresAt: time("expires_at").notNull(),
+  claimedAt: time("claimed_at"),
+}, (table) => [
+  uniqueIndex("notification_discord_link_attempts_state_uidx").on(table.stateHash),
+  index("notification_discord_link_attempts_expiry_idx").on(table.expiresAt),
+  check("notification_discord_link_attempts_session_check", sql`char_length(${table.sessionId}) between 1 and 200`),
+  check("notification_discord_link_attempts_expiry_check", sql`${table.expiresAt} > ${table.createdAt}`),
+]);
+
+export const notificationDiscordDeliveries = pgTable("notification_discord_deliveries", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  notificationId: uuid("notification_id").notNull().references(() => notifications.id, { onDelete: "cascade", onUpdate: "restrict" }),
+  userId: text("user_id").notNull().references(() => identityUsers.id, reference),
+  state: text("state").notNull(),
+  attempts: integer("attempts").notNull().default(0),
+  availableAt: time("available_at").notNull(),
+  leaseExpiresAt: time("lease_expires_at"),
+  sentAt: time("sent_at"),
+  failureCode: text("failure_code"),
+  createdAt: time("created_at").notNull().defaultNow(),
+  updatedAt: time("updated_at").notNull().defaultNow(),
+}, (table) => [
+  uniqueIndex("notification_discord_deliveries_notification_uidx").on(table.notificationId),
+  index("notification_discord_deliveries_available_idx").on(table.availableAt).where(sql`${table.state} in ('pending','sending')`),
+  index("notification_discord_deliveries_user_sent_idx").on(table.userId, table.sentAt).where(sql`${table.sentAt} is not null`),
+  check("notification_discord_deliveries_state_check", sql`${table.state} in (${enumValues(DISCORD_DELIVERY_STATES)})`),
+  check("notification_discord_deliveries_attempts_check", sql`${table.attempts} between 0 and 10`),
+  check("notification_discord_deliveries_failure_check", sql`${table.failureCode} in (${enumValues(DISCORD_DELIVERY_FAILURES)})`),
+  check("notification_discord_deliveries_lease_check", sql`(${table.state} = 'sending') = (${table.leaseExpiresAt} is not null)`),
+  check("notification_discord_deliveries_sent_check", sql`(${table.state} = 'sent') = (${table.sentAt} is not null)`),
+  check("notification_discord_deliveries_failed_check", sql`(${table.state} in ('skipped','failed')) = (${table.failureCode} is not null)`),
 ]);

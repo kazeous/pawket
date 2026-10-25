@@ -1,11 +1,12 @@
 import { randomUUID } from "node:crypto";
 import { and, asc, eq, gt, inArray, isNotNull, isNull, lt, lte, max, ne } from "drizzle-orm";
-import { identityUsers, notificationPreferences, notificationReminders, notifications, type PawketDatabase, type PawketTransaction } from "@pawket/database";
+import { identityUsers, notificationDiscordLinkAttempts, notificationDiscordLinks, notificationPreferences, notificationReminders, notifications, type PawketDatabase, type PawketTransaction } from "@pawket/database";
 import { isNotificationLinkPath, orderLink, type NoticeDraft, type NotificationClock } from "./catalog.js";
 import { CLOCK_CATEGORIES, readOpenClock, readOpenClocks, readReminderKeys, reminderKey, reminderStage, type OpenClock, type ReminderStage } from "./clocks.js";
 import { writeNotice } from "./materializer.js";
 import { NOTIFICATION_CLOCKS, NOTIFICATION_POLICY, NotificationError, type NotificationsMode } from "./policy.js";
 import type { NotificationDeadlinePort, NotificationEmailPort } from "./ports.js";
+import { NOTIFICATION_DISCORD_POLICY, type NotificationsDiscordMode } from "./discord/policy.js";
 
 export type NotificationMaintenanceResult = {
   digestsQueued: number; digestsDeferred: number; digestsSuppressed: number; digestsFailed: number;
@@ -34,7 +35,7 @@ const digestItem = (at: Date) => and(eq(notifications.emailState, "pending"), lt
  * `onFailure` by id, and does not stop the rest of the batch.
  */
 export function createNotificationMaintenance(input: {
-  db: PawketDatabase; mode: NotificationsMode; email: NotificationEmailPort; deadlines: NotificationDeadlinePort;
+  db: PawketDatabase; mode: NotificationsMode; email: NotificationEmailPort; deadlines: NotificationDeadlinePort; discord?: NotificationsDiscordMode; onDiscordFailure?: () => void;
   now?: () => Date; idFactory?: () => string; batch?: number; onFailure?: (failure: NotificationMaintenanceFailure) => void;
 }) {
   const batch = input.batch ?? NOTIFICATION_POLICY.scanBatch;
@@ -109,7 +110,7 @@ export function createNotificationMaintenance(input: {
       if (!ledger) return false;
       // The 24-hour reminder goes to the acting party; a scan-made missed notice goes to both parties.
       for (const recipient of stage === "missed" ? current.recipients : current.recipients.slice(0, 1)) {
-        await writeNotice(tx, { notice: reminderNotice(current, stage, recipient), sourceKey: ledger.id, at, id: newId, email: input.email });
+        await writeNotice(tx, { notice: reminderNotice(current, stage, recipient), sourceKey: ledger.id, at, id: newId, email: input.email, discord: input.discord, onDiscordFailure: input.onDiscordFailure });
       }
       return true;
     });
@@ -143,7 +144,7 @@ export function createNotificationMaintenance(input: {
     return counts;
   }
 
-  /** Items 90 days after creation and ledger rows 90 days after their deadline; at most `batch` of each per run. */
+  /** Items and ledger rows after 90 days, expired link attempts after an hour, and closed accounts' links; one batch of each, in either Discord mode. */
   async function retention(at: Date): Promise<number> {
     const cutoff = new Date(at.getTime() - NOTIFICATION_POLICY.retentionMs);
     const items = await input.db.delete(notifications).where(and(lt(notifications.createdAt, cutoff), inArray(notifications.id,
@@ -153,7 +154,16 @@ export function createNotificationMaintenance(input: {
       input.db.select({ id: notificationReminders.id }).from(notificationReminders).where(lt(notificationReminders.effectiveDeadline, cutoff))
         .orderBy(asc(notificationReminders.effectiveDeadline), asc(notificationReminders.id)).limit(batch).for("update", { skipLocked: true }))))
       .returning({ id: notificationReminders.id });
-    return items.length + ledgerRows.length;
+    const attempts = notificationDiscordLinkAttempts; const links = notificationDiscordLinks;
+    const expired = new Date(at.getTime() - NOTIFICATION_DISCORD_POLICY.linkAttemptRetentionMs);
+    const attemptRows = await input.db.delete(attempts).where(and(lt(attempts.expiresAt, expired), inArray(attempts.id,
+      input.db.select({ id: attempts.id }).from(attempts).where(lt(attempts.expiresAt, expired))
+        .orderBy(asc(attempts.expiresAt), asc(attempts.id)).limit(batch).for("update", { skipLocked: true })))).returning({ id: attempts.id });
+    const closed = input.db.select({ id: identityUsers.id }).from(identityUsers).where(eq(identityUsers.accessStatus, "closed"));
+    const linkRows = await input.db.delete(links).where(inArray(links.userId,
+      input.db.select({ id: links.userId }).from(links).where(inArray(links.userId, closed))
+        .orderBy(asc(links.userId)).limit(batch).for("update", { skipLocked: true }))).returning({ id: links.userId });
+    return items.length + ledgerRows.length + attemptRows.length + linkRows.length;
   }
 
   const settle = <T>(promise: Promise<T>) => promise.then((value) => ({ ok: true as const, value }), (error: unknown) => ({ ok: false as const, error }));

@@ -26,7 +26,7 @@ export const NOTIFICATION_POLICY = Object.freeze({
 });
 
 export class NotificationError extends Error {
-  constructor(readonly code: "not_available" | "invalid_request" | "dependency_unavailable") {
+  constructor(readonly code: "not_available" | "invalid_request" | "dependency_unavailable" | "rate_limited") {
     super(code);
     this.name = "NotificationError";
   }

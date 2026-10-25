@@ -2,14 +2,14 @@ import { randomUUID } from "node:crypto";
 import type { ServerEnv } from "@pawket/config";
 import { findOperationalEmailUser, type PawketDatabase } from "@pawket/database";
 import { queueSecurityEmailHandoff, recordSecurityEmailAttentionRequired } from "@pawket/identity/security-email-handoff";
-import { createNotificationMaintenance, createNotificationMaterializer, type NotificationDeadlinePort, type NotificationEmailPort,
-  type NotificationMaintenanceFailure } from "@pawket/notifications";
+import { createDiscordClient, createDiscordSender, createNotificationMaintenance, createNotificationMaterializer, type NotificationDeadlinePort, type NotificationEmailPort,
+  type NotificationMaintenanceFailure, type NotificationsDiscordMode } from "@pawket/notifications";
 import { readCommissionCompletionDueAt } from "@pawket/orders";
 import { effectiveResolutionDeadline } from "@pawket/resolutions";
 import { effectiveEnforcementDeadline } from "@pawket/trust";
 import { recordNotificationOperation, recordSecurityEmailMetrics } from "@pawket/observability";
 import type { EncryptionKeyring } from "@pawket/security";
-import type { NotificationWorkerConfiguration, NotificationWorkerMaintenance, NotificationWorkerMaterializer } from "./worker-runtime.js";
+import type { DiscordWorkerConfiguration, NotificationWorkerConfiguration, NotificationWorkerMaintenance, NotificationWorkerMaterializer } from "./worker-runtime.js";
 
 type EmailOutcome = "queued" | "attention_required";
 
@@ -32,13 +32,16 @@ export function createNotificationEmailPort(input: { keyring: EncryptionKeyring;
   };
 }
 
+/** A Discord delivery that failed to queue; the notice and email still commit, so this counter is the only trace of the lost DM. */
+const recordDiscordEnqueueFailure = () => recordNotificationOperation({ operation: "discord", outcome: "enqueue_failed" });
+
 /** One materializer per event so email metrics are recorded only after that event's transaction commits. */
-export function createWorkerNotificationMaterializer(input: { db: PawketDatabase; keyring: EncryptionKeyring; now?: () => Date }): NotificationWorkerMaterializer {
+export function createWorkerNotificationMaterializer(input: { db: PawketDatabase; keyring: EncryptionKeyring; discord?: NotificationsDiscordMode; now?: () => Date }): NotificationWorkerMaterializer {
   return {
     async materialize(event) {
       const outcomes: EmailOutcome[] = [];
       const email = createNotificationEmailPort({ keyring: input.keyring, onQueued: (outcome) => outcomes.push(outcome) });
-      const result = await createNotificationMaterializer({ db: input.db, mode: "enabled", email, now: input.now }).materialize(event);
+      const result = await createNotificationMaterializer({ db: input.db, mode: "enabled", email, discord: input.discord, onDiscordFailure: recordDiscordEnqueueFailure, now: input.now }).materialize(event);
       for (const outcome of outcomes) {
         recordSecurityEmailMetrics({ purpose: "notification", outcome });
         recordNotificationOperation({ operation: "email", outcome });
@@ -56,18 +59,18 @@ export const workerNotificationDeadlines: NotificationDeadlinePort = Object.free
 });
 
 /** Counter increments are bounded per call; larger counts are recorded in bounded steps. */
-function recordCount(operation: "digest" | "reminder" | "retention", outcome: string, count: number): void {
+function recordCount(operation: "digest" | "reminder" | "retention" | "discord", outcome: string, count: number): void {
   for (let left = count; left > 0; left -= 500) recordNotificationOperation({ operation, outcome, count: Math.min(left, 500) });
 }
 
 /** One maintenance run per call; email and outcome metrics are recorded once the run returns. */
-export function createWorkerNotificationMaintenance(input: { db: PawketDatabase; keyring: EncryptionKeyring; now?: () => Date; batch?: number;
+export function createWorkerNotificationMaintenance(input: { db: PawketDatabase; keyring: EncryptionKeyring; discord?: NotificationsDiscordMode; now?: () => Date; batch?: number;
   onFailure?: (failure: NotificationMaintenanceFailure) => void }): NotificationWorkerMaintenance {
   return {
     async runOnce() {
       const outcomes: EmailOutcome[] = [];
       const email = createNotificationEmailPort({ keyring: input.keyring, onQueued: (outcome) => outcomes.push(outcome) });
-      const result = await createNotificationMaintenance({ db: input.db, mode: "enabled", email, deadlines: workerNotificationDeadlines, now: input.now,
+      const result = await createNotificationMaintenance({ db: input.db, mode: "enabled", email, discord: input.discord, onDiscordFailure: recordDiscordEnqueueFailure, deadlines: workerNotificationDeadlines, now: input.now,
         batch: input.batch, onFailure: input.onFailure }).runOnce();
       // Rare: an email queued inside an item transaction that later rolled back is still counted; the handoff row is the source of truth.
       for (const outcome of outcomes) {
@@ -86,7 +89,23 @@ export function createWorkerNotificationMaintenance(input: { db: PawketDatabase;
   };
 }
 
-export function createWorkerNotificationConfiguration(env: Pick<ServerEnv, "NOTIFICATIONS_MODE">, keyring: EncryptionKeyring): NotificationWorkerConfiguration {
-  return { mode: env.NOTIFICATIONS_MODE, createMaterializer: (db) => createWorkerNotificationMaterializer({ db, keyring }),
-    createMaintenance: (db, onFailure) => createWorkerNotificationMaintenance({ db, keyring, onFailure }) };
+export function createWorkerNotificationConfiguration(env: Pick<ServerEnv, "NOTIFICATIONS_MODE"> & Partial<Pick<ServerEnv, "NOTIFICATIONS_DISCORD_MODE">>, keyring: EncryptionKeyring): NotificationWorkerConfiguration {
+  return { mode: env.NOTIFICATIONS_MODE, createMaterializer: (db) => createWorkerNotificationMaterializer({ db, keyring, discord: env.NOTIFICATIONS_DISCORD_MODE }),
+    createMaintenance: (db, onFailure) => createWorkerNotificationMaintenance({ db, keyring, discord: env.NOTIFICATIONS_DISCORD_MODE, onFailure }) };
+}
+
+export function createWorkerDiscordConfiguration(env: Pick<ServerEnv, "NOTIFICATIONS_DISCORD_MODE" | "APP_BASE_URL"> &
+  Partial<Pick<ServerEnv, "NOTIFICATIONS_DISCORD_BOT_TOKEN" | "NOTIFICATIONS_DISCORD_API_ORIGIN">>): DiscordWorkerConfiguration {
+  if (env.NOTIFICATIONS_DISCORD_MODE === "enabled" && !env.NOTIFICATIONS_DISCORD_BOT_TOKEN) throw new Error("NOTIFICATIONS_DISCORD_BOT_TOKEN is required");
+  return { mode: env.NOTIFICATIONS_DISCORD_MODE, createSender(db, onFailure) {
+    const client = env.NOTIFICATIONS_DISCORD_MODE === "enabled" ? createDiscordClient({ origin: env.NOTIFICATIONS_DISCORD_API_ORIGIN ?? "https://discord.com",
+      appBaseUrl: env.APP_BASE_URL, botToken: env.NOTIFICATIONS_DISCORD_BOT_TOKEN! }) : null;
+    const sender = createDiscordSender({ db, mode: env.NOTIFICATIONS_DISCORD_MODE, client, appBaseUrl: env.APP_BASE_URL, onFailure });
+    return { async runOnce() {
+      const result = await sender.runOnce();
+      for (const outcome of ["sent", "deferred", "skipped", "failed", "retried"] as const) recordCount("discord", outcome, result[outcome]);
+      if (result.pauseReason && result.deferred > 0) recordNotificationOperation({ operation: "discord", outcome: result.pauseReason });
+      return result;
+    } };
+  } };
 }
