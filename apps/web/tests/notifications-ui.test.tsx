@@ -132,6 +132,8 @@ test("a Discord test updates the link state and cooldown and unlink sends no bod
   await act(async () => button("Gửi tin thử").click());
   expect(JSON.parse(fetch.mock.calls[0]![1].body)).toEqual({});
   expect(container.textContent).toContain("Hãy cho phép tin nhắn trực tiếp từ thành viên máy chủ Pawket"); expect(button("Gửi tin thử").disabled).toBe(true);
+  // Discord answers 50278 both when DMs are off for the server and when the user left it, so rejoining is offered too.
+  expect(container.textContent).toContain("nếu bạn đã rời máy chủ"); expect(button("Liên kết Discord")).toBeDefined();
   fetch.mockResolvedValueOnce(new Response(null, { status: 204 })); await act(async () => button("Hủy liên kết").click());
   expect(fetch.mock.calls[1]![1]).toMatchObject({ method: "DELETE", body: undefined }); expect(button("Liên kết Discord")).toBeDefined();
   expect(container.querySelector('[role="switch"][aria-label="Tin nhắn Discord về đơn commission"]')!.getAttribute("aria-disabled")).toBe("true");

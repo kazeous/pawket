@@ -14,7 +14,7 @@ const results: Readonly<Record<DiscordLinkResult, string>> = {
   failed: "Chưa liên kết được Discord. Vui lòng thử lại.",
 };
 const fixes = {
-  dm_closed: "Hãy cho phép tin nhắn trực tiếp từ thành viên máy chủ Pawket, rồi bấm “Gửi tin thử”.",
+  dm_closed: "Bot Pawket chưa nhắn được cho bạn. Hãy cho phép tin nhắn trực tiếp từ thành viên máy chủ Pawket rồi bấm “Gửi tin thử”; nếu bạn đã rời máy chủ, hãy bấm “Liên kết Discord” để tham gia lại.",
   server_join_failed: "Chưa thêm được bạn vào máy chủ Discord của Pawket. Vui lòng liên kết lại.",
   account_missing: "Không tìm thấy tài khoản Discord đã liên kết. Vui lòng liên kết lại.",
 };
@@ -39,7 +39,7 @@ export function DiscordLinkPanel({ value, result, disabled, onLink, onTest, onUn
       {linked ? <p className="wrap-anywhere">Đã liên kết với {value.displayName}</p> : null}
       {value.state === "unreachable" && value.reason ? <p>{fixes[value.reason]}</p> : null}
       <div className="flex flex-wrap gap-3">
-        {!linked || relink ? <Button disabled={disabled} onClick={onLink}>Liên kết Discord</Button> : null}
+        {!linked || value.state === "unreachable" ? <Button disabled={disabled} onClick={onLink}>Liên kết Discord</Button> : null}
         {linked && !relink ? <Button variant="outline" disabled={disabled || waiting} onClick={onTest}>Gửi tin thử</Button> : null}
         {linked ? <Button variant="outline" disabled={disabled} onClick={onUnlink}>Hủy liên kết</Button> : null}
       </div>
