@@ -96,6 +96,7 @@ import { createHelpLinkHttpHandlers } from "./help-link-http.js";
 import { createAppealHttpHandlers } from "./appeal-http.js";
 import { createNotificationHttpHandlers } from "./notification-http.js";
 import { createCaseEvidencePort } from "./case-evidence.js";
+import { missingDiscordWebSettings } from "./discord-settings.js";
 import { createOidcCommandHttp } from "./oidc-command-http.js";
 import { oidcCommand } from "./oidc-command-registry.js";
 
@@ -174,11 +175,8 @@ export function getPlatformRuntime(): WebPlatformRuntime {
   if (runtime) return runtime;
 
   const env = loadServerEnv();
-  if (env.NOTIFICATIONS_DISCORD_MODE === "enabled") {
-    const missing = (["NOTIFICATIONS_DISCORD_CLIENT_ID", "NOTIFICATIONS_DISCORD_CLIENT_SECRET", "NOTIFICATIONS_DISCORD_GUILD_ID", "NOTIFICATIONS_DISCORD_BOT_TOKEN"] as const)
-      .filter((field) => !env[field]);
-    if (missing.length > 0) throw new Error(`Missing Discord settings: ${missing.join(", ")}`);
-  }
+  const missingDiscord = missingDiscordWebSettings(env);
+  if (missingDiscord.length > 0) throw new Error(`Missing Discord settings: ${missingDiscord.join(", ")}`);
   const oidcConfig = parseOidcEnv(process.env, env.APP_BASE_URL);
   const database = createDatabase(env.DATABASE_URL);
   const keyring = createEncryptionKeyring({

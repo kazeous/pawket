@@ -12,6 +12,8 @@ export type ReadinessResult = RevisionAttestation & {
   publicMediaStorage: OptionalDependencyStatus;
   publicMediaWorkerScan: OptionalDependencyStatus;
   identityConfiguration: "valid" | "invalid";
+  // Present only when failing, so a correctly configured deploy keeps its exact payload.
+  discordConfiguration?: "incomplete";
 };
 
 export type ReadinessCheck = (signal: AbortSignal) => Promise<void>;
@@ -20,6 +22,7 @@ export type ReadinessDependencies = {
   checkDatabase: ReadinessCheck;
   checkValkey: ReadinessCheck;
   identityConfigurationValid: boolean;
+  discordConfigurationComplete?: boolean;
   publishingMode?: "disabled" | "general_audience";
   checkPublicMediaStorage?: ReadinessCheck;
   checkPublicMediaWorkerScan?: ReadinessCheck;
@@ -81,12 +84,14 @@ export function createReadinessProbe(
     const incrementThreeReady =
       dependencies.publishingMode !== "general_audience" ||
       (publicMediaStorage === "up" && publicMediaWorkerScan === "up");
+    const discordConfigurationComplete = dependencies.discordConfigurationComplete !== false;
 
     return {
       status:
         database === "up" &&
         valkey === "up" &&
         dependencies.identityConfigurationValid &&
+        discordConfigurationComplete &&
         incrementThreeReady &&
         dependencies.revision.revisionMatch
           ? "ready"
@@ -96,6 +101,7 @@ export function createReadinessProbe(
       publicMediaStorage,
       publicMediaWorkerScan,
       identityConfiguration: dependencies.identityConfigurationValid ? "valid" : "invalid",
+      ...(discordConfigurationComplete ? {} : { discordConfiguration: "incomplete" as const }),
       ...dependencies.revision,
     };
   };

@@ -12,6 +12,7 @@ import {
   createValkeyReadinessCheck,
 } from "../../../../http/readiness-checks";
 import { withRouteContext } from "../../../../http/route-context";
+import { missingDiscordWebSettings } from "../../../../platform/discord-settings";
 
 export const runtime = "nodejs";
 
@@ -69,6 +70,9 @@ export function GET(request: Request): Promise<Response> {
     } catch {
       // Configuration errors and secrets never enter the public health payload.
     }
+    // The same gate the platform runtime refuses to build behind; only a closed
+    // label reaches the payload, never setting names or values.
+    const discordConfigurationComplete = missingDiscordWebSettings(environment).length === 0;
     const checkPublicMediaStorage = storageReadinessCheck(environment);
     const checkPublicMediaWorkerScan = createPublicMediaWorkerScanReadinessCheck(
       environment.VALKEY_URL,
@@ -79,6 +83,7 @@ export function GET(request: Request): Promise<Response> {
     );
     const probe = createReadinessProbe({
       identityConfigurationValid,
+      discordConfigurationComplete,
       checkDatabase: (signal) => checkDatabaseReadiness(environment.DATABASE_URL, signal),
       checkValkey: createValkeyReadinessCheck(environment.VALKEY_URL),
       publishingMode: environment.CREATOR_PUBLISHING_MODE,

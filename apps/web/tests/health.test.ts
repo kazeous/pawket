@@ -296,6 +296,59 @@ describe("health probes", () => {
     }
   });
 
+  it("fails readiness with a closed reason when web Discord settings are incomplete", async () => {
+    // Catches a deploy that cannot build its platform runtime answering ready while pages return 500.
+    const probe = createReadinessProbe({
+      identityConfigurationValid: true,
+      discordConfigurationComplete: false,
+      checkDatabase: async () => undefined,
+      checkValkey: async () => undefined,
+      revision,
+    });
+
+    const response = await createReadinessResponse(probe);
+
+    expect(response.status).toBe(503);
+    expect(await response.json()).toEqual({
+      status: "not_ready",
+      database: "up",
+      valkey: "up",
+      publicMediaStorage: "not_configured",
+      publicMediaWorkerScan: "not_configured",
+      identityConfiguration: "valid",
+      discordConfiguration: "incomplete",
+      revision: "revision-123",
+      buildRevision: "revision-123",
+      revisionMatch: true,
+    });
+  });
+
+  it("keeps the exact ready payload when web Discord settings are complete", async () => {
+    // Catches the Discord gate adding a field or failing readiness for a correctly configured deploy.
+    const probe = createReadinessProbe({
+      identityConfigurationValid: true,
+      discordConfigurationComplete: true,
+      checkDatabase: async () => undefined,
+      checkValkey: async () => undefined,
+      revision,
+    });
+
+    const response = await createReadinessResponse(probe);
+
+    expect(response.status).toBe(200);
+    expect(await response.json()).toEqual({
+      status: "ready",
+      database: "up",
+      valkey: "up",
+      publicMediaStorage: "not_configured",
+      publicMediaWorkerScan: "not_configured",
+      identityConfiguration: "valid",
+      revision: "revision-123",
+      buildRevision: "revision-123",
+      revisionMatch: true,
+    });
+  });
+
   it("reports storage diagnostically without gating readiness while publishing is disabled", async () => {
     // Catches a disabled-mode deployment that goes unready because Increment 3 buckets are absent.
     const probe = createReadinessProbe({
