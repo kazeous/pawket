@@ -113,8 +113,8 @@ describe("Discord REST client", () => {
         .toEqual({ ok: false, failure: { kind: "rate_limited", retryAfterMs, global } });
     }
   });
-  test("classifies 50007, 10003, 10013, 30001, 40007, 401, another 4xx, 5xx and a timeout", async () => {
-    for (const [status, code, kind] of [[403, 50007, "cannot_dm"], [404, 10003, "unknown_channel"], [404, 10013, "unknown_user"],
+  test("classifies 50007, 50278, 10003, 10013, 30001, 40007, 401, another 4xx, 5xx and a timeout", async () => {
+    for (const [status, code, kind] of [[403, 50007, "cannot_dm"], [403, 50278, "cannot_dm"], [404, 10003, "unknown_channel"], [404, 10013, "unknown_user"],
       [400, 30001, "too_many_servers"], [403, 40007, "banned"], [401, 50007, "cannot_dm"], [401, null, "unauthorized"],
       [400, 50035, "rejected"], [403, null, "rejected"], [503, null, "unavailable"]] as const) {
       fake.failNext("/api/v10/users/@me/channels", { status, body: { code, message: FAKE_DISCORD.accessToken } });

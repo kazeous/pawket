@@ -39,7 +39,8 @@ function failure(status: number, body: unknown, headers: Headers): DiscordFailur
   }
   const code = typeof data.code === "number" && Number.isSafeInteger(data.code) ? data.code : null;
   switch (code) {
-    case 50007: return { kind: "cannot_dm" };
+    // 50278 ("no mutual guilds") is what Discord sends when DMs from Pawket server members are off, or the user left the server.
+    case 50007: case 50278: return { kind: "cannot_dm" };
     case 10003: return { kind: "unknown_channel" };
     case 10013: return { kind: "unknown_user" };
     case 30001: return { kind: "too_many_servers" };

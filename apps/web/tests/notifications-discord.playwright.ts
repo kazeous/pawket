@@ -57,12 +57,14 @@ test("link, choose orders, send a test message, unlink", async ({ page, request 
   const preferences = await (await page.request.get(`${origin}/api/v1/notifications/preferences`)).json();
   expect(preferences.discord).toEqual({ state: "unlinked" });
 });
-test("a test message refused with 50007 shows the direct-message fix", async ({ page, request }) => {
+test("a test message refused with 50278 shows the direct-message fix", async ({ page, request }) => {
   await link(page);
-  expect((await request.post(`${fakeOrigin}/__fake/fail-next`, { data: { route: `/api/v10/channels/${FAKE_DISCORD.channelId}/messages`, response: { status: 403, body: { code: 50007 } } } })).status()).toBe(204);
+  // 50278 is what Discord answered in the 2026-10-25 production test run with DMs off for the Pawket server.
+  expect((await request.post(`${fakeOrigin}/__fake/fail-next`, { data: { route: `/api/v10/channels/${FAKE_DISCORD.channelId}/messages`, response: { status: 403, body: { code: 50278 } } } })).status()).toBe(204);
   await page.getByRole("button", { name: "Gửi tin thử", exact: true }).click();
-  await expect(page.getByText("Hãy cho phép tin nhắn trực tiếp từ thành viên máy chủ Pawket, rồi bấm “Gửi tin thử”.", { exact: true })).toBeVisible();
+  await expect(page.getByText("Bot Pawket chưa nhắn được cho bạn. Hãy cho phép tin nhắn trực tiếp từ thành viên máy chủ Pawket rồi bấm “Gửi tin thử”; nếu bạn đã rời máy chủ, hãy bấm “Liên kết Discord” để tham gia lại.", { exact: true })).toBeVisible();
   await expect(page.getByRole("button", { name: "Gửi tin thử", exact: true })).toBeDisabled();
+  await expect(page.getByRole("button", { name: "Liên kết Discord", exact: true })).toBeVisible();
   const preferences = await (await page.request.get(`${origin}/api/v1/notifications/preferences`)).json();
   expect(preferences.discord).toMatchObject({ state: "unreachable", reason: "dm_closed" }); await accessible(page);
 });

@@ -85,6 +85,15 @@ test("401 pauses five minutes, keeps the delivery pending and sends nothing else
   at = new Date(resume.getTime() - 1); await service.runOnce(); expect(messages()).toHaveLength(1);
   at = resume; expect(await service.runOnce()).toMatchObject({ sent: 2 });
 });
+test("50278 is handled like 50007: the link is dm_closed and nothing is retried", async () => {
+  const userId = await recipient(); const id = await delivery(userId, { due: new Date(at.getTime() - 1) });
+  const other = await delivery(userId, { due: new Date(at.getTime() + 60_000) });
+  fake.failNext(messageRoute(), { status: 403, body: { code: 50278 } });
+  expect(await sender().runOnce()).toMatchObject({ failed: 1, skipped: 1 });
+  expect(await row(id)).toMatchObject({ state: "failed", failureCode: "unreachable" });
+  expect(await row(other)).toMatchObject({ state: "skipped", failureCode: "unreachable" });
+  expect(await f.db.select().from(links)).toMatchObject([{ state: "unreachable", unreachableReason: "dm_closed" }]);
+});
 test("50007 marks the link dm_closed, fails the delivery and skips the user's other pending deliveries", async () => {
   const userId = await recipient(); const id = await delivery(userId, { due: new Date(at.getTime() - 1) });
   const other = await delivery(userId, { due: new Date(at.getTime() + 60_000) });
