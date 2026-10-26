@@ -175,6 +175,12 @@ test("sendTest succeeds and restores an unreachable link", async () => {
   expect(await service.sendTest(attempt.actor.userId)).toMatchObject({ state: "active" });
   expect(fake.requests.filter((request) => request.path === "/api/v10/users/@me/channels")).toHaveLength(2);
 });
+test("sendTest with 50278 (DMs off for the Pawket server, or the user left it) marks dm_closed", async () => {
+  const attempt = await linked();
+  fake.failNext(`/api/v10/channels/${FAKE_DISCORD.channelId}/messages`, { status: 403, body: { code: 50278 } });
+  expect(await service.sendTest(attempt.actor.userId)).toMatchObject({ state: "unreachable", reason: "dm_closed" });
+  expect(outcomes).toContain("test_failed");
+});
 test("sendTest with 50007 marks dm_closed", async () => {
   const attempt = await linked();
   fake.failNext(`/api/v10/channels/${FAKE_DISCORD.channelId}/messages`, { status: 403, body: { code: 50007 } });
