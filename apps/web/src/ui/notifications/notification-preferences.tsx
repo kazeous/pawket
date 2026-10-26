@@ -42,7 +42,8 @@ export function NotificationPreferences({ initial, discordResult }: Readonly<{ i
     try {
       if (action === "link") window.location.assign(await startDiscordLink());
       else if (action === "unlink") { await writeNotification("/api/v1/notifications/discord/link", "DELETE"); setDiscord({ state: "unlinked" }); setStatus("unlinked"); }
-      else { const next = await sendDiscordTest(); setDiscord(next); setStatus(next.state === "active" ? "test_sent" : "test_failed"); }
+      // An unreachable result is explained by the alert in the Discord card; a banner here would only repeat it.
+      else { const next = await sendDiscordTest(); setDiscord(next); setStatus(next.state === "active" ? "test_sent" : null); }
     } catch (error) {
       const limited = error instanceof TipRequestError && error.code === "rate_limited";
       setStatus(limited ? action === "link" ? "link_rate_limited" : "rate_limited"

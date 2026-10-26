@@ -129,11 +129,17 @@ test("Discord preferences save only the selected category and preserve its state
 test("a Discord test updates the link state and cooldown and unlink sends no body", async () => {
   fetch.mockResolvedValueOnce(Response.json({ discord: { ...discord, state: "unreachable", reason: "dm_closed", testAvailableAt: new Date(Date.now() + 60_000).toISOString() } }));
   await mount(<NotificationPreferences initial={{ ...preferences, discord }} />);
+  const cardAlert = () => container.querySelector('section[aria-label="Discord"] [role="alert"]');
+  expect(cardAlert()).toBeNull();
   await act(async () => button("Gửi tin thử").click());
   expect(JSON.parse(fetch.mock.calls[0]![1].body)).toEqual({});
-  expect(container.textContent).toContain("Hãy cho phép tin nhắn trực tiếp từ thành viên máy chủ Pawket"); expect(button("Gửi tin thử").disabled).toBe(true);
+  // The problem is stated once, as an alert inside the Discord card; the generic test-failed banner would only repeat it.
+  expect(cardAlert()!.textContent).toContain("Bot Pawket chưa nhắn được cho bạn");
+  expect(cardAlert()!.textContent).toContain("Hãy cho phép tin nhắn trực tiếp từ thành viên máy chủ Pawket");
   // Discord answers 50278 both when DMs are off for the server and when the user left it, so rejoining is offered too.
-  expect(container.textContent).toContain("nếu bạn đã rời máy chủ"); expect(button("Liên kết Discord")).toBeDefined();
+  expect(cardAlert()!.textContent).toContain("Nếu bạn đã rời máy chủ");
+  expect(container.textContent).not.toContain("Chưa gửi được tin thử");
+  expect(button("Gửi tin thử").disabled).toBe(true); expect(button("Liên kết Discord")).toBeDefined();
   fetch.mockResolvedValueOnce(new Response(null, { status: 204 })); await act(async () => button("Hủy liên kết").click());
   expect(fetch.mock.calls[1]![1]).toMatchObject({ method: "DELETE", body: undefined }); expect(button("Liên kết Discord")).toBeDefined();
   expect(container.querySelector('[role="switch"][aria-label="Tin nhắn Discord về đơn commission"]')!.getAttribute("aria-disabled")).toBe("true");
@@ -148,10 +154,13 @@ test("Discord test cooldown expires and failed requests never expose provider er
     expect(container.querySelector('[role="alert"]')).not.toBeNull();
   } finally { vi.useRealTimers(); }
 });
-test.each(["server_join_failed", "account_missing"] as const)("Discord reason %s asks the user to link again", async (reason) => {
-  await mount(<NotificationPreferences initial={{ ...preferences, discord: { ...discord, state: "unreachable", reason } }} />);
-  expect(button("Liên kết Discord")).toBeDefined(); expect(button("Gửi tin thử")).toBeUndefined(); expect(container.textContent).toContain("Vui lòng liên kết lại");
-});
+test.each([["server_join_failed", "Chưa thêm được bạn vào máy chủ Pawket"], ["account_missing", "Không tìm thấy tài khoản Discord đã liên kết"]] as const)(
+  "Discord reason %s shows an alert asking the user to link again", async (reason, title) => {
+    await mount(<NotificationPreferences initial={{ ...preferences, discord: { ...discord, state: "unreachable", reason } }} />);
+    const alert = container.querySelector('section[aria-label="Discord"] [role="alert"]')!;
+    expect(alert.textContent).toContain(title); expect(alert.textContent).toContain("Liên kết Discord");
+    expect(button("Liên kết Discord")).toBeDefined(); expect(button("Gửi tin thử")).toBeUndefined();
+  });
 test.each(["linked", "unreachable", "cancelled", "expired", "in_use", "failed"] as const)("settings renders the fixed Discord callback status %s", async (result) => {
   platform.notificationDiscord.mode = "enabled"; platform.notifications.readPreferences.mockResolvedValue(preferences);
   await mount(await NotificationSettingsPage({ searchParams: Promise.resolve({ discord: result }) }));
