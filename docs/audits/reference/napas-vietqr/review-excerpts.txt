@@ -1,0 +1,369 @@
+PAGE 5
+ 
+ 
+ 
+Quy định về định dạng VietQR                                                                                                        Trang 5 
+         TÀI LIỆU QUY ĐỊNH ĐỊNH DẠNG MÃ VIETQR (Phiên bản 1.0) 
+1 Đối tượng áp dụng 
+Đối tượng áp dụng là các cá nhân/Tổ chức có nhu cầu sử dụng Tài liệu quy định dạng mã 
+VietQR của NAPAS để chủ động xây dựng công cụ tạo mã VietQR sử dụng trong Dịch vụ 
+Chuyển nhanh NAPAS247 nhằm thực hiện giao dịch Chuyển khoản bằng mã QR.. 
+2 Phạm vi 
+Tài liệu này mô t ả các quy định đối với định dạng mã VietQR s ử dụng trong giao d ịch 
+chuyển khoản bằng mã QR thuộc Dịch vụ Chuyển nhanh NAPAS247. 
+3 Thuật ngữ và từ viết tắt 
+Bảng dưới đây mô tả các thuật ngữ và từ viết tắt được dùng trong tài liệu: 
+STT Thuật ngữ / từ viết tắt Ý nghĩa 
+1 SW Hệ thống chuyển mạch (Switch) của NAPAS 
+2 ACQ (NHTT) Acquirer (Ngân hàng thanh toán) 
+3 ISS (NHPH)  Issuer (Ngân hàng phát hành) 
+4 BNB (NHTH) Beneficiary Bank (Ngân hàng thụ hưởng) 
+5 TGTT Trung gian thanh toán 
+6 NHTV Ngân hàng thành viên 
+7 TCTV Tổ chức thành viên (bao gồm NHTV và TGTT) 
+ 
+  
+PAGE 6
+ 
+ 
+ 
+Quy định về định dạng VietQR                                                                                                        Trang 6 
+         TÀI LIỆU QUY ĐỊNH ĐỊNH DẠNG MÃ VIETQR (Phiên bản 1.0) 
+4 Lịch sử thay đổi 
+Ngày  Phiên bản Thay đổi 
+2021-09 1.0 Phát hành bản đầu tiên 
+   
+   
+  ­  
+   
+   
+   
+   
+ 
+  
+PAGE 7
+ 
+ 
+ 
+Quy định về định dạng VietQR                                                                                                        Trang 7 
+         TÀI LIỆU QUY ĐỊNH ĐỊNH DẠNG MÃ VIETQR (Phiên bản 1.0) 
+5 Cấu trúc đối tượng dữ liệu 
+Đặc tả cấu trúc dữ liệu VietQR tuân theo Tiêu chuẩn cơ sở về QR của NHNH, tuân theo 
+chuẩn QR code Merchant Presented của EMVco 
+5.1 Cấu trúc dữ liệu gốc 
+Dữ liệu chứa trong m ột mã QR đư ợc cấu trúc như sau, m ỗi đối tượng dữ liệu được tạo 
+thành 3 trường dữ liệu riêng lẻ. Trường đầu tiên là mô tả định danh (ID) mà đối tượng dữ 
+liệu có thể được tham chiếu. Trường tiếp theo là trường chiều dài chỉ rõ số ký tự được thể 
+hiện trong trường thứ ba. Một đối tượng dữ liệu sau đó được biểu diễn dưới dạng bao gồm 
+ID/ Chiều dài/ giá trị như sau: 
+- ID được mã hoá như là một giá trị số hai chữ số, với một giá trị khác nhau, từ "00" đến 
+"99" 
+- Chiều dài được mã hoá dưới dạng một giá trị số hai chữ số, với giá trị từ "01" đến "99" 
+- Trường giá trị có độ dài tối thiểu là một ký tự và chiều dài tối đa là 99 ký tự 
+Đối tượng dữ liệu không được đóng gói trong m ột khuôn mẫu được cho là nằm dưới gốc 
+của Mã QR. 
+Giá trị của một ID không phải là duy nhất và đối tượng dữ liệu mà nó đề cập là nội dung 
+cụ thể. Nếu ID không nằm dưới gốc, bối cảnh của một ID được định nghĩa bởi mẫu đóng 
+gói. 
+Ví dụ: ID "01" nằm dưới gốc của Mã QR đề cập đến Phương thức khởi tạo, trong khi ID 
+"01" đề cập đến Số Hóa đơn khi nó n ằm trong M ẫu Trường Dữ liệu Bổ sung (trong ID 
+"62"). 
+Định dạng Payload Format (ID "00") là đ ối tượng dữ liệu đầu tiên n ằm dưới gốc và cho 
+phép ứng dụng di động xác định dữ liệu đại diện của các dữ liệu còn lại có trong QR Code 
+và cách phân tích dữ liệu. CRC (ID "63") là đối tượng cuối cùng nằm dưới gốc và cho phép 
+ứng dụng di động kiểm tra tính toàn v ẹn của dữ liệu được quét mà không c ần phải phân 
+tích tất cả các đối tượng dữ liệu. Vị trí của tất cả các đối tượng dữ liệu khác bên dưới gốc 
+hoặc trong khuôn mẫu là tùy ý và có thể xuất hiện theo thứ tự bất kỳ. 
+Định dạng của trường giá trị trong một đối tượng dữ liệu là:  
+PAGE 14
+ 
+ 
+ 
+Quy định về định dạng VietQR                                                                                                        Trang 14 
+         TÀI LIỆU QUY ĐỊNH ĐỊNH DẠNG MÃ VIETQR (Phiên bản 1.0) 
+ID 11-12: đăng ký bởi Tổ chức thẻ quốc tế Amex; 
+ID 13-14: đăng ký bởi Tổ chức thẻ quốc tế JCB; 
+ID 15-16: đăng ký bởi Tổ chức thẻ quốc tế UnionPay; 
+ID 17-25: đăng ký bởi EMVCo 
+5.2.3.2 Thông tin định danh ĐVCNTT  ID 38 
+Các ID 26-51 được sử dụng cho các Trung gian thanh toán hoặc Ngân hàng khác nằm ngoài 
+các Tổ chức thanh toán đã đư ợc liệt kê t ại ID 02 -25. ID 38 được sử dụng cho d ịch vụ 
+VietQR  qua hệ thống Napas. 
+Bảng 4 - Thành phần dữ liệu trường Thông tin tài khoản ĐVCNTT 
+ 
+Tên ID Định 
+dạng 
+Độ 
+dài 
+Hiển 
+thị 
+Ghi chú 
+Định danh 
+duy nhất 
+toàn cầu - 
+GUID 
+“00” S Tối 
+đa 
+“32” 
+M ID quy định dữ liệu với 1 trong các giá trị sau: 
+AID: luôn có giá trị “A000000727”. 
+Tổ chức 
+thụ hưởng( 
+NHTV, 
+TGTT) 
+"01" S  M Sự kết hợp của các đối tượng dữ liệu với các ID 
+và loại đối tượng dữ liệu cụ thể đối với GUID. 
+Sub 
+tab 
+Độ dài Định 
+đạng 
+Ý nghĩa 
+00 6 S Acquier ID/ 
+BNB ID 
+01 tối đa 
+19 
+S Merchant ID/ 
+Consumer ID 
+VD: 000697040301162112995044604025 
+Trong đó 
+Sub tab Độ dài Giá trị 
+00 06 970403 
+01 16 2112995044604025 
+ 
+PAGE 19
+ 
+ 
+ 
+Quy định về định dạng VietQR                                                                                                        Trang 19 
+         TÀI LIỆU QUY ĐỊNH ĐỊNH DẠNG MÃ VIETQR (Phiên bản 1.0) 
+IDR 360 Rupiah  Indonesia  
+PHP 608 Peso Philippines  
+SGD 702 Dollar Singapore 
+THB 764 Baht Thailand 
+VND 704 Viet Nam 
+ 
+VD: VND được thể hiện bằng giá trị “704”. 
+5.2.6 Số tiền giao dịch (ID 54) 
+Định dạng: S 
+Độ dài: tối đa 13  
+Hiển thị: Tùy chọn có điều kiện 
+Ý nghĩa: 
+Nếu xuất hiện, số tiền giao dịch sẽ được hiển thị cho khách hàng thông qua ứng dụng di 
+động. Số tiền giao dịch có giá trị khác 0, chỉ bao gồm các số từ "0" đến "9" và có thể chứa 
+một ký tự ".". Nếu số tiền bao gồm số thập phân, ký t ự "." sẽ được sử dụng để tách phần 
+thập phân kh ỏi số nguyên và ký t ự "." có th ể xuất hiện ngay c ả khi không có ph ần thập 
+phân. 
+Số lượng ký tự sau phần thập phân phải khớp với số mũ tiền tệ liên quan đến mã tiền tệ 
+theo quy định tại ISO 4217. 
+Số tiền không được chứa bất kỳ ký tự nào khác (VD: không đư ợc sử dụng ký tự khoảng 
+cách để tách hàng nghìn). 
+VD: Số tiền giao dịch hợp lệ: "50000", "50000." 
+Số tiền giao dịch không hợp lệ: "50 000"  
+PAGE 24
+ 
+ 
+ 
+Quy định về định dạng VietQR                                                                                                        Trang 24 
+         TÀI LIỆU QUY ĐỊNH ĐỊNH DẠNG MÃ VIETQR (Phiên bản 1.0) 
+họ. 
+Reference Label 
+Mã tham chiếu 
+"05" ANS Tối đa 
+"25" 
+O Bất kì giá trị theo quy định 
+bởi ĐVCNTT/Tổ chức thanh 
+toán nhằm xác định GD. 
+Customer Label 
+Mã khách hàng 
+"06" ANS Tối đa 
+"25" 
+O Có thể là mã khách hàng, 
+SĐT khách hàng, số hóa 
+đơn... 
+Terminal Label 
+Mã số điểm bán 
+"07" ANS Tối đa 
+"25" 
+O Mã số riêng biệt liên quan 
+đến thiết bị đầu cuối của 
+cửa hàng. 
+Purpose of 
+Transaction 
+Mục đích giao dịch 
+"08" ANS Tối đa 
+"25" 
+O Giá trị nhằm xác định mục 
+đích của giao dịch, VD: nạp 
+tiền điện thoại, mua hàng 
+hóa… 
+Additional Consumer 
+Data Request 
+Yêu cầu dữ liệu KH 
+bổ sung 
+"09" ANS Tối đa 
+"03" ký 
+tự 
+O Một hoặc nhiều ký tự sau đây 
+có thể xuất hiện, cho bi ết dữ 
+liệu tương ứng cần được cung 
+cấp trong quá trình kh ởi t ạo 
+giao dịch: 
+• "A" = Địa chỉ khách hàng 
+• "M" = SĐT khách hàng 
+• "E" = Địa chỉ email của 
+khách hàng 
+RFU for EMVCo 
+Đăng ký bởi EMVCo 
+"10"-
+"49" 
+S  O Được đăng ký bởi EMVCo 
+cho mục đích sử dụng trong 
+tương lai 
+Payment System 
+specific templates. 
+Hệ thống thanh toán 
+cụ thể 
+"50"-
+"99" 
+S  O Được đăng ký bởi các hệ 
+thống thanh toán cho mục 
+đích sử dụng trong tương 
+lai 
+PAGE 25
+ 
+ 
+ 
+Quy định về định dạng VietQR                                                                                                        Trang 25 
+         TÀI LIỆU QUY ĐỊNH ĐỊNH DẠNG MÃ VIETQR (Phiên bản 1.0) 
+ 
+- Nếu xuất hiện, trường Thông tin bổ sung (ID 62) sẽ bao gồm ít nhất một đối tượng dữ 
+liệu và tổng độ dài của tất cả các đối tượng dữ liệu trong ID 62 không vượt quá 99 ký 
+tự. 
+- Nội dung của giá trị đối tượng cho các ID từ “01” đến “08” có thể là “***” hoặc là một 
+giá trị do ĐVCNTT quy định. Nếu nội dung là  "***" thì khách hàng sẽ nhập thông tin 
+vào ứng dụng di động. 
+- Yêu cầu thông tin khách hàng bổ sung (ID “09”) bao gồm bất kỳ sự kết hợp nào của 
+các ký tự: “A”, “M” và/hoặc “E”, và sẽ chỉ có một giá trị duy nhất cho mỗi ký tự này. 
+- Nếu Hệ thống thanh toán cụ thể (ID 50 -99) xuất hiện thì nó sẽ bao gồm GUID cơ bản 
+(ID 00) với một trong các giá trị sau: 
+• Một AID bao gồm một mã RID quy định theo  ISO/IEC 7816-5, và có thể bao 
+gồm một mã PIX theo ISO 7816-4.  
+VD: "A000000727". 
+• Một UUID không có dấu (-) ngăn cách.  
+VD: “581b314e257f41bfbbdc6384daa31d16”. 
+• Một tên miền ngược.  
+VD:“vn.com.napas.qrcodeservice”. 
+ 
+5.2.15 Mã kiểm thử giá trị - CRC (ID 63) 
+Định dạng: ANS 
+Độ dài: tối đa 4 
+Hiển thị: Bắt buộc 
+Ý nghĩa: CRC - Checksum được tính theo ISO/IEC 13239 bằng cách sử dụng đa thức '1021' 
+(hex) và giá trị ban đầu 'FFFF' (hex). Checksum được tính cho tất cả các đối tượng dữ liệu, 
+bao gồm ID, Độ dài và Giá trị nằm trong mã QR theo đúng thứ tự xuất hiện, ngoài ra bao 
+gồm cả ID và Chiều dài của CRC (nhưng không bao gồm Giá trị của CRC). Cách tạo CRC 
+xem chi tiết ở Mục 6. 
+PAGE 26
+ 
+ 
+ 
+Quy định về định dạng VietQR                                                                                                        Trang 26 
+         TÀI LIỆU QUY ĐỊNH ĐỊNH DẠNG MÃ VIETQR (Phiên bản 1.0) 
+5.2.16 Thông tin ĐVCNTT – Ngôn ngữ thay thế (ID 64) 
+Định dạng: ANS  
+Độ dài: tối đa 99  
+Hiển thị: Không bắt buộc  
+Ý nghĩa: Thông tin ngôn ng ữ ĐVCNTT – Ngôn ng ữ thay th ế bao g ồm các thông tin 
+ĐVCNTT bằng một ngôn ngữ thay thế và có thể sử dụng một bộ ký tự khác với Bộ ký tự 
+chung.  
+ 
+ 
+ 
+Bảng 9 - Thông tin ĐVCNTT – Trường ngôn ngữ thay thế 
+ 
+Tên ID Định dạng Độ dài Hiển thị 
+Language Preference 
+Ngôn ngữ thay thế 
+"00" ANS "02" M 
+Merchant Name - Alternate 
+Language 
+Tên ĐVCNTT dưới dạng 
+ngôn ngữ thay thế 
+"01" S Tối đa "25"  M 
+Merchant City - Alternate 
+Language 
+Thành phố dưới dạng ngôn 
+ngữ thay thế 
+"02" S Tối đa "15"  O 
+RFU for EMVCo 
+Đăng ký bởi EMVCo 
+"03"–
+"99" 
+S Tối đa "99"   
+5.2.16.1 Ngôn ngữ thay thế (ID 00) 
+Định dạng: ANS 
+Độ dài: 2  
+Hiển thị: Bắt buộc  
+PAGE 34
+ 
+ 
+ 
+Quy định về định dạng VietQR                                                                                                        Trang 34 
+         TÀI LIỆU QUY ĐỊNH ĐỊNH DẠNG MÃ VIETQR (Phiên bản 1.0) 
+8.1.1. Dịch vụ Chuyển nhanh NAPAS247 (“NAPAS247”): Là dịch vụ cho phép cá nhân/doanh 
+nghiệp chuyển tiền từ tài khoản của mình tới một tài khoản tại một ngân hàng khác trong mạng 
+lưới của NAPAS theo phương thức chuyển tiền nhanh 24/7 (thực hiện theo thời gian thực, 24 
+giờ/ngày, 7 ngày/tuần). Hạn mức tối đa của một giao dịch là dưới 500 triệu đồng. 
+8.1.2. Khách hàng: Là cá nhân /doanh nghiệp có nhu cầu sử dụng tài liệu quy định về định dạng  
+mã VietQR trong Dịch vụ Chuyển nhanh NAPAS247. 
+8.1.3. Mã QR/QR Code (Mã phản hồi nhanh) thanh toán: Là thông tin thanh toán được mã hóa 
+gồm: Số tài khoản, Mã hiệu ngân hàng, Số tiền, Nội dung thanh toán, Thông tin đơn hàng và các 
+thông tin liên quan khác (nếu có) giúp việc khởi tạo lệnh thanh toán được thực hiện chính xác, 
+nhanh chóng và an toàn. Mã QR trong thanh toán tuân thủ theo tiêu chuẩn thanh toán QR của EMV 
+Co. và Tiêu chuẩn cơ sở cho mã QR do Ngân hàng Nhà nước Việt Nam ban hành. 
+8.1.4. Chuyển khoản bằng mã QR: Là phương thức chuyển tiền giữa các tài khoản ngân hàng thông 
+qua hình thức quét mã QR. 
+8.1.5. VietQR: Là nhận diện thương hiệu dành cho các dịch vụ thanh toán, chuyển khoản bằng mã 
+QR được xử lý qua mạng lưới NAPAS, các Ngân hàng thành viên, Trung gian thanh toán, các đối 
+tác thanh toán tại Việt Nam và quốc tế của NAPAS. 
+8.1.6. Mã VietQR: Là mã QR được tạo theo quy định về định dạng mã QR của NAPAS sử dụng 
+trong các dịch vụ VietQR. 
+8.1.7. Tài liệu quy định về định dạng mã VietQR của Dịch vụ Chuyển nhanh NAPAS247 (“Tài 
+liệu”): Là tài liệu do NAPAS ban hành và thuộc sở hữu của NAPAS, quy định chuẩn định dạng 
+mã QR sử dụng trong Dịch vụ Chuyển nhanh NAPAS 247. 
+8.2 Phạm vi sử dụng tài liệu 
+Khách hàng tải và sử dụng Tài liệu để chủ động xây dựng công cụ tạo mã VietQR để thực hiện 
+giao dịch Chuyển khoản bằng mã QR trong Dịch vụ Chuyển nhanh NAPAS247.  
+8.3  Quyền và trách nhiệm của Khách hàng 
+8.3.1. Được quyền xem, tải về, sử dụng miễn phí Tài liệu để xây dựng công cụ tạo mã VietQR 
+trong Dịch vụ Chuyển nhanh NAPAS247 theo chuẩn định dạng của NAPAS.  
+8.3.2. Đồng ý, hiểu và nhận thức rõ rằng Tài li ệu này thu ộc toàn quyền sở hữu của NAPAS và 
+trong mọi trường hợp cam kết: 
+a) Không can thiệp hoặc nỗ lực thay đổi bất kỳ nội dung, cấu phần nào của Tài liệu dưới bất kỳ 
+hình thức nào. 
+b) Không sao chép, mua bán đối với một phần hoặc toàn bộ các nội dung trong Tài liệu, sử dụng 
+Tài liệu không đúng mục đích quy định tại Mục II khi chưa có sự đồng ý bằng văn bản của NAPAS 
+hoặc cho bất kỳ mục đích hoặc hoạt động phi pháp nào.  
+PAGE 35
+ 
+ 
+ 
+Quy định về định dạng VietQR                                                                                                        Trang 35 
+         TÀI LIỆU QUY ĐỊNH ĐỊNH DẠNG MÃ VIETQR (Phiên bản 1.0) 
+c) Không có bất kỳ hành động nào thể hiện hoặc ngầm ý rằng Tài liệu này thuộc quyền sở hữu của 
+Khách hàng. 
+8.3.3. Chịu hoàn toàn trách nhiệm và cam kết miễn trách cho NAPAS đối với bất kỳ thiệt hại, tổn 
+thất, khiếu nại, khiếu kiện phát sinh liên quan đến việc chia sẻ, sử dụng và lưu trữ Tài liệu không 
+chính xác, đầy đủ hoặc không phù hợp với quy định của NAPAS.  
+8.3.4. Chịu hoàn toàn trách nhiệm đối với các hoạt động kinh doanh của Khách hàng có sử dụng 
+mã VietQR được tạo theo quy định về định dạng mã VietQR tại Tài liệu. 
+8.3.5. Chịu hoàn toàn trách nhiệm đối với việc quản lý và bảo mật thông tin thanh toán được mã 
+hóa trong mã VietQR tạo bởi Khách hàng, bao gồm các thông tin về Số tài khoản, Mã hiệu ngân 
+hàng, Số tiền, Nội dung thanh toán, Thông tin đơn hàng và các thông tin liên quan khác (nếu có). 
+8.4 Quyền sở hữu trí tuệ 
+8.4.1. Khách hàng đồng ý rằng Khách hàng không có quyền, yêu cầu hay lợi ích nào liên quan tới 
+bất kỳ bản quyền, sáng chế, nhãn hiệu thương mại, tiêu chuẩn dịch vụ, tài sản, bí mật kinh doanh 
+liên quan tới Tài liệu.  
+8.4.2. Khách hàng đồng ý không đưa ra bất kỳ tuyên bố hoặc có bất kỳ hành động nào nhằm xác 
+lập hoặc thực hiện quyền hay yêu cầu đối với Tài liệu này. 
+ 

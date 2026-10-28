@@ -1,0 +1,225 @@
+# Pawket — decisions still in force
+
+Consolidated 2026-10-09 from 47 decision records. Superseded, completed or purely historical decisions were dropped
+(auth-library spike, Task 9 blocker options, per-task Increment 4 coordination notes, Stage B plan approvals, release
+dependency patches, the authentik cutover sequence). The original files are in `D:\GitHub\pawket-docs-backup-2026-10-09.zip`.
+Code, migrations and `ops/runbooks/` carry the implementation detail. A decision changes only by a new owner decision.
+
+## Repository documentation
+
+- Owner decision (2026-10-29): track `docs/` and the root `AGENTS.md` in Git now that the GitHub repository is private.
+  This supersedes the earlier local-only documentation rule, including historical references in retained specs and plans.
+  Secrets, personal payment data, production exports, generated browser audit screenshots and local agent workspaces stay
+  out of commits. Approved specs and plans remain preserved for the final audit.
+
+## Platform and architecture
+
+- Direct-commerce facilitator only: no custody, wallet, escrow or stored value. Buyer funds go straight to the artist. The one
+  exception is the creator-funded receiving-account proof deposit (small exact VND amount, unique reference, refundable
+  liability, returned to the same account between business days 5 and 7).
+- TypeScript modular monolith: Next.js App Router (SSR, UI, HTTP), PostgreSQL via Drizzle (source of truth), BullMQ over Valkey,
+  separate Node worker from the same codebase, ARM64 containers on the owner's Oracle Ampere VM, managed by Coolify. No Kubernetes
+  or microservices. Modules own their tables; cross-module effects use explicit ports/commands in one transaction; async side
+  effects use a transactional outbox. Domain code does not depend on Next.js.
+- Object storage behind a provider-neutral port, OCI first (S3-compatible API), AWS later by gradual per-asset migration.
+  Buckets stay private; downloads use short-lived authorized grants.
+- Production deploys: web starts only after a healthy worker (`service_healthy`). Coolify removes old containers before starting new ones
+  and cannot mount repo files into containers, so config files must be baked into images.
+- Forward-compatible expand/contract migrations; rollback means a compatible image, never a down-migration. Corrections are
+  append-only compensating events.
+- UI: shadcn adopted incrementally (official registry, Base UI, Nova, Tailwind v4, `@/*` alias) without redesigning the existing
+  visual identity. UI copy is Vietnamese; project docs are English.
+- Security email goes through the worker via authenticated SMTP (`starttls` or `tls`), credentials worker-only. Delivery is
+  at-least-once, so every email must be safe to receive twice. SES is a future direction only.
+
+## Accounts and authentication
+
+- Sign-in is authentik SSO (OIDC), branded **reyuuGAMES Account** (a studio account, not a Pawket account; users never see "authentik").
+  Pawket keeps roles and capabilities in its own database; the IdP user type grants none.
+- Pawket users are authentik **Internal** users with no admin rights (D5). The IdP is not reconfigured to External.
+- Self-service sign-up and password reset exist before cutover: Cloudflare Turnstile, minimum 12 characters with zxcvbn ≥ 3 and no
+  HIBP check, generic rejection of duplicate emails, hidden username derived from email (D6).
+- The IdP signing key is RSA-2048 (RSA-4096 was too slow on the ARM host). Step-up uses `prompt=login` plus `max_age`; Pawket rejects
+  stale proof (D7).
+- Owner login without TOTP evidence (portal passkey session) shows an interactive retry that starts `prompt=login`; one click, never an
+  automatic redirect.
+- Sensitive actions (owner tip policy, owner reviews, payment confirmation, SePay connection, commission settlement, refund-account
+  reveal) require a primary and a second-factor proof no older than **60 minutes**. Owner sessions: 30-minute idle, 12-hour absolute.
+  The IdP lease check stays at 5 minutes.
+- TOTP and passkeys are accepted second factors; owners must have one. No phone or SMS verification (deferred until a real provider and
+  operator exist). Account linking is explicit; accounts are not merged because two providers share an email.
+- Creator onboarding: separate application plus owner approval; applicant gives a private date of birth (18 or older at submission),
+  accepts a versioned truthfulness acknowledgement, and proves control of the receiving account by deposit. No government ID in the MVP.
+  A rejected application can be replaced after a 14-day cooldown; the owner can reopen a wrongful rejection by compensating decision.
+  Only the owner reviews applications. The public artist name is separate from legal and bank identity.
+
+## Creator pages and discovery (Increment 3)
+
+- Catalog entries are portfolio showcases, never products or payment entry points. General-audience content only; adult content cannot be
+  uploaded or stored until a separate Vietnam legal, compliance, privacy and moderation review passes.
+- Private working draft, explicit publish and unpublish; approval never auto-publishes; approval seeds only display name and short intro.
+  Suspension removes the page and showcases immediately with a neutral not-found; reinstatement restores management only and the creator
+  must re-publish.
+- Handles are globally unique, case-insensitive, renamable only after recent auth with a 30-day cooldown; former handles are permanent
+  redirecting aliases and never reassigned.
+- Discovery: canonical handle, a cursor-paginated directory of active creators with published pages, normalized handle-prefix lookup,
+  closed discipline filter, ordering by handle. No ranking, feeds, follows, likes or full-text search.
+- Public images: JPEG, PNG and WebP only; validated, re-encoded without metadata, bounded derivatives; nothing public until processing
+  succeeds and a published revision references it.
+- Reports bind to the exact published revision, use a closed reason list, never auto-hide, and are triaged by the owner; reporter identity
+  is not shown to the creator.
+
+## Payments and tips (Increments 4–5)
+
+- Dynamic VietQR built locally (NAPAS 247 profile); no QR image service sees account data. Exact text fallback always shown.
+- Tips: integer VND 10,000–5,000,000, presets 20,000/50,000/100,000, `disabled|manual_only` modes, guests allowed. Unpaid guest name and
+  message stay hidden from the creator until exact payment is confirmed. A buyer's "transferred" claim is evidence only.
+- Manual confirmation: targeted creator only (no owner bypass), recent auth, exact amount, reference and bank transaction id, explicit
+  attestation, idempotency key.
+- Owner tip policy exists as an owner-controlled setting with step-up and audit.
+- SePay (optional): read-only scopes `bank-account:read` and `transaction:read`; provider events verified, persisted raw, idempotent;
+  unmatched events go to a review queue. Stays closed until the provider contract is proven.
+- Review window for commissions: 7 days by default, 3–14 configurable, disclosed before payment and locked into the order snapshot.
+
+## Commissions and files (Increments 6–7)
+
+- Fixed-price (immediate or artist-approval) and custom-quote routes converge on a locked terms snapshot; fulfilment starts only after
+  confirmed payment; commission requests require a buyer account; one dedicated thread per order; no general direct messaging.
+- Files: reference uploads JPEG/PNG/WebP/GIF/PDF, 25 MB, 10 per request; drafts and finals add PSD/CLIP/ZIP, 250 MB each, 1 GiB per order;
+  signature validation (PSD/CLIP exempt from the ZIP-tail check); everything quarantined until ClamAV (official digest-pinned
+  `clamav/clamav:1.5.4-debian`, ARM64-capable) passes; scanner failure keeps files quarantined.
+- Threads: messages and notes may contain `<` and `>`; 60 messages per actor per order per rate window; fulfilment commands except
+  "send message" carry `expectedVersion`; creator list groups are Cần xử lý, Chờ người đặt, Quá hạn, Hoàn tất.
+
+## Disputes, refunds and trust (Increment 8)
+
+Owner choices D1–D17 (2026-10-07), confirmed with the spec's §22 defaults:
+
+- D1 One spec, two stages: A order exits, B trust and safety. D16 New `resolutions` module; refunds live in `payments`; staff side in `trust`.
+- D2 Agree first (cancellation proposals with a refund amount), then escalate to a dispute; direct disputes in clear cases.
+- D3 Buyer enters a refund account; encrypted, shown only to the order's creator as a VietQR, purged after use.
+- D4 A missed refund deadline pauses that creator's new commission intake automatically; the pause lifts automatically.
+- D5 Disputes open only on defined triggers; completion stays final. D6 Money outcomes only; opener may withdraw before a ruling.
+- D7 After a refund the buyer keeps creator files only if the order ends `completed`.
+- D8 Staff see private content only inside an open case, read-only, logged; no break-glass access.
+- D9 A suspended creator may finish paid orders; the buyer may cancel with a full refund; the owner may freeze fulfilment (irreversible for closed orders).
+- D10 Payment after an order closed: buyer claim, creator confirms, full refund owed, order never revived.
+- D11 Owner is the only reviewer, permissions modelled per action for a later moderator. Appeals are re-reviewed by the same person, stated in policy.
+- D12 Enforcement ladder: warning, restriction, suspension, removal, for creators and buyers.
+- D13 Appeal once within 14 days; restrictions, suspensions, removals and content hides only. Warnings and rulings are final; ruling errors get recorded corrections.
+- D14 New report targets: public commission packages, briefs, thread messages and files. D15 Deadline notices are dashboards and order pages in I8; I9 is a hard gate before money.
+- D17 Help center is `/help` with published policies and "my cases"; no contact form or FAQ; locked accounts reach their case by a signed email link (30-minute session, one case).
+- Defaults (§22): proposals 72 h and 3 per party; dispute response 5 days; refund send deadline 5 business days, buyer confirmation 7 days, account purge 30 days after terminal; correction window 30 days; late-payment claim window 30 days after close with 5 days to respond; evidence files up to 3 per record (JPEG/PNG/WebP/PDF, 25 MB); file retention 180 days after close and at least 30 days after the last hold.
+
+Execution rulings from Stage A that bind later work (the code already encodes them):
+
+- Owner commands replay idempotently before consuming step-up; every owner command writes an admin audit row; the owner's freeze reason lives in the audit row and is never shown to parties.
+- A refund obligation with any recorded send counts as money sent for corrections even if later waived (owner-confirmed R15).
+- Resolution deadlines follow the effective-deadline function that honours pauses and the 48 h grace; destination purge is a privacy retention action and is not pause-extended.
+- Evidence retention: unpaid-close brief references keep 30 days; resolution evidence is due 180 days after terminal close; unpaid-close creators lose brief files only, paid-close buyers lose creator thread and submission files only.
+- Refund bank selector starts empty (mis-entry risk on an account Pawket cannot verify). VietQR refund banks keep MB 970422, Nam A 970428 and BVBank 970454.
+- Fulfilment and resolution switch together (R31). Intake pause covers new orders, request acceptance, quotes and quote acceptance; issued intents are unaffected.
+
+Stage B plan approval (owner, 2026-10-10: "approved, confirm P1–P9, subagent-driven, dispatch codex to do the code"). Plan:
+`docs/plans/2026-10-10-increment-8-stage-b-trust-safety-plan.md`. Confirmed defaults:
+
+- P1 Legacy creator suspend/reinstate unchanged while `TRUST_ENFORCEMENT_MODE=disabled`; when enabled new suspensions go through penalties and the legacy action only reinstates penalty-less suspensions.
+- P2 Penalties only from a case (any kind, open or resolved) or an I3 page/showcase report; the subject must be a party to that source; owner accounts cannot be penalized.
+- P3 One open report case per reported item; closed as `dismissed` or `actioned`.
+- P4 Creator removal and closing a creator's account set the capability `removed` and freeze fulfilment in the same transaction; refused with live paid orders while resolution is disabled.
+- P5 Help link token in the URL fragment, exchanged for a 30-minute `pawket_help` cookie on `Path=/help/locked`; resend limited to 3 per address per day and 10 per network per hour, constant response.
+- P6 Appeal deadlines honour enforcement-switch pauses (+48 h); penalty end dates and the 90-day read window do not.
+- P7 Owner publishes community rules and the enforcement and appeals policy on `/admin/policies`; Claude drafts the Vietnamese text. Commission policy publishing stays out of scope.
+- P8 Warning banner until acknowledged.
+- P9 Penalty reasons: spam_or_scam, harassment_or_hate, prohibited_or_age_restricted_content, intellectual_property, privacy, impersonation, refund_non_compliance, dispute_or_report_abuse, other.
+
+Stage B execution rulings that bind later work (2026-10-10 to 2026-10-12; the code encodes them):
+
+- Hiding a message hides only its text; attached files stay until reported and hidden on their own (R6). A hide is restored by the owner only while its report case is open; afterwards only an appeal reversal releases it (R7).
+- Capability standing after a penalty change is the stronger of what active penalties require and the legacy baseline (latest owner suspend/reinstate without a penalty); worker or system recomputes only relax standing, never tighten (R9, R21). Legacy reinstate is refused while a capability-affecting penalty is active, in both switch modes.
+- Appeal reductions must be strictly milder and never widen scope (creator capability ⊂ account) (R12); replacement penalties from appeal decisions cannot be appealed, and appeals need the action still in force (R13). Appeal evidence never includes refund bank details (R14) or reporter identity (R16).
+- Evidence is scoped at the service: order-wide sections only for dispute, refund and late-payment cases; report cases see the reported item and its context; appeal cases see the source case's scoped evidence (R22).
+- Every new outbox event type is registered with the worker in the task that introduces it (R5). Removal freezes do not emit the Stage A owner-freeze event (R10).
+
+## Notifications (Increment 9)
+
+Owner decisions, 2026-10-12, in conversation; spec `plans/2026-10-12-increment-9-notifications-design.md` (owner-approved 2026-10-12).
+
+- N1 Two stages: Stage A email and in-app (gates real money); Stage B opt-in Discord DMs (does not gate money).
+- N2 Action-required notices (deadline or money obligation on the recipient) always email; informational email is opt-out per
+  category; in-app always gets everything.
+- N3 Thread messages: one collapsed in-app item per order; email only if unread after 15 minutes, then at most one per order per hour.
+- N4 Deadlines: "clock started" notice, one reminder 24 h before the effective deadline, and a "deadline passed" notice.
+- N5 Header bell (count refreshed on page load, no live push) and `/notifications` inbox; items kept 90 days.
+- N6 `NOTIFICATIONS_MODE` ships `disabled`, enabled only by recorded owner approval before or with the commission switches;
+  `NOTIFICATIONS_DISCORD_MODE` likewise for Stage B.
+- N7 New `notifications` module fed by the worker's outbox validators and scans; email through the existing handoff with one new
+  purpose `notification`. The commission refund service gains outbox events.
+- N8 Notice catalog per spec §6, including an owner-queue category fed by `trust.case_opened.v1`.
+- N9 Discord linking is Pawket-side OAuth (`identify`, `guilds.join`); no provider token stored.
+
+Stage A plan decisions (owner-confirmed 2026-10-12, `plans/2026-10-12-increment-9-stage-a-notifications-plan.md` §0):
+
+- P1 Refund service emits one `refund.event_recorded.v1` (ids and action only) for created, destination_entered, sent_recorded,
+  receipt_confirmed, receipt_denied, presumed_received, resend_required, waived; `resend_required` is a creator action-required notice.
+- P2 Refund-overdue notice comes from `trust.case_opened.v1` (kind `refund_overdue`). P3 No separate fulfilment-freeze notice.
+- P4 Notices store a closed-enum `variant`, never names or references; the link identifies the subject.
+- P5 Appeal-window reminders for content hides and restrictions only. P6 Opening an order marks its message item read via a client POST.
+- P7 Notification handoffs carry no `source_outbox_event_id`; the item row holds `email_handoff_id`. P8 Owner queue goes to every active owner grant.
+- P9 Configuration refuses `COMMISSION_PAYMENTS_MODE` other than `disabled` unless `NOTIFICATIONS_MODE=enabled`.
+
+Binding implementation rulings retained for later work (controllers, 2026-10-20–23; source: the Increment 9 execution ledger):
+
+- R7: payment confirmation announces `order_in_progress` to both parties from `commission.confirmed.v1`; the separate
+  `commission.in_progress.v1` reopens work after a change request and does not add a duplicate notice.
+- R8/R9: suspension/removal penalty items are in-app only, covered by the existing enforcement email; a final-delivery response
+  keeps `draft_responded` as its kind and uses the committed submission kind as its variant.
+- R11: a digest more than one hour past due is suppressed on recovery/re-enable; closed accounts and current message-email opt-outs
+  are also suppressed at send time. The in-app item stays, and each digest/reminder failure is isolated from the rest of the batch.
+- R12/R13: the fixed 24-hour payment window gets no 24-hour reminder because it fails the 36-hour minimum-notice rule;
+  notification scan health is reported without making overall worker readiness depend on it.
+- R14: reminder pending state must be read again in a fresh statement after the subject lock is acquired, including child-row actions.
+- Controller, 2026-10-23 (final copy fix wave): destination entry has no invented deadline; receipt-confirmed, presumed-received
+  and waived refund outcomes must describe their actual procedural state without implying verified bank receipt.
+
+Owner decision, 2026-10-23: send the active restriction appeal-window reminder even when the account is also
+suspended. Retain the current kind-based P5 eligibility; suspension alone does not suppress that reminder.
+
+Stage B (Discord) plan decisions, owner-confirmed 2026-10-25 ("I approve your recommendation for decisions"),
+`plans/2026-10-25-increment-9-stage-b-discord-plan.md` §0. B1 and B2 replace the spec's §15 "bot token worker-only" and §5.2
+`discord` preference rows:
+
+- B1 Web and worker both hold the bot token; the web uses it only for the server join at link time and the test message. The
+  client secret stays web-only. The user's access token is revoked right after the join and never stored (N9 unchanged).
+- B2 Discord category choices are opt-in, stored on the link row (`categories text[]`); unlinking deletes them; a new link starts all off.
+- B3 Discord categories: `orders`, `messages`, `deliveries`, `disputes_refunds`. Never `moderation` (enforcement), `owner_queue`
+  (owner notices stay in-app and email), `account` (security) or `tips` (guest tip creation would let anyone trigger DMs).
+- B4 Every DM links to `/notifications` (the test message to `/settings/notifications`); no order or case ids reach Discord.
+- B5 Link attempts live in `notification_discord_link_attempts` (hashed state and browser binding, encrypted PKCE verifier,
+  10-minute expiry, claimed before contacting Discord). PKCE S256 is always sent; the owner rehearsal confirms Discord accepts it.
+- B6 One Discord account links to at most one Pawket account; a second attempt gets `in_use` with nothing stored and no server join.
+- B7 Deliveries are written with the notice for an active link with that category on; one worker loop sends at most 10 per 5 s;
+  429 waits `retry_after` and pauses; 50007 marks the link unreachable and skips its pending deliveries; 5 attempts with backoff
+  60 s doubling to 1 h; deliveries over 24 h late (message DMs over 1 h past due) are dropped; message DMs follow §8 timing. The
+  link caches the DM channel id so each DM channel is opened once.
+- B8 `NOTIFICATIONS_DISCORD_MODE=enabled` requires `NOTIFICATIONS_MODE=enabled`; web needs all four Discord settings, the worker only
+  the bot token; the API origin override is refused in staging and production.
+
+Owner decisions, 2026-10-25 (in session, after Stage B shipped as PR #43): the Discord test run happens in **production**, not on a
+local stack, knowing it needs `NOTIFICATIONS_MODE` and `NOTIFICATIONS_DISCORD_MODE` enabled in web and worker; Pawket users are added
+to a **new dedicated Pawket Discord server** (spec §17 open item), not the reyuuGAMES server. The switch-on change itself is pushed only
+after the owner finishes the Discord and Coolify setup and gives a final go; commission switches stay off, so the test run covers linking,
+the test message, the 50007 fix and unlink, but no real notice DM.
+
+## Content policy direction
+
+General-audience and age-restricted adult content are both in the long-term product, but adult content requires labels, age gate, obscured
+previews, safe-by-default discovery and a dedicated legal/compliance review first. Illegal, exploitative, non-consensual or minor-related
+sexual content is prohibited without exception. A published prohibited-content policy and a documented moderation and appeals process are
+required before launch. Pawket never represents a mediated outcome as a guaranteed recovery of funds.
+
+## Monetization (inactive)
+
+Free during MVP validation. Future owner-configurable, audited fee percentage (accrued-balance model with periodic statements, since Pawket
+does not hold funds), creator subscriptions and paid promotion, each snapshotted into existing orders. Overdue balances may restrict monetized
+capabilities but never rewrite history.

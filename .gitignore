@@ -1,8 +1,7 @@
-# Local project governance and working documents
-/docs/
-/AGENTS.md
+# Local agent workspaces and generated audit screenshots
 /.worktrees/
 /.superpowers/
+/docs/audits/*.png
 
 # Environment variables and local configuration
 .env

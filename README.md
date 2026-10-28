@@ -1,7 +1,23 @@
 # Pawket
 
-Pawket's platform foundation. The repository currently provides independent
-web and worker runtime shells; product capabilities are intentionally deferred.
+Pawket is a creator-commerce platform for artists in Vietnam: creator pages,
+tips and commissions, paid by direct bank transfer (VND, VietQR). Pawket never
+holds funds; there is no wallet or escrow.
+
+The repository is a TypeScript monorepo: a Next.js web app, a Node worker and
+shared domain packages (`apps/`, `packages/`), with operational runbooks in
+`ops/runbooks/`. Every commerce capability ships behind a deployment switch in
+`compose.prod.yaml` and is currently `disabled` (retention is `report_only`), so
+no real money moves and no creator page publishes until the owner enables a
+switch.
+
+## Project documents
+
+Working documents (status, plans, audits, decisions) are tracked in `docs/`
+in this private repository. They hold one living file
+per section: `docs/progress/current-status.md`, `docs/plans/current-plan.md`,
+`docs/audits/open-findings.md` and `docs/decisions/active-decisions.md`, indexed
+by `docs/README.md`. Operational procedures live in `ops/runbooks/`.
 
 ## Production deployment on Coolify
 

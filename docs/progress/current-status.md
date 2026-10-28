@@ -1,0 +1,214 @@
+# Pawket — current status and open work
+
+Consolidated 2026-10-09 from about 140 progress notes, handoffs, ledgers and logs, and checked against
+`git log`, `compose.prod.yaml` and open PRs (none open). It replaces all earlier progress files.
+Per-task Codex reports, CI logs, PR bodies and execution ledgers were deleted as finished. The pre-cleanup
+state is in `D:\GitHub\pawket-docs-backup-2026-10-09.zip` (outside the repo). Claims about production
+come from owner reports and old audits, not from a fresh check: **verify live before relying on them**.
+
+## Where things are
+
+| | State |
+| --- | --- |
+| `main` / `origin/main` | `76f5751` (PR #47: unreachable Discord link shown as an alert in its card), merged by the owner 2026-10-26 16:24 UTC, on top of `dbab171` (PR #46: readiness answers 503 with `discordConfiguration: "incomplete"` when a web Discord setting is missing), `22fa83a` (PR #45: Discord 50278 treated as DMs blocked), `4f1fcaa` (PR #44: notification switches on) and `20f4421` (PR #43: Increment 9 Stage B) |
+| Production | `76f5751` with `NOTIFICATIONS_MODE` and `NOTIFICATIONS_DISCORD_MODE` enabled; every commerce switch off. Checked 2026-10-26 after the deploy: health `ready`, `revisionMatch: true`, no `discordConfiguration` field (the PR #46 check reports all four Discord settings present); `/` and `/sign-in` 200; `/settings/notifications` redirects signed-out visitors to sign-in; `/api/v1/notifications/summary` 401; the Discord callback 303s to `?discord=expired` without a session. **Resolved incident (2026-10-25 ~16:44 UTC until the owner's redeploy):** `NOTIFICATIONS_DISCORD_GUILD_ID` was missing in Coolify, so every page that builds the web runtime answered 500/503 while health stayed `ready`; PR #46 now makes readiness fail in that case. Next.js 16.4.1 is live (critical advisories GHSA-2464-fhr4-w9xw and GHSA-673q-mjm6-r5xr patched). Host: Oracle ARM64 VM under Coolify. App `https://pawket.kazeous.com` |
+| Account system | authentik 2025.10.3 at `https://account.reyuugames.com`, branded "reyuuGAMES Account", live since 2026-09-30 |
+| Open PRs | None |
+| Production switches (`compose.prod.yaml`, verified 2026-10-24) | `CREATOR_PUBLISHING_MODE`, `TIP_PAYMENTS_MODE`, `COMMISSION_INTAKE_MODE`, `COMMISSION_PAYMENTS_MODE`, `COMMISSION_FILES_MODE`, `COMMISSION_FULFILLMENT_MODE`, `COMMISSION_RESOLUTION_MODE`, `TRUST_ENFORCEMENT_MODE`, `NOTIFICATIONS_MODE`, `SEPAY_INGRESS_MODE` are all `disabled`; `PUBLIC_MEDIA_RETENTION_MODE`, `COMMISSION_FILE_RETENTION_MODE`, `RETENTION_MODE` are `report_only`. No real money can move; no creator page can publish. Turning a switch on needs a code change plus a recorded owner approval |
+| Pushes | A push to `main` auto-deploys through Coolify (go-live). Follow the AGENTS.md push rules |
+
+## Increments
+
+| # | Scope | State |
+| --- | --- | --- |
+| 1 | Platform foundation | Done, deployed, audited |
+| 2 | Identity, creator application, admin approval | Merged and deployed. Sign-in is authentik SSO (cutover 2026-09-30). Some acceptance rows still open (testing backlog below) |
+| 3 | Creator page, catalog, discovery, public media | Merged, deployed, production-audited; publishing off |
+| 4 | Payment intents, VietQR, manual confirmation, guest tips | Merged (PR #16), disabled-state audited; tips off |
+| – | Owner tip policy | Merged (PR #17), production-audited |
+| 5 | SePay connection and reconciliation | Merged (PR #18). Provider adapter returns `contract_unverified`: no SePay-approved OAuth app or protocol evidence. No production audit |
+| 6 | Commission packages, quotes, terms, payment to `in_progress` | Merged (PR #19), production audit PASS 2026-09-30 while off |
+| – | authentik SSO migration, branding, passkey second factor, 60-minute re-auth window, faster CI, HTML email template | Merged (PRs #20–#36). Passkey production audit 2026-10-04 passed; legacy `totp_*` claims removed (PR #32) and the blueprint re-applied |
+| 7 | Threads, quarantined private files, revisions, delivery | Stage A (PR #27) and Stage B (PR #37) merged and deployed with every switch off. No production audit |
+| 8 | Disputes, refunds, moderation, appeals | Stage A (PR #39) and Stage B (PR #40, `TRUST_ENFORCEMENT_MODE` disabled) merged and deployed. No production audit |
+| 9 | Email, in-app and Discord notifications | Stage A (PR #41, `NOTIFICATIONS_MODE` disabled) merged and deployed 2026-10-23. Stage B (Discord, `NOTIFICATIONS_DISCORD_MODE` disabled) merged as PR #43 (`20f4421`) 2026-10-25; deployed 2026-10-25 after one redeploy (Docker Hub 502 on the first), switch off. No production audit |
+| 10 | Hardening, restore drill, provider migration rehearsal, go-live audit | Not started |
+
+## Next actions (in order)
+
+1. **Increment 9 Stage B (Discord): live in production with both notification switches on (PR #44, `4f1fcaa`, merged 2026-10-25), every commerce switch off. Owner setup 2026-10-25: Discord app and bot, new Pawket server, redirect URI, four build-time Coolify settings, SMTP confirmed good by the owner. Production test run 2026-10-25/26 with the owner's account: link (Discord accepted PKCE; server join; token revoke confirmed by web metrics showing no `revoke_failed`), categories start off and save, test DM delivered without any Gateway connection, recovery after re-enabling DMs, unlink: all passed. Found: with DMs off Discord answers 50278, not 50007, so settings showed no fix; fixed in PR #45 (`a39fae7`, merged and deployed as `22fa83a`; the owner's retest showed the fix line). Owner feedback: the fix line blended into the card text; commit `cf56ca5` on `claude/discord-unreachable-alert` shows it as an alert in the card and drops the duplicate banner (screenshots reviewed; merged as PR #47, `76f5751`). PR #46 (readiness catches a missing web Discord setting, from a linked session) is merged as `dbab171`. Both are live in production since 2026-10-26. Discord keeps Pawket in Authorized Apps after a successful revoke (runbook corrected). Not testable until commissions are on: a real notice DM** (plan `plans/2026-10-25-increment-9-stage-b-discord-plan.md`; B1–B8
+   owner-confirmed and build approved 2026-10-25, recorded in `decisions/active-decisions.md`). Branch `claude/i9-stage-b-discord`
+   (from `793b591`, pushed 2026-10-25), 8 commits: Tasks 1–6 (`bfea7f1`, `c4b4621`, `988e32f`, `fcf5e52`, `2d22c9f`, `540e92c`), each
+   implemented by Codex and reviewed, verified and committed by Claude; `021c679` fixes the migrator suites' journal count that
+   Task 1 broke; `8399955` closes the whole-branch review follow-ups (at most five live link attempts per user; DM queuing
+   failures counted as `discord/enqueue_failed`). Whole-branch review 2026-10-25: full unit, integration and every browser suite
+   green locally (CI-like containers; clamd tests ran with the owner's local `clamd.conf`). Next: CI on PR #43 (first run failed on two gitleaks false positives, allowlisted in `3f06599`; the second on the release-gate contract test that pins `.gitleaksignore`, updated in `6eb672a`), then owner
+   review; merging and enabling `NOTIFICATIONS_DISCORD_MODE` are separate owner approvals. Before enabling: runbook owner
+   setup and rehearsal (`ops/runbooks/notifications.md`), I9B-copy choices in `audits/open-findings.md`, and `NOTIFICATIONS_MODE`
+   already enabled. A `next build` rewrote the tracked `apps/web/AGENTS.md` heading (tooling); left uncommitted for the owner. Stage A (PR #41) merged 2026-10-23 with `NOTIFICATIONS_MODE` disabled. Before
+   enabling it: SMTP confirmed healthy in production and owner approval. Stage A review dispositions and follow-ups are
+   below; execution rulings R1–R19 are in `.superpowers/sdd/2026-10-12-increment-9-stage-a-notifications-plan/progress.md`
+   (binding ones are in `decisions/active-decisions.md`). Copy audit: `audits/open-findings.md`.
+2. **Increment 8 Stage B merged** (PR #40, 2026-10-12). `TRUST_ENFORCEMENT_MODE` ships `disabled`. Rulings R1–R23 and deferred items are in the progress ledger
+   `.superpowers/sdd/2026-10-10-increment-8-stage-b-trust-safety-plan/progress.md`; binding ones are in `decisions/active-decisions.md`.
+   Before enabling the switch: publish the community rules and enforcement policy (draft
+   `plans/2026-10-10-increment-8-community-rules-draft.md`), settle the Stage B copy decisions (`audits/open-findings.md` I8B-copy),
+   and resolve R15 (worker readiness if one penalty keeps failing to expire).
+3. **Owner: publish the commission and refund policy.** Draft is `plans/2026-10-07-increment-8-commission-refund-policy-draft.md`
+   (Vietnamese). Needs edits, publication as an `owner_reviewed` policy version, and a separate legal review.
+4. **Owner: Vietnamese copy decisions** from the I8 Stage A copy audit (see open list below) and the two I7
+   Stage B copy notes.
+5. Final production audit and switch-by-switch activation, once every increment is built (see
+   `audits/open-findings.md`). The owner has deferred all production audits to the very end.
+
+## Open owner steps before any commerce switch can turn on
+
+### Increment 9 Stage A review dispositions (2026-10-23; merged as PR #41)
+
+| Earlier review item | Disposition and reason |
+| --- | --- |
+| Inbox index uses creation time; inbox orders by update time | Keep the existing index and the approved `updated_at desc, id desc` query. No evidence currently justifies a new migration/index; per-recipient paging remains bounded to 30 returned rows |
+| Kind/category pairing is not validated at email send time | Follow-up: a shared pairing validator must support reminders whose category comes from the clock. Current closed lists and trusted materializer mapping remain in force |
+| Three missing `order_closed` variants; passive moderation tone | Owner copy choices in `audits/open-findings.md`; generic close copy still points to the correct order |
+| Generic `refund_settled` copy and invented destination-entry deadline | Fixed: separate receipt, presumed receipt and waiver; removed the nonexistent entry deadline |
+| Matrix does not assert subject type/id | Added explicit committed order, dispute, refund, owner-case and tip identity assertions alongside the existing matrix |
+| `startWorker` disabled materializer gate not directly asserted | Existing startup test now asserts the materializer factory is never called when disabled and called once when enabled |
+| Malformed refund-overdue graph also prevents owner item | Keep fail-closed event handling; a broken committed graph retries rather than publishing a partial interpretation |
+| Refund validator reuses commission metric labels | Follow-up observability refinement; no effect on validation, acknowledgement or refund state |
+| Refund mismatch test lacks exact error; service helper lacks direct rollback test | Fixed error coverage at the direct validator and sanitized processor boundary. Direct service-helper rollback proof remains test hardening; both helpers await outbox insertion in their existing domain transaction and port rollback is already tested |
+| Racing out-of-order messages can undercount a collapsed item | Follow-up: exact counting needs durable per-message deduplication or a committed-thread count. One unread item/email and sequence replay safety remain protected; the visible message count can be approximate under this race |
+| `email_queued_at` also set for attention-required digests; read-by-order clears only messages | Retain: attention-required prevents immediate repeat handoffs; P6 explicitly limits order-open clearing to that order's message item |
+| Stale overdue clocks revisited; loose 100,000 result bound | Follow-up performance/validation hardening. Discovery is capped at 200 per clock, newest deadline first; ledger checks prevent repeated notices |
+| Maintenance email metrics can count a rolled-back handoff; reminder metrics lack clock/stage labels | Follow-up telemetry precision. Durable handoff and reminder rows remain the delivery/clock evidence; aggregate counters do not change state |
+| Lock-wait helper matches unrelated queries; scan promise not drained on helper failure | Fixed: match the action backend with `pg_blocking_pids`; drain both action and scan promises on every exit |
+| Restricted user also suspended | Owner decided yes on 2026-10-23: send the appeal-window reminder; retain current P5 kind-based eligibility |
+
+Earlier deferred digest issues (batch isolation, stale recovery emails and invisible suppressions) were fixed under R11 in Task 6.
+These are local review dispositions; production audits and activation approvals remain deferred/separate.
+
+#### Increment 9 Stage A execution rulings
+
+R1–R19 with reasons and costs are in `.superpowers/sdd/2026-10-12-increment-9-stage-a-notifications-plan/progress.md`
+(full copy also in `D:\GitHub\pawket-docs-backup-2026-10-24.zip`). Binding ones are in `decisions/active-decisions.md`.
+
+Increment 7 files and fulfilment (recorded 2026-10-04, still open):
+
+- S6: confirm worker, web and `clamd` healthy in Coolify and `/api/health/ready` shows the current revision.
+- S7: private, versioned OCI buckets (quarantine and clean); CORS on quarantine `PUT` for the exact app origin only.
+- S8: separate web and worker credentials with positive and negative permission proofs (web signs quarantine
+  `PUT` and clean `GET` only; worker reads, lists and deletes quarantine, and copies, writes, reads, lists and
+  deletes clean). Record outcomes only, never keys or signed URLs.
+- S9: quarantine lifecycle accepted (current versions expire after 2 days, noncurrent after 1 day; no clean-bucket rule).
+- S10: OCI compatibility proof (exact `Content-Length` PUT, GET overrides, pinned-version copy, delete of every version).
+- S11: a single-PUT upload of a 250 MiB object to quarantine works from a normal connection; if not, multipart
+  needs its own plan.
+- S12: `clamd` healthy with signatures under 24 h. Optional: remove the leftover empty directory
+  `/data/coolify/applications/u1uutbkhr7anco5v9mzmroh5/ops/clamav/clamd.conf/` (harmless; from the 2026-10-03 deploy incident).
+- S13: separate approval for synthetic production testing (what may be created, and when).
+- S14/S15/S16: separate recorded approvals for `COMMISSION_FILES_MODE=enabled`, `COMMISSION_FULFILLMENT_MODE=enabled`,
+  and (optional) `COMMISSION_FILE_RETENTION_MODE=enforce` with `COMMISSION_FILE_RETENTION_ACCEPTANCE_REFERENCE`.
+- Runbooks for all of this are tracked in `ops/runbooks/` (`commission-files.md`, `commission-operations.md`,
+  `commission-resolution.md`, `overdue-refunds.md`).
+
+Before real commission money (spec gate): I8 accepted (Stage B still to build); I6 open items decided (minimum
+commission policy text, artist terms, paid-order retention, support/dispute owner = the owner); I9 notifications
+accepted; approval for `COMMISSION_INTAKE_MODE` and `COMMISSION_PAYMENTS_MODE`. R31 rule: never run
+`COMMISSION_FULFILLMENT_MODE=enabled` with `COMMISSION_RESOLUTION_MODE=disabled` once paid orders exist; switch them together.
+
+## Testing backlog (deferred, nothing in it is accepted)
+
+Resume only as an explicitly named complete testing phase with a fixed candidate revision, dedicated synthetic
+identities, explicit authority per production mutation, accountable owners for external evidence, and separate
+local and production audit records.
+
+- Browser tests outside the Increment 6 suite still read response bodies the page already consumed (the cause of the
+  I6 flake fixed in PR #42): `creator-page-management.playwright.ts` ~19 and ~49 (only in assertion messages),
+  `tip-journey.playwright.ts` ~199 (navigation HTML, lower risk). Fix the same way if they ever flake.
+
+- **I2 Gate 1:** rejection cooldown and compensating reopen (needs a dedicated synthetic production record).
+- **I2 Gate 2:** distinct Discord new-account journey and remaining provider-link cases (largely superseded by
+  authentik; re-scope), second-identity horizontal authorization matrix.
+- **I2 Gate 3:** remaining no-real-funds creator/payment evidence (audit, outbox, telemetry, idempotency,
+  locked-destination, unmatched-deposit, refund-boundary rows). The synthetic 10,000 VND refund obligation must
+  never be marked sent.
+- **I2 Gate 4:** dated owner acceptances: SMTP/provider, bot and password-abuse controls, operating-bank
+  ownership and access, deposit/refund/reconciliation/liability/accounting/legal handling, privacy and retention
+  (including holds), production business-calendar snapshot and owner, owner bootstrap and MFA-recovery rehearsal.
+- **I2 Gate 5:** final acceptance-matrix alignment; creator onboarding and retention enforcement need separate decisions.
+- **I3:** private OCI storage and IAM evidence, backup/derivative restore, trusted-ingress isolation, external
+  alert loading, report-queue ownership and rehearsal, synthetic no-money production lifecycle; publishing
+  activation and retention enforcement are separate decisions.
+- **I4:** banking-app scan evidence of the VietQR for the approved destinations (exact VND, reference, CRC; no
+  money sent), manual-confirmation operator rehearsal, privacy/retention/refund disclosure acceptance, abuse
+  and support owner, monitoring/backup/restore owners, `manual_only` activation decision.
+- **I5:** a SePay-approved OAuth app and protocol evidence. Questions to put to SePay: PKCE S256 enforced
+  (positive and negative); stable tenant/account identity across reconnect; webhook `id` versus OAuth transaction
+  identity and replay/reimport stability; refresh-token rotation, concurrency and reuse; per-creator revocation
+  and its effect on tokens; bank BIN/virtual-account mapping, VND, timestamps and sanitized samples for the
+  `PW` + 20 hex transfer reference; webhook HMAC over raw bytes, retry, filtering, rate limits and pagination.
+  Scopes to request: `bank-account:read` and `transaction:read` only. Details of what the adapter needs:
+  `audits/2026-09-23-increment-5-oauth-plan-contract-gates.md`.
+- **Independent review:** none exists for I6 (self-review only); the I5 independent review was never finished.
+
+## authentik and account follow-ups
+
+- Real email through nodemailer 10 has not been observed since cutover; the next creator-decision or
+  creator-status mail will prove it.
+- Not exercised yet: admin-assisted account recovery; first brand-new buyer sign-up through the Pawket flow.
+- Owner host cleanup (status unknown): `docker rm -f pawket-restore-check && docker volume rm pawket-restore-check`.
+- Cutover backup archive is kept until 2026-10-31T12:06Z, then it can go. The rollback window ended 2026-10-07; roll forward only.
+- Four pre-cutover non-owner test accounts cannot sign in (owner: test accounts).
+- Local `pawket-r4` compose stack holds an old peer secret (already rotated); tear it down next time Docker Desktop runs.
+- Operational facts: users must be authentik **Internal** with no admin rights (decision D5); passkey-created portal sessions fail
+  an owner login until an interactive retry with `prompt=login` (owner-login retry button, PR #29); the sensitive-action window is 60 minutes.
+
+## Increment 8 Stage A: deferred engineering minors
+
+Found in review and consciously deferred. Fix in a later hardening pass unless noted. Source of truth after this
+cleanup is the code; these are things reviewers noticed that the code does not say.
+
+- **Before live SePay wiring (I5 provider evidence):** a provider late-payment event after a creator-confirmed manual
+  claim creates a second obligation (and the reverse order); a provider event earlier than the claim `filedAt` throws
+  and drops the payment; disabled mode returns `not_applicable` silently where a retryable result is needed; a replayed
+  provider event with a different amount is not cross-checked.
+- **Before the Stage B account-suspension writer:** the standing port locks the user row for share without `skipLocked`;
+  the writer must never take the commission fence after the user row (lock-order hazard).
+- Worker: one failing row aborts the whole resolution scan across categories (same as `completeDue`); overdue count has an
+  N+1 pauses query; refund-port `after` cursor validation untested.
+- Case/owner API: `getCase` returns free-text event reasons (keep owner reasons free of private party content);
+  `lockCase` surfaces a raw 23514 for an `at` earlier than the last event; refund-case actions use a per-action idempotency
+  scope; detail GET takes two creator locks and exposes owner session ids; `preview_not_allowed` maps to 503.
+- UI: version-conflict explanation lost on remount of the refund panel; duplicate not-accepting alert; late-claim button
+  ignores the 30-day window; raw ISO timestamps on owner screens; paused correction window shown as expired; review panel
+  keys file handling on title copy; `disputeTriggerEndsAt` is exclusive for final delivery and inclusive for a declined
+  proposal (normalize); evidence upload gated on fulfilment mode only.
+- Schema/tests: several refusal tests lack message assertions; no index for refund `purgeDestinations` and aging scans.
+- Local environment: the increment-three acceptance suite crashed the worker at start on the local stack (postgres.js
+  `socket.write` on null) on 2026-10-08; CI passed. Watch for it.
+- Flaky browser test (1 in 5 runs, cause unknown): `commission-reference-files.playwright.ts` "removing a scanning file stops polling".
+
+## Increment 8 Stage B: deferred items
+
+Found in per-task and final reviews and consciously deferred (full list with costs in the progress ledger until the PR merges).
+
+- **Before enabling `TRUST_ENFORCEMENT_MODE`:** R11 link-request timing; R15 worker readiness if a penalty keeps failing to
+  expire; copy decisions I8B-copy; publish community rules and enforcement policy; with the switch disabled a creator under an
+  active capability penalty cannot be reinstated or lifted until expiry (R21 consequence).
+- **Spec deviations to accept or fix:** penalty expiry writes no admin audit row (§15, actorless); a suspended buyer's pending
+  proposals are not lapsed (§12); `lift` can undo a removal outside the appeal path (owner decision); reversing an already
+  expired penalty keeps state `expired`.
+- **Engineering:** hidden files still expose sha256/size/type to parties; message hides do not cascade to attachments (R6);
+  creator fence key string copied in three places; trust reads other domains' tables directly (accepted, I3 pattern);
+  N+1 reads on party warnings and public package own-package checks; restored hides count as an action; penalty events not
+  version-bound by trigger; owner policy errors reuse case copy; disabled outline buttons fail contrast while loading (a11y).
+
+## Repository and tooling notes
+
+- `ops/clamav/clamd.conf` must have LF endings on Windows (`sed -i 's/\r$//' ops/clamav/clamd.conf`) or clamd crash-loops; a
+  `.gitattributes` fix was suggested and not done. Never commit that line-ending change.
+- Accepted advisory exception: braces GHSA-vfj7-8cjw-p6xm (high), no patched release as of 2026-10-06; reached only through
+  eslint-config-next and the shadcn CLI. Re-check with `pnpm audit`.
+- Lint passes with 10 pre-existing warnings. `corepack pnpm -r --if-present typecheck` works where bare `pnpm` is not on PATH.
+- Browser suites stall inside Codex's sandbox; run them outside it (see `.github/workflows/verify.yml` for the environment).
+- `.superpowers/sdd/` (about 13 MB of subagent working files) is local and outside `docs/`; delete when no longer needed.
+- Some tracked tests write screenshots to `docs/audits/`; keep that directory.
