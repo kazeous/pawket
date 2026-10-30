@@ -105,6 +105,11 @@ scratch_contents() {
   docker exec "$backup" ls -A /var/lib/pawket-restore | tr -d '\r'
 }
 
+# Asynchronous archive-get would leave decrypted WAL in the shared spool volume.
+no_prefetched_wal() {
+  docker exec "$backup" test ! -e /var/spool/pgbackrest/archive/pawket/in
+}
+
 echo "Building $image"
 (cd "$repo_root" && docker build --quiet --tag "$image" ops/postgres) >/dev/null
 
@@ -202,6 +207,7 @@ pass "phase a before T, phase b after T, then a differential backup"
 quietly docker exec "$backup" pawket-restore-check || fail "restore check"
 [ "$(newest_restore_check)" = "succeeded||1" ] || fail "newest restore_check row (got $(newest_restore_check))"
 [ -z "$(scratch_contents)" ] || fail "scratch volume is empty after the restore check"
+no_prefetched_wal || fail "no prefetched WAL is left in the spool volume after the restore check"
 pass "restore check succeeds"
 
 # 7
@@ -209,19 +215,26 @@ quietly docker exec "$backup" pawket-restore /tmp/pitr --time "$target" || fail 
 phases=$(docker exec -i "$backup" bash -s -- "$db_user" "$db" <<'PITR' | tr -d '\r'
 set -euo pipefail
 mkdir -p /tmp/pitr-socket
-pg_ctl -D /tmp/pitr -l /tmp/pitr.log -W start \
+PGBACKREST_ARCHIVE_ASYNC=n pg_ctl -D /tmp/pitr -l /tmp/pitr.log -W start \
   -o "-c listen_addresses='' -c unix_socket_directories=/tmp/pitr-socket -c port=5434 -c archive_mode=off" >/dev/null
+state=""
 for _ in $(seq 1 300); do
   state=$(psql -X -w -h /tmp/pitr-socket -p 5434 -U "$1" -d "$2" -tAc 'select pg_is_in_recovery()' 2>/dev/null || true)
   [ "$state" = f ] && break
   sleep 1
 done
+if [ "$state" != f ]; then
+  echo "the point-in-time copy never left recovery" >&2
+  tail -n 30 /tmp/pitr.log >&2
+  exit 1
+fi
 psql -X -w -h /tmp/pitr-socket -p 5434 -U "$1" -d "$2" -tA -v ON_ERROR_STOP=1 \
   -c "select coalesce(string_agg(phase, ',' order by phase), '') from ci_round_trip"
 pg_ctl -D /tmp/pitr -m immediate stop >/dev/null
 PITR
 ) || fail "start the point-in-time copy"
 [ "$phases" = a ] || fail "point-in-time restore to T keeps a and drops b (got '$phases')"
+no_prefetched_wal || fail "the point-in-time copy fetched WAL synchronously"
 pass "point-in-time restore to T keeps a and drops b"
 
 # 8
@@ -241,6 +254,13 @@ fi
   fail "second base_full row"
 [ "$(sql "select count(*) from ops_backup_runs where kind = 'restore_check' and outcome = 'succeeded'")" = 2 ] ||
   fail "second restore_check row"
+# The job lock serialises them: one run finished before the other started.
+[ "$(sql "select f.finished_at <= c.started_at or c.finished_at <= f.started_at
+          from (select started_at, finished_at from ops_backup_runs where kind = 'base_full'
+                order by finished_at desc limit 1) f,
+               (select started_at, finished_at from ops_backup_runs where kind = 'restore_check'
+                order by finished_at desc limit 1) c")" = t ] ||
+  fail "the full backup and restore check ran one after the other"
 pass "full backup and restore check started together both succeed"
 
 # 9
@@ -255,6 +275,40 @@ docker exec -e PGBACKREST_REPO1_CIPHER_PASS=round-trip-wrong-cipher-pass "$backu
   fail "newest restore_check row is failed/restore_failed (got $(newest_restore_check))"
 [ -z "$(scratch_contents)" ] || fail "scratch volume is empty after the failed restore check"
 pass "a failed restore check records restore_failed and leaves the scratch volume empty"
+
+# Extra: the restore check runs as the owner of the live data, so it must refuse a scratch volume it did
+# not fill, before any work and without deleting anything.
+markers=$(sql "select count(*) from ops_backup_runs where kind = 'restore_marker'")
+docker exec "$backup" touch /var/lib/pawket-restore/PG_VERSION
+status=0
+docker exec "$backup" pawket-restore-check >"$work/stray-check.log" 2>&1 || status=$?
+[ "$status" -eq 1 ] && grep -q "looks like a PostgreSQL data directory" "$work/stray-check.log" || {
+  cat "$work/stray-check.log" >&2
+  fail "restore check over a stray PG_VERSION exits 1 (got $status)"
+}
+[ "$(newest_restore_check)" = "failed|not_configured|0" ] ||
+  fail "newest restore_check row is failed/not_configured (got $(newest_restore_check))"
+docker exec "$backup" test -f /var/lib/pawket-restore/PG_VERSION || fail "the stray PG_VERSION was deleted"
+[ "$(sql "select count(*) from ops_backup_runs where kind = 'restore_marker'")" = "$markers" ] ||
+  fail "the refused restore check wrote a marker"
+docker exec "$backup" rm /var/lib/pawket-restore/PG_VERSION
+pass "a restore check refuses a scratch volume holding a stray PG_VERSION and deletes nothing"
+
+# Extra: the same refusal when the live data volume is mounted as the scratch volume.
+status=0
+docker run --rm --user postgres --entrypoint pawket-restore-check "${backup_env[@]}" \
+  -v "$run-data:/var/lib/postgresql" -v "$run-socket:/var/run/postgresql" -v "$run-spool:/var/spool/pgbackrest" \
+  -v "$run-data:/var/lib/pawket-restore" "$image" >"$work/misbound-check.log" 2>&1 || status=$?
+[ "$status" -eq 1 ] && grep -q "the scratch volume is the live data volume" "$work/misbound-check.log" || {
+  cat "$work/misbound-check.log" >&2
+  fail "restore check with the live data volume as scratch exits 1 (got $status)"
+}
+[ "$(newest_restore_check)" = "failed|not_configured|0" ] ||
+  fail "newest restore_check row is failed/not_configured (got $(newest_restore_check))"
+docker exec "$pg" test -s /var/lib/postgresql/18/docker/PG_VERSION || fail "the live data directory was touched"
+[ "$(sql "select count(*) from ops_backup_runs where kind = 'restore_marker'")" = "$markers" ] ||
+  fail "the refused restore check wrote a marker"
+pass "a restore check refuses the live data volume as its scratch volume"
 
 # Extra: pgbackrest verify exits 0 even when it finds invalid files, so prove the restore check reads its
 # summary. Corrupt one file of the first full backup in s3mock's store; restoring the newest full never
@@ -279,7 +333,9 @@ docker exec "$backup" pawket-restore-check >"$work/verify-check.log" 2>&1 || sta
 pass "a corrupted older backup file makes the restore check fail with verify_failed"
 
 # Extra: archive-push failed before stanza-create, which once made the postmaster (as PID 1) reap the
-# failed asynchronous pgBackRest process and restart every backend.
+# failed asynchronous pgBackRest process and restart every backend. Require those failures so the log
+# check cannot pass vacuously.
+[ "$(sql "select failed_count > 0 from pg_stat_archiver")" = t ] || fail "archive-push failed before stanza-create"
 if docker logs "$pg" 2>&1 | grep -E "untracked child process|terminating any other active server processes" >&2; then
   fail "postgres never restarts after a failed archive-push"
 fi

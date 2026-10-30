@@ -4,13 +4,16 @@
 #   1. read production's migration count, record a restore_marker row (its id is the marker), switch
 #      WAL as pawket_backup_reporter and wait until that segment is archived;
 #   2. restore the latest backup and the archived WAL into the scratch volume;
-#   3. start a throwaway PostgreSQL on it (socket in the scratch volume, no TCP, no archiving) and wait
-#      for recovery to finish;
+#   3. start a throwaway PostgreSQL on it (socket in the scratch volume, no TCP, no archiving, small
+#      memory) and wait for recovery to finish;
 #   4. require the marker row, production's migration count, exactly one active owner grant and a
 #      clean `pgbackrest verify`;
-#   5. stop the instance, empty the scratch volume and record a restore_check row with the marker id.
+#   5. stop the instance, delete what this check put in the scratch volume and record a restore_check row
+#      with the marker id.
 # The restored copy is never connected to anything; production only gets the run rows and the WAL
-# switch. Does nothing while PAWKET_BACKUP_MODE is disabled.
+# switch. The scratch volume is checked before any work: the check runs as the user that owns the live
+# data, so it refuses (and deletes nothing) unless the volume holds only what an earlier run left.
+# Does nothing while PAWKET_BACKUP_MODE is disabled.
 # Exit codes: 0 success or disabled no-op, 1 failure, 2 usage.
 set -euo pipefail
 
@@ -33,11 +36,15 @@ esac
 
 lock=/var/spool/pgbackrest/pawket-job.lock
 scratch=/var/lib/pawket-restore
+# The only entries this check creates in the scratch volume.
 data=$scratch/data
 socket=$scratch/sock
+server_log=$scratch/postgres.log
+# Where asynchronous archive-get would prefetch WAL; the throwaway instance runs it synchronously.
+archive_get_queue=${PGBACKREST_SPOOL_PATH:-/var/spool/pgbackrest}/archive/pawket/in
+live_data=${PGBACKREST_PG1_PATH:-/var/lib/postgresql/18/docker}
 archive_timeout_seconds=600
 recovery_timeout_seconds=1800
-superuser=${PGBACKREST_PG1_USER:-${POSTGRES_USER:-}}
 
 now() { date -u +%Y-%m-%dT%H:%M:%S.%6NZ; }
 
@@ -52,15 +59,16 @@ record() {
   pawket-record-run restore_check "$1" "$started" "${options[@]}" >/dev/null
 }
 
+refuse() {
+  echo "pawket-restore-check: $1" >&2
+  failure=not_configured
+  record failed || echo "pawket-restore-check: the failed run was not recorded" >&2
+  exit 1
+}
+
 for name in PGBACKREST_REPO1_S3_BUCKET PGBACKREST_REPO1_S3_KEY PGBACKREST_REPO1_S3_KEY_SECRET \
-  PGBACKREST_REPO1_CIPHER_PASS POSTGRES_DB superuser; do
-  if [ -z "${!name:-}" ]; then
-    if [ "$name" = superuser ]; then name=PGBACKREST_PG1_USER; fi
-    echo "pawket-restore-check: $name is not set" >&2
-    failure=not_configured
-    record failed || true
-    exit 1
-  fi
+  PGBACKREST_REPO1_CIPHER_PASS PGBACKREST_PG1_USER POSTGRES_DB; do
+  if [ -z "${!name:-}" ]; then refuse "$name is not set"; fi
 done
 
 reporter_sql() {
@@ -69,25 +77,84 @@ reporter_sql() {
 }
 
 restored_sql() {
-  psql -X -q -t -A -w -h "$socket" -p 5433 -U "$superuser" -d "$POSTGRES_DB" -v ON_ERROR_STOP=1 -c "$1"
+  psql -X -q -t -A -w -h "$socket" -p 5433 -U "$PGBACKREST_PG1_USER" -d "$POSTGRES_DB" -v ON_ERROR_STOP=1 -c "$1"
 }
 
-stop_instance() {
-  if [ -f "$data/postmaster.pid" ]; then
-    pg_ctl -D "$data" -m immediate stop >/dev/null 2>&1 || true
+# Prints why the scratch volume must not be touched; fails when it is safe to use.
+scratch_problem() {
+  local entries entry path own
+  if [ -L "$scratch" ] || [ ! -d "$scratch" ]; then
+    echo "the scratch volume is not a plain directory"
+    return 0
   fi
+  for own in "$scratch" "$data"; do
+    [ -e "$own" ] || continue
+    for path in "$live_data" "$(dirname "$live_data")" "$(dirname "$(dirname "$live_data")")"; do
+      if [ -e "$path" ] && [ "$(stat -L -c '%d:%i' "$own")" = "$(stat -L -c '%d:%i' "$path")" ]; then
+        echo "the scratch volume is the live data volume"
+        return 0
+      fi
+    done
+  done
+  for entry in PG_VERSION 18 global base; do
+    if [ -e "$scratch/$entry" ] || [ -L "$scratch/$entry" ]; then
+      echo "the scratch volume looks like a PostgreSQL data directory"
+      return 0
+    fi
+  done
+  if ! entries=$(find "$scratch" -mindepth 1 -maxdepth 1 -printf '%f\n'); then
+    echo "the scratch volume cannot be listed"
+    return 0
+  fi
+  while IFS= read -r entry; do
+    case "$entry" in
+      "" | data | sock | postgres.log) ;;
+      *)
+        echo "the scratch volume holds something this check did not create"
+        return 0
+        ;;
+    esac
+  done <<<"$entries"
+  return 1
 }
 
-empty_scratch() {
-  find "$scratch" -mindepth 1 -delete
+# Stops the throwaway instance if one is running; fails if it cannot.
+stop_instance() {
+  local status=0
+  [ -f "$data/postmaster.pid" ] || return 0
+  pg_ctl -D "$data" status >/dev/null 2>&1 || status=$?
+  # 3: no server running (a stale postmaster.pid after a crash).
+  [ "$status" -ne 3 ] || return 0
+  pg_ctl -D "$data" -m immediate stop >/dev/null
 }
 
-# Every exit after this point stops the instance, empties the scratch volume and records the run.
+# Stops the instance and deletes only what this check creates. Deletes even when the stop fails, so the
+# restored production data never outlives the run; either failure fails the run.
+teardown() {
+  local result=0
+  if ! stop_instance; then
+    echo "pawket-restore-check: could not stop the throwaway instance" >&2
+    result=1
+  fi
+  if ! rm -rf -- "$data" "$socket" "$server_log" "$archive_get_queue"; then
+    echo "pawket-restore-check: could not empty the scratch volume" >&2
+    result=1
+  fi
+  return "$result"
+}
+
+# Every exit after the scratch check stops the instance, cleans up and records the run.
 finish() {
   local status=$?
   trap - EXIT
-  stop_instance
-  empty_scratch || echo "pawket-restore-check: could not empty the scratch volume" >&2
+  if [ "$status" -ne 0 ] && [ "$failure" = recovery_failed ] && [ -f "$server_log" ]; then
+    echo "pawket-restore-check: last lines of the throwaway server log:" >&2
+    tail -n 30 "$server_log" >&2 || true
+  fi
+  if ! teardown && [ "$status" -eq 0 ]; then
+    failure=restore_failed
+    status=1
+  fi
   if [ "$status" -eq 0 ]; then
     failure=""
     if record succeeded; then
@@ -102,16 +169,21 @@ finish() {
   exit 1
 }
 
-# Wait for any running backup; the lock is released when this process exits.
+# Wait for any running backup; the lock is released when this process exits. Long-lived children are
+# started with fd 9 closed so they cannot keep holding it.
 exec 9>"$lock"
 flock 9
 started=$(now)
-failure=archive_timeout
+if problem=$(scratch_problem); then refuse "refusing to use the scratch volume: $problem"; fi
+failure=restore_failed
 trap finish EXIT
 trap 'exit 1' HUP INT TERM
 
-# 1. Marker, WAL switch and archive wait. A run interrupted earlier may have left scratch data behind.
-empty_scratch
+# A run interrupted earlier may have left its instance, data or prefetched WAL behind.
+teardown || exit 1
+
+# 1. Marker, WAL switch and archive wait.
+failure=archive_timeout
 expected_migrations=$(reporter_sql "select count(*) from drizzle.__drizzle_migrations")
 marker=$(pawket-record-run restore_marker succeeded "$(now)")
 segment=$(reporter_sql "select pg_walfile_name(pg_switch_wal())")
@@ -126,12 +198,16 @@ done
 failure=restore_failed
 pawket-restore "$data"
 
-# 3. Throwaway instance; pg_ctl returns once it accepts connections or fails if recovery stops.
+# 3. Throwaway instance with small fixed resources, so production tuning cannot exhaust the VM's memory.
+# hot_standby=off skips the standby checks that would otherwise refuse a max_connections below
+# production's; pg_ctl then returns once recovery has finished, or fails if it stops.
 failure=recovery_failed
 mkdir -m 0700 "$socket"
 deadline=$((SECONDS + recovery_timeout_seconds))
-pg_ctl -D "$data" -l "$scratch/postgres.log" -w -t "$recovery_timeout_seconds" start \
-  -o "-c listen_addresses='' -c unix_socket_directories=$socket -c port=5433 -c archive_mode=off" >/dev/null
+PGBACKREST_ARCHIVE_ASYNC=n pg_ctl -D "$data" -l "$server_log" -w -t "$recovery_timeout_seconds" start \
+  -o "-c listen_addresses='' -c unix_socket_directories=$socket -c port=5433 -c archive_mode=off \
+-c hot_standby=off -c shared_buffers=128MB -c max_connections=20 -c huge_pages=off -c autovacuum=off \
+-c logging_collector=off" >/dev/null 9>&-
 until [ "$(restored_sql "select pg_is_in_recovery()" 2>/dev/null || true)" = f ]; do
   if [ "$SECONDS" -ge "$deadline" ] || ! pg_ctl -D "$data" status >/dev/null 2>&1; then exit 1; fi
   sleep 2
@@ -144,7 +220,8 @@ failure=migrations_mismatch
 [ "$(restored_sql "select count(*) from drizzle.__drizzle_migrations")" = "$expected_migrations" ] || exit 1
 failure=owner_missing
 [ "$(restored_sql "select count(*) from identity_role_grants where role = 'owner' and state = 'active'")" = 1 ] || exit 1
-stop_instance
+failure=restore_failed
+stop_instance || exit 1
 # verify exits 0 even when it finds invalid files; only its summary (printed in full with --verbose,
 # and only for problems without it) says whether the repository is clean.
 failure=verify_failed
