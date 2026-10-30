@@ -10,6 +10,14 @@ Everything here is a read-only check unless a step says it changes something. Ba
 
 OS-1. The deploy that introduces `pawket-postgres` replaces the database image. Coolify removes the old container before the new one starts, so take a restorable copy of the data first and ship this change alone.
 
+First, a read-only pre-check on the running database. The new image starts PostgreSQL with `archive_mode=on`, which refuses to start if `wal_level` is `minimal`, and a leftover `archive_*` setting in the data directory's configuration files could conflict with the new archive command. `<superuser>` and `<database>` are the production `POSTGRES_USER` and `POSTGRES_DB`:
+
+```
+docker exec <postgres container> psql -U <superuser> -d <database> -Atc "show server_version; show wal_level; select name, setting from pg_file_settings where name in ('wal_level', 'archive_mode', 'archive_command', 'archive_library', 'archive_timeout')"
+```
+
+Expected: a server version starting with `18.` (the new image pins 18.6; minor releases keep the same data format, but if production is newer than 18.6, tell the controller so the pinned image is updated first), `replica` or `logical`, and no further rows. If `wal_level` is `minimal` or any `archive_*` row appears, stop and send the controller that output before deploying.
+
 1. In Coolify open the Pawket application's persistent storage and trigger the volume backup of `postgres-data` (the `postgres_data` volume). Wait for it to finish.
 2. Confirm the archive exists at its destination and open it far enough to see that it is not empty. Do not restore it; confirming existence and size is the requirement.
 3. Record the time, the archive size and the Pawket revision that is running now (see the evidence template). Keep the archive until the new image has run for a week and the first full backup and restore check have succeeded.
