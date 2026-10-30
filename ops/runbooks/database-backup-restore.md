@@ -400,6 +400,8 @@ Meaning: the latest restore check failed, so the newest backups may not be resto
 
 First checks: the failed run's category in `ops_backup_runs`, the restore log for the scratch instance, and `pgbackrest info` for repository integrity and the stanza state.
 
+A `not_configured` failure with `pawket-restore-check: refusing to use the scratch volume: ...` in the backup container's log means the scratch volume holds something the check did not create, or is the live data volume. The check refused before touching anything. Inspect the `restore_scratch` volume and the `backup` service's volume list read-only; never clear the scratch volume by hand until you have confirmed it is not the live data.
+
 Safe response: do not delete any backup or lower retention. Fix the cause, re-run the restore check and confirm success. If a restore genuinely fails, take a fresh full backup and check again.
 
 Escalation: owner immediately; a failing restore check can mean there is no usable recovery path.

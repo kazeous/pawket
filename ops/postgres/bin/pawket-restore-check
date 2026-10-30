@@ -200,7 +200,7 @@ pawket-restore "$data"
 
 # 3. Throwaway instance with small fixed resources, so production tuning cannot exhaust the VM's memory.
 # hot_standby=off skips the standby checks that would otherwise refuse a max_connections below
-# production's; pg_ctl then returns once recovery has finished, or fails if it stops.
+# production's. pg_ctl -w returns as soon as redo starts; the loop below waits for promotion.
 failure=recovery_failed
 mkdir -m 0700 "$socket"
 deadline=$((SECONDS + recovery_timeout_seconds))
