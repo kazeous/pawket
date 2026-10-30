@@ -52,11 +52,21 @@ email. Discord carries a minimal summary and a link only, never files, private m
 Per-channel category preferences; delivery failures never change payment, order, delivery or dispute state. It is a hard gate
 before real money because I8 deadline notices are dashboard-only until it ships. Needs its own discovery, spec and plan.
 
-### Increment 10 — hardening and go-live
+### Increment 10 — hardening and go-live (discovery 2026-10-30; spec drafted, awaiting owner review)
 
-Production hardening, monthly restore drill (daily base backup plus WAL archive to encrypted off-VM storage), OCI-to-AWS
-provider migration rehearsal, external alert loading, the full production audit of every increment (deferred to here by the
-owner), and per-switch activation approvals. Needs its own discovery, spec and plan.
+Spec: `2026-10-30-increment-10-hardening-go-live-design.md` (decisions H1–H11, open items O1–O3). Staged go-live in three stages,
+each with its own plan once the spec is approved:
+
+- **Stage A:** pgBackRest backups and WAL archive to encrypted AWS S3, an automated monthly restore check and one off-VM restore;
+  Grafana Cloud metrics, the existing rules plus backup, disk and absent-metrics alerts, an outside readiness check, email and
+  Discord notices; wave 1 gates (R11, R15, switch-off rehearsal, policies, owner acceptances, public media storage); read-only
+  audit of I1–I4, I8 Stage B, I9 and authentik; wave 1 switch-on (publishing, `manual_only` tips, trust enforcement) and owner smoke.
+- **Stage B:** per-object storage backend pointer, AWS backend config, a disabled-by-default migration job, synthetic OCI→AWS
+  rehearsal against real buckets. No production files move.
+- **Stage C:** wave 2 gates (commission policy, vocabulary decision, S6–S16, I6 independent review, wave 2 rows of the triage),
+  read-only audit of I6–I8, commission switch-on and owner smoke with a real refund round trip.
+
+SePay stays closed and retention enforcement stays `report_only` in both waves.
 
 ### Later, not scheduled
 
@@ -81,3 +91,4 @@ the real suites, not against a handoff's claims.
 - `2026-10-12-increment-9-notifications-design.md`: approved I9 spec; source for the Stage A and Stage B plans.
 - `2026-10-12-increment-9-stage-a-notifications-plan.md`: I9 Stage A plan (9 tasks, P1–P9), owner-approved 2026-10-12.
 - `2026-10-25-increment-9-stage-b-discord-plan.md`: I9 Stage B plan (6 tasks, B1–B8 confirmed 2026-10-25), build approved 2026-10-25.
+- `2026-10-30-increment-10-hardening-go-live-design.md`: I10 spec draft (H1–H11, O1–O3), awaiting owner review.

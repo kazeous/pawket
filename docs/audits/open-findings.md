@@ -86,7 +86,9 @@ Production evidence remains deferred to the final audit. No production notificat
 
 | ID | Severity | Finding | Next step |
 | --- | --- | --- | --- |
-| I6-F1 | P2 | Coolify deploys on push without waiting for `main` CI. Nothing untested has shipped (both merges matched tested PR heads), but nothing prevents it | Owner decision: gate deploys on CI, or accept. Auto deploy is on (the passkey merge auto-deployed) |
+| I6-F1 | P2, accepted | Coolify deploys on push without waiting for `main` CI. Nothing untested has shipped (both merges matched tested PR heads), but nothing prevents it | Accepted as risk by the owner on 2026-10-30 (I10 decision H7); PR checks before merge stay the control |
+| I10-D1 | P3 | Local source review at `c85fdb3`, 2026-10-30: creator onboarding has no mode switch. The receiving-account proof deposit starts only when the owner issues the challenge from the admin route (step-up), so it is owner-gated, not switch-gated. Not checked in production | Wave 1 audit confirms whether any challenge exists; deposit and refund acceptances stay wave 1 gates (I10 spec §6.3) |
+| I10-D2 | P2 | Local source review at `c85fdb3`, 2026-10-30: the creator application asks applicants to accept "Chính sách quyền riêng tư v1" and the creator terms, but no page publishes either text | Wave 1 gate; publication mechanism is I10 spec open item O2 |
 | I6-F2 | P2 | New web could start before the new worker was ready | Fixed in PR #26 (web `depends_on` worker `service_healthy`) and merged; confirm on the next deploy with the post-deploy container check |
 | I6-F3 | P3 | Commission sign-in redirects drop `returnTo` | Not confirmed fixed; check in the final audit |
 | I3-alerts | open | The production Compose has no Prometheus/Alertmanager, so loaded alert rules cannot be proven (CI validates 38 rules and fixtures) | Part of I10 hardening: decide where alerts load and evidence it |

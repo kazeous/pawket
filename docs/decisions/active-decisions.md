@@ -211,6 +211,28 @@ to a **new dedicated Pawket Discord server** (spec §17 open item), not the reyu
 after the owner finishes the Discord and Coolify setup and gives a final go; commission switches stay off, so the test run covers linking,
 the test message, the 50007 fix and unlink, but no real notice DM.
 
+## Hardening and go-live (Increment 10)
+
+Owner decisions, 2026-10-30, in conversation during Increment 10 discovery; spec draft
+`plans/2026-10-30-increment-10-hardening-go-live-design.md` (awaiting owner review; open items O1–O3 in its §13).
+
+- H1 Staged go-live. Wave 1: `CREATOR_PUBLISHING_MODE=enabled`, `TIP_PAYMENTS_MODE=manual_only`, `TRUST_ENFORCEMENT_MODE=enabled`.
+  Wave 2: every commission switch. `SEPAY_INGRESS_MODE` stays disabled in both waves until I5 provider evidence exists.
+- H2 One spec, three stages ordered by the waves, a plan per stage: A (backups, alerts, wave 1 gates and switch-on), B (storage
+  portability), C (wave 2 gates and switch-on).
+- H3 The provider migration rehearsal covers object storage only; the VM stays on Oracle; no production files move in I10 and the
+  migration job ships disabled.
+- H4 PostgreSQL: daily base backup plus continuous WAL archive, encrypted, to a dedicated AWS S3 bucket (different provider from the VM).
+- H5 Restore drill: automated monthly restore check with a metric and alert, plus one manual restore off the Oracle VM before wave 1.
+- H6 Alerts on Grafana Cloud free tier: agent on the VM, repository rules in the hosted ruler, an outside readiness check, email and
+  Discord notices.
+- H7 I6-F1 accepted as risk: Coolify keeps deploying on push without waiting for `main` CI; PR checks before merge stay the control.
+- H8 Hardening scope is the wave gates only; every deferred item is sorted into wave 1 gate, wave 2 gate or after launch (spec §9).
+- H9 Live proof per wave: the owner runs a scripted smoke with their own accounts (real minimum tip in wave 1, real refund round trip
+  in wave 2) while agents run read-only checks; real creators only after the smoke passes, and only creators the owner approved.
+- H10 Trust enforcement turns on with wave 1, so community rules, the enforcement and appeals policy, I8B copy, R11 and R15 are wave 1 gates.
+- H11 authentik's own backup is outside this repository and increment; it is an owner step in the off-VM rehearsal.
+
 ## Content policy direction
 
 General-audience and age-restricted adult content are both in the long-term product, but adult content requires labels, age gate, obscured
