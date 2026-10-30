@@ -1032,6 +1032,23 @@ tests:
               summary: Web or worker metrics are not being scraped
               runbook: ops/runbooks/alerting.md
 
+  - name: metrics absent fires when the web target is scraped but down
+    interval: 1m
+    input_series:
+      - series: 'up{job="pawket-web",instance="web"}'
+        values: '0x10'
+      - series: 'up{job="pawket-worker",instance="worker"}'
+        values: '1x10'
+    alert_rule_test:
+      - eval_time: 5m
+        alertname: PawketMetricsAbsent
+        exp_alerts:
+          - exp_labels:
+              severity: critical
+            exp_annotations:
+              summary: Web or worker metrics are not being scraped
+              runbook: ops/runbooks/alerting.md
+
   - name: metrics present for both jobs stays quiet
     interval: 1m
     input_series:
@@ -1247,6 +1264,24 @@ tests:
           - exp_labels:
               severity: warning
               kind: base_diff
+            exp_annotations:
+              summary: The last base backup failed
+              runbook: ops/runbooks/database-backup-restore.md
+
+  - name: failed full backup keeps warning after a successful differential
+    interval: 1m
+    input_series:
+      - series: 'pawket_backup_last_outcome{kind="base_full"}'
+        values: '0x5'
+      - series: 'pawket_backup_last_outcome{kind="base_diff"}'
+        values: '1x5'
+    alert_rule_test:
+      - eval_time: 1m
+        alertname: PawketBackupFailed
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+              kind: base_full
             exp_annotations:
               summary: The last base backup failed
               runbook: ops/runbooks/database-backup-restore.md

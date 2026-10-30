@@ -20,7 +20,7 @@ Escalation: if the disk is under 15 percent free or `PawketWalArchiveStale` also
 
 Meaning: more than one WAL segment has waited to be archived for fifteen minutes. With `archive_timeout=300` there should rarely be more than one segment pending.
 
-Disk risk: unarchived WAL stays in `pg_wal` and can fill the database volume, which stops PostgreSQL. pgBackRest's `archive-push-queue-max` (4 GiB) protects availability by dropping queued WAL once the queue passes that size. Dropping breaks point-in-time coverage until the next successful full backup, so a prolonged stale alert means a full backup must be run and verified after archiving recovers.
+Disk risk: unarchived WAL stays in `pg_wal` and can fill the database volume, which stops PostgreSQL. pgBackRest's [`archive-push-queue-max`](https://pgbackrest.org/configuration.html#section-archive/option-archive-push-queue-max) (4 GiB) protects availability by dropping queued WAL once the queue passes that size. Dropping breaks point-in-time coverage until the next successful full backup, so a prolonged stale alert means a full backup must be run and verified after archiving recovers.
 
 First checks: the same as `PawketWalArchiveFailing`, plus the pending segment count and the `pg_wal` size. Compare the archiver's last success time with the alert start.
 
@@ -42,7 +42,7 @@ Escalation: owner if no backup has succeeded for 48 hours, or the repository is 
 
 Meaning: the latest `base_full` or `base_diff` run failed; the `kind` label names which. `PawketBackupStale` takes over if no later run succeeds within 26 hours.
 
-First checks and safe response: as for `PawketBackupStale`. The failed run's category in `ops_backup_runs` points at storage, credentials, locking or the PostgreSQL connection. A later success clears the alert.
+First checks and safe response: as for `PawketBackupStale`. The failed run's category in `ops_backup_runs` points at storage, credentials, locking or the PostgreSQL connection. The alert clears when the next run of the same kind succeeds: a successful differential does not clear a failed full, so after a failed Sunday full, run a full manually once the cause is fixed rather than waiting a week.
 
 Escalation: repeated failures across two scheduled runs go to the owner.
 
