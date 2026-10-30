@@ -3,7 +3,7 @@ import { deriveTrustedNetworkKey, type HelpLinkService, type TrustEnforcementMod
 import { COMMISSION_PRIVATE_HEADERS, commissionJson, readCommissionBody } from "./commission-http.js";
 
 type Input = { appBaseUrl: string; mode: TrustEnforcementMode; lookupHmacKey: Uint8Array; helpLinks: Pick<HelpLinkService, "openSession" | "requestLink" | "revokeSession">;
-  logger: { error(message: string): void } };
+  logger: { error(message: string): void }; defer: (task: () => Promise<void>) => void };
 const unavailable = (status = 400) => commissionJson(status, { code: "not_available" });
 const empty = () => new Response(null, { status: 204, headers: COMMISSION_PRIVATE_HEADERS });
 
@@ -45,7 +45,11 @@ export function createHelpLinkHttpHandlers(input: Input) {
       try {
         const body = await readCommissionBody(request, z.strictObject({ email: z.string().max(512) }));
         const networkKeyHmac = deriveTrustedNetworkKey(request.headers, key);
-        if (networkKeyHmac) await input.helpLinks.requestLink({ email: body.email, networkKeyHmac });
+        // The address lookup runs after the 204 is sent, so response timing cannot reveal whether the address exists.
+        if (networkKeyHmac) input.defer(async () => {
+          try { await input.helpLinks.requestLink({ email: body.email, networkKeyHmac }); }
+          catch { input.logger.error("Help-link resend failed"); }
+        });
       } catch { input.logger.error("Help-link resend handler failed"); }
       return empty();
     },

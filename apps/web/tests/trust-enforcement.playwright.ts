@@ -219,9 +219,14 @@ async function applyBuyerPenalty(page: Page, caseId: string, buyer: number, kind
 async function deliverNotice(buyer: number, excludeId?: string) {
   const fixture = databaseFixture();
   try {
-    const [row] = await fixture.db.select({ id: identityEmailHandoffs.id }).from(identityEmailHandoffs)
-      .where(and(eq(identityEmailHandoffs.userId, commissionBuyerId(buyer)), eq(identityEmailHandoffs.purpose, "enforcement_notice"),
-        excludeId === undefined ? undefined : ne(identityEmailHandoffs.id, excludeId)));
+    let row: { id: string } | undefined;
+    // A resend's lookup runs after its 204 response (R11), so its handoff row can appear a moment later.
+    await expect.poll(async () => {
+      [row] = await fixture.db.select({ id: identityEmailHandoffs.id }).from(identityEmailHandoffs)
+        .where(and(eq(identityEmailHandoffs.userId, commissionBuyerId(buyer)), eq(identityEmailHandoffs.purpose, "enforcement_notice"),
+          excludeId === undefined ? undefined : ne(identityEmailHandoffs.id, excludeId)));
+      return row !== undefined;
+    }, { timeout: 10_000 }).toBe(true);
     if (!row) throw new Error("Missing synthetic enforcement notice handoff");
     const sink = new DeterministicLocalSecurityEmailSink();
     const input = { handoffId: row.id, workerId: "synthetic-trust-browser", keyring, sender: sink, now: new Date() };

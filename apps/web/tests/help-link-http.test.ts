@@ -7,8 +7,8 @@ let routeHandlers: ReturnType<typeof createHelpLinkHttpHandlers>;
 vi.mock("../src/platform/runtime", () => ({ getPlatformRuntime: () => ({ helpLinkHandlers: routeHandlers }) }));
 function fixture() {
   const helpLinks = { openSession: vi.fn().mockResolvedValue({ sessionToken: token, penaltyId: "private-penalty", expiresAt: new Date("2026-10-12T03:30:00Z") }), requestLink: vi.fn().mockResolvedValue(undefined), revokeSession: vi.fn().mockResolvedValue(undefined) };
-  const logger = { error: vi.fn() };
-  return { helpLinks, logger, http: createHelpLinkHttpHandlers({ appBaseUrl: origin, mode: "enabled", lookupHmacKey: key, helpLinks, logger }) };
+  const logger = { error: vi.fn() }; const deferred: Array<() => Promise<void>> = []; const defer = (task: () => Promise<void>) => { deferred.push(task); };
+  return { helpLinks, logger, deferred, defer, http: createHelpLinkHttpHandlers({ appBaseUrl: origin, mode: "enabled", lookupHmacKey: key, helpLinks, logger, defer }) };
 }
 function request(path: string, body: unknown, headers: Record<string, string> = {}) {
   return new Request(`${origin}/help/locked/${path}`, { method: "POST", headers: { origin, "content-type": "application/json", "x-real-ip": "192.0.2.1", ...headers }, body: JSON.stringify(body) });
@@ -23,12 +23,12 @@ test("session route sets the cookie with Path=/help/locked, HttpOnly, Secure, Sa
 });
 
 test("disabled session exchange returns the expired-link response before opening a session", async () => {
-  const f = fixture(); const http = createHelpLinkHttpHandlers({ appBaseUrl: origin, mode: "disabled", lookupHmacKey: key, helpLinks: f.helpLinks, logger: f.logger });
+  const f = fixture(); const http = createHelpLinkHttpHandlers({ appBaseUrl: origin, mode: "disabled", lookupHmacKey: key, helpLinks: f.helpLinks, logger: f.logger, defer: f.defer });
   const response = await http.session(request("session", { token }));
   expect(response.status).toBe(400); expect(response.headers.has("set-cookie")).toBe(false); expect(f.helpLinks.openSession).not.toHaveBeenCalled();
 });
 test("disabled link request returns 204 without calling the service", async () => {
-  const f = fixture(); const http = createHelpLinkHttpHandlers({ appBaseUrl: origin, mode: "disabled", lookupHmacKey: key, helpLinks: f.helpLinks, logger: f.logger });
+  const f = fixture(); const http = createHelpLinkHttpHandlers({ appBaseUrl: origin, mode: "disabled", lookupHmacKey: key, helpLinks: f.helpLinks, logger: f.logger, defer: f.defer });
   const response = await http.linkRequest(request("link-request", { email: "locked@example.invalid" }));
   expect(response.status).toBe(204); expect(await response.text()).toBe(""); expect(f.helpLinks.requestLink).not.toHaveBeenCalled();
 });
@@ -67,7 +67,7 @@ test("both POST route modules delegate under the help cookie path", async () => 
 test.each(["unknown", "active", "locked"])("link-request always returns 204 for %s email", async (email) => {
   const f = fixture(); const response = await f.http.linkRequest(request("link-request", { email: `${email}@example.invalid` }));
   expect(response.status).toBe(204); expect(await response.text()).toBe(""); expect(response.headers.has("set-cookie")).toBe(false);
-  expect(f.helpLinks.requestLink).toHaveBeenCalledOnce();
+  expect(f.helpLinks.requestLink).not.toHaveBeenCalled(); await f.deferred[0]!(); expect(f.helpLinks.requestLink).toHaveBeenCalledOnce();
 });
 test.each(["not_available", "invalid_request"] as const)("session failure %s has the same public response and no cookie", async (code) => {
   const f = fixture(); f.helpLinks.openSession.mockRejectedValue(new TrustEnforcementError(code));
@@ -82,10 +82,23 @@ test("cross-site, unknown fields, query tokens, and untrusted networks are refus
   }
   expect(f.helpLinks.openSession).not.toHaveBeenCalled();
 });
-test("invalid email requests and unavailable dependencies disclose no address outcome", async () => {
+test("linkRequest answers 204 before the address lookup runs", async () => {
+  const f = fixture(); const req = request("link-request", { email: "locked@example.test" });
+  const response = await f.http.linkRequest(req);
+  expect(response.status).toBe(204); expect(f.helpLinks.requestLink).not.toHaveBeenCalled(); expect(f.deferred).toHaveLength(1);
+  await f.deferred[0]!(); expect(f.helpLinks.requestLink).toHaveBeenCalledWith({ email: "locked@example.test", networkKeyHmac: deriveTrustedNetworkKey(req.headers, key) });
+});
+test("a deferred lookup failure is logged with a fixed message only", async () => {
   const f = fixture(); f.helpLinks.requestLink.mockRejectedValue(new Error(`unknown@example.invalid ${token} private-user`));
   const response = await f.http.linkRequest(request("link-request", { email: "unknown@example.invalid" }));
   expect(response.status).toBe(204); expect(await response.text()).toBe("");
-  expect(f.logger.error.mock.calls).toEqual([["Help-link resend handler failed"]]);
+  await expect(f.deferred[0]!()).resolves.toBeUndefined();
+  expect(f.logger.error.mock.calls).toEqual([["Help-link resend failed"]]);
+});
+test("an invalid body or missing network key schedules nothing and still answers 204", async () => {
+  const f = fixture();
+  expect((await f.http.linkRequest(request("link-request", { email: "a@example.invalid", extra: 1 }))).status).toBe(204);
+  expect((await f.http.linkRequest(request("link-request", { email: "a@example.invalid" }, { "x-real-ip": "bad" }))).status).toBe(204);
+  expect(f.deferred).toHaveLength(0); expect(f.helpLinks.requestLink).not.toHaveBeenCalled();
   expect((await f.http.linkRequest(request("link-request", { email: "" }))).status).toBe(204);
 });

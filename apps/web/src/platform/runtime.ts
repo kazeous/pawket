@@ -93,6 +93,7 @@ import { createCaseHttpHandlers } from "./case-http.js";
 import { createTrustOwnerMetadata } from "./trust-owner-metadata.js";
 import { createTrustEnforcementHttpHandlers } from "./trust-enforcement-http.js";
 import { createHelpLinkHttpHandlers } from "./help-link-http.js";
+import { after } from "next/server";
 import { createAppealHttpHandlers } from "./appeal-http.js";
 import { createNotificationHttpHandlers } from "./notification-http.js";
 import { createCaseEvidencePort } from "./case-evidence.js";
@@ -570,7 +571,7 @@ export function getPlatformRuntime(): WebPlatformRuntime {
   const helpLinks = createHelpLinkService({ db: database.db, mode: env.TRUST_ENFORCEMENT_MODE, lookupHmacKey, notices: enforcementNotices, logger: helpLogger,
     canonicalizeEmail: (raw) => { try { return canonicalizeEmailAddress(raw).canonical; } catch { return null; } } });
   const helpCases = createHelpCaseService({ db: database.db, keyring, mode: env.TRUST_ENFORCEMENT_MODE, helpLinks });
-  const helpLinkHandlers = createHelpLinkHttpHandlers({ appBaseUrl: env.APP_BASE_URL, mode: env.TRUST_ENFORCEMENT_MODE, lookupHmacKey, helpLinks, logger: helpLogger });
+  const helpLinkHandlers = createHelpLinkHttpHandlers({ appBaseUrl: env.APP_BASE_URL, mode: env.TRUST_ENFORCEMENT_MODE, lookupHmacKey, helpLinks, logger: helpLogger, defer: (task) => after(task) });
   const enforcementIdentity = createIdentityEnforcementPort({ clearPublishedHeadForSuspension: (tx, command) => {
     if (command.actorUserId === null || command.actorSessionId === null) resolutionFail("dependency_unavailable");
     return catalogService.clearPublishedHeadForSuspension(tx, { ...command, actorUserId: command.actorUserId, actorSessionId: command.actorSessionId });

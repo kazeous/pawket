@@ -13,7 +13,7 @@ test("disabled help link requests return 204 without database rows or service ca
   const c = await penaltyContext(f); const requestLink = vi.spyOn(c.input.helpLinks, "requestLink");
   const before = await f.db.select().from(schema.trustHelpLinkRequests);
   const origin = "https://pawket.example.invalid";
-  const http = createHelpLinkHttpHandlers({ appBaseUrl: origin, mode: "disabled", lookupHmacKey: c.input.lookupHmacKey, helpLinks: c.input.helpLinks, logger: { error: vi.fn() } });
+  const http = createHelpLinkHttpHandlers({ appBaseUrl: origin, mode: "disabled", lookupHmacKey: c.input.lookupHmacKey, helpLinks: c.input.helpLinks, logger: { error: vi.fn() }, defer: (task) => { void task(); } });
   const response = await http.linkRequest(new Request(`${origin}/help/locked/link-request`, { method: "POST", headers: { origin, "content-type": "application/json", "x-real-ip": "192.0.2.1" }, body: JSON.stringify({ email: "locked@example.invalid" }) }));
   expect(response.status).toBe(204); expect(requestLink).not.toHaveBeenCalled(); expect(await f.db.select().from(schema.trustHelpLinkRequests)).toEqual(before);
 });

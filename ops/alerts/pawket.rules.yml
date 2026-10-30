@@ -319,3 +319,91 @@ groups:
         annotations:
           summary: Discord delivery is unhealthy or stale
           runbook: ops/runbooks/notifications.md
+      - alert: PawketMetricsAbsent
+        expr: absent(up{job="pawket-web"} == 1) or absent(up{job="pawket-worker"} == 1)
+        for: 5m
+        labels:
+          severity: critical
+        annotations:
+          summary: Web or worker metrics are not being scraped
+          runbook: ops/runbooks/alerting.md
+      - alert: PawketHostDiskLow
+        expr: node_filesystem_avail_bytes{job="pawket-host",mountpoint="/"} / node_filesystem_size_bytes{job="pawket-host",mountpoint="/"} < 0.15
+        for: 10m
+        labels:
+          severity: warning
+        annotations:
+          summary: Host root filesystem has less than 15 percent free
+          runbook: ops/runbooks/alerting.md
+      - alert: PawketHostDiskCritical
+        expr: node_filesystem_avail_bytes{job="pawket-host",mountpoint="/"} / node_filesystem_size_bytes{job="pawket-host",mountpoint="/"} < 0.05
+        for: 10m
+        labels:
+          severity: critical
+        annotations:
+          summary: Host root filesystem has less than 5 percent free
+          runbook: ops/runbooks/alerting.md
+      - alert: PawketHostDiskMetricsMissing
+        expr: absent(node_filesystem_size_bytes{job="pawket-host",mountpoint="/"})
+        for: 15m
+        labels:
+          severity: warning
+        annotations:
+          summary: Host root filesystem metrics are missing
+          runbook: ops/runbooks/alerting.md
+      - alert: PawketWalArchiveFailing
+        expr: pawket_postgres_wal_archive_failed_last_timestamp_seconds > pawket_postgres_wal_archived_last_timestamp_seconds
+        for: 5m
+        labels:
+          severity: critical
+        annotations:
+          summary: PostgreSQL WAL archiving is failing
+          runbook: ops/runbooks/database-backup-restore.md
+      - alert: PawketWalArchiveStale
+        expr: pawket_postgres_wal_unarchived_segments > 1
+        for: 15m
+        labels:
+          severity: critical
+        annotations:
+          summary: PostgreSQL WAL segments are waiting to be archived
+          runbook: ops/runbooks/database-backup-restore.md
+      - alert: PawketBackupStale
+        expr: time() - max(pawket_backup_last_success_timestamp_seconds{kind="base_full"} or pawket_backup_last_success_timestamp_seconds{kind="base_diff"}) > 93600
+        for: 10m
+        labels:
+          severity: critical
+        annotations:
+          summary: No successful base backup in the last 26 hours
+          runbook: ops/runbooks/database-backup-restore.md
+      - alert: PawketBackupFailed
+        expr: pawket_backup_last_outcome{kind="base_full"} == 0 or pawket_backup_last_outcome{kind="base_diff"} == 0
+        for: 1m
+        labels:
+          severity: warning
+        annotations:
+          summary: The last base backup failed
+          runbook: ops/runbooks/database-backup-restore.md
+      - alert: PawketRestoreCheckStale
+        expr: time() - pawket_backup_last_success_timestamp_seconds{kind="restore_check"} > 3024000
+        for: 1h
+        labels:
+          severity: warning
+        annotations:
+          summary: No successful restore check in the last 35 days
+          runbook: ops/runbooks/database-backup-restore.md
+      - alert: PawketRestoreCheckFailed
+        expr: pawket_backup_last_outcome{kind="restore_check"} == 0
+        for: 1m
+        labels:
+          severity: critical
+        annotations:
+          summary: The last restore check failed
+          runbook: ops/runbooks/database-backup-restore.md
+      - alert: PawketBackupHealthUnreadable
+        expr: pawket_backup_health_read_ok == 0
+        for: 15m
+        labels:
+          severity: warning
+        annotations:
+          summary: Backup health cannot be read from the database
+          runbook: ops/runbooks/database-backup-restore.md

@@ -25,6 +25,7 @@ export default defineConfig({
     schemaPath("tips.ts"),
     schemaPath("sepay.ts"),
     schemaPath("sepay-budget.ts"),
+    schemaPath("ops-backup-runs.ts"),
     schemaPath("platform-tip-policy.ts"),
     schemaPath("commissions.ts"),
     schemaPath("commission-files.ts"),

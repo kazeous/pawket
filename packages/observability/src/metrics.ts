@@ -286,6 +286,44 @@ const publicMediaCleanupOldestEligibleTimestampSeconds = new Gauge({
   registers: [metricsRegistry],
 });
 
+const backupLastSuccessTimestampSeconds = new Gauge({
+  name: "pawket_backup_last_success_timestamp_seconds",
+  help: "Unix timestamp of the last successful backup run by closed kind, or zero when none succeeded.",
+  labelNames: ["kind"],
+  registers: [metricsRegistry],
+});
+
+const backupLastOutcome = new Gauge({
+  name: "pawket_backup_last_outcome",
+  help: "Outcome of the most recent backup run by closed kind: 1 succeeded, 0 failed, -1 none recorded.",
+  labelNames: ["kind"],
+  registers: [metricsRegistry],
+});
+
+const postgresWalArchivedLastTimestampSeconds = new Gauge({
+  name: "pawket_postgres_wal_archived_last_timestamp_seconds",
+  help: "Unix timestamp of the last archived WAL segment, or zero when none is recorded.",
+  registers: [metricsRegistry],
+});
+
+const postgresWalArchiveFailedLastTimestampSeconds = new Gauge({
+  name: "pawket_postgres_wal_archive_failed_last_timestamp_seconds",
+  help: "Unix timestamp of the last failed WAL archive attempt, or zero when none is recorded.",
+  registers: [metricsRegistry],
+});
+
+const postgresWalUnarchivedSegments = new Gauge({
+  name: "pawket_postgres_wal_unarchived_segments",
+  help: "WAL segments waiting to be archived.",
+  registers: [metricsRegistry],
+});
+
+const backupHealthReadOk = new Gauge({
+  name: "pawket_backup_health_read_ok",
+  help: "Whether the most recent backup health read from the database succeeded.",
+  registers: [metricsRegistry],
+});
+
 const retentionRecordsTotal = new Counter({
   name: "pawket_retention_records_total",
   help: "Retention scan results by closed dataset, mode, and disposition.",
@@ -742,6 +780,46 @@ export function setPublicMediaCleanupOldestEligibleMetric(input: {
     rejectUnsafeMetric();
   }
   publicMediaCleanupOldestEligibleTimestampSeconds.set(input.timestampSeconds ?? 0);
+}
+
+const backupHealthKinds = ["base_full", "base_diff", "restore_check"] as const;
+
+export type BackupHealthMetricsInput = Readonly<{
+  runs: Readonly<Record<"base_full" | "base_diff" | "restore_check", Readonly<{ lastSuccessSeconds: number | null; lastOutcome: "succeeded" | "failed" | null }>>>;
+  walArchive: Readonly<{ lastArchivedSeconds: number | null; lastFailedSeconds: number | null; readySegments: number }>;
+}>;
+
+const isNullableTimestamp = (value: number | null): boolean =>
+  value === null || (Number.isFinite(value) && value >= 0);
+
+export function setBackupHealthMetrics(input: BackupHealthMetricsInput): void {
+  assertSafeStructuredData(input, "metric");
+  const { runs, walArchive } = input;
+  if (
+    backupHealthKinds.some((kind) => {
+      const run = runs[kind];
+      return !run || !isNullableTimestamp(run.lastSuccessSeconds) ||
+        (run.lastOutcome !== null && run.lastOutcome !== "succeeded" && run.lastOutcome !== "failed");
+    }) ||
+    !isNullableTimestamp(walArchive.lastArchivedSeconds) ||
+    !isNullableTimestamp(walArchive.lastFailedSeconds) ||
+    !Number.isInteger(walArchive.readySegments) ||
+    walArchive.readySegments < 0
+  ) {
+    rejectUnsafeMetric();
+  }
+  for (const kind of backupHealthKinds) {
+    backupLastSuccessTimestampSeconds.set({ kind }, runs[kind].lastSuccessSeconds ?? 0);
+    backupLastOutcome.set({ kind }, runs[kind].lastOutcome === null ? -1 : runs[kind].lastOutcome === "succeeded" ? 1 : 0);
+  }
+  postgresWalArchivedLastTimestampSeconds.set(walArchive.lastArchivedSeconds ?? 0);
+  postgresWalArchiveFailedLastTimestampSeconds.set(walArchive.lastFailedSeconds ?? 0);
+  postgresWalUnarchivedSegments.set(walArchive.readySegments);
+}
+
+export function setBackupHealthReadMetric(ok: boolean): void {
+  if (typeof ok !== "boolean") rejectUnsafeMetric();
+  backupHealthReadOk.set(ok ? 1 : 0);
 }
 
 export function recordRetentionMetrics(input: {

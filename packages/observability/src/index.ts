@@ -51,4 +51,7 @@ export {
   setSecurityEmailBacklogMetrics,
   setWorkerLastSuccessMetric,
   setWorkerScanHealthMetric,
+  setBackupHealthMetrics,
+  setBackupHealthReadMetric,
+  type BackupHealthMetricsInput,
 } from "./metrics.js";

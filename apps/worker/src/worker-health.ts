@@ -97,6 +97,7 @@ export type WorkerReadinessResult = RevisionAttestation & {
   commissionCleanupScan: "up" | "down" | "not_configured";
   commissionFulfillmentScan: "up" | "down" | "not_configured";
   commissionResolutionScan: "up" | "down" | "not_configured";
+  /** Reported and alerted on (PawketTrustEnforcementScanStale), but not a readiness dependency: trust scan health never affects readiness. */
   trustEnforcementScan: "up" | "down" | "not_configured";
   /** Reported and alerted on, but not a readiness dependency: notification backlog never affects readiness (spec section 14). */
   notificationScan: "up" | "down" | "not_configured";
@@ -165,7 +166,6 @@ export function workerReadiness(input: {
     commissionCleanupScan !== "down" &&
     commissionFulfillmentScan !== "down" &&
     commissionResolutionScan !== "down" &&
-    trustEnforcementScan !== "down" &&
     sepayRecoveryScan !== "down" &&
     (!input.state.oidcCleanupConfigured || isFresh(input.state.lastOidcCleanupSucceededAt ?? null, now, 180_000)) &&
     publicMediaCleanupScan === "up" &&
