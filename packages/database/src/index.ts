@@ -137,3 +137,4 @@ export {
   systemOutbox,
 } from "./schema.js";
 export { paymentsSepayProviderBudgets } from "./schema/sepay-budget.js";
+export { opsBackupRuns } from "./schema/ops-backup-runs.js";
