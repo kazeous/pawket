@@ -1013,3 +1013,338 @@ tests:
       - eval_time: 60m
         alertname: PawketDiscordDeliveryStale
         exp_alerts: []
+
+  - name: metrics absent fires when the worker series is missing
+    interval: 1m
+    input_series:
+      - series: 'up{job="pawket-web",instance="web"}'
+        values: '1x10'
+    alert_rule_test:
+      - eval_time: 4m
+        alertname: PawketMetricsAbsent
+        exp_alerts: []
+      - eval_time: 5m
+        alertname: PawketMetricsAbsent
+        exp_alerts:
+          - exp_labels:
+              severity: critical
+            exp_annotations:
+              summary: Web or worker metrics are not being scraped
+              runbook: ops/runbooks/alerting.md
+
+  - name: metrics present for both jobs stays quiet
+    interval: 1m
+    input_series:
+      - series: 'up{job="pawket-web",instance="web"}'
+        values: '1x10'
+      - series: 'up{job="pawket-worker",instance="worker"}'
+        values: '1x10'
+    alert_rule_test:
+      - eval_time: 10m
+        alertname: PawketMetricsAbsent
+        exp_alerts: []
+
+  - name: disk below fifteen percent warns after ten minutes without critical
+    interval: 1m
+    input_series:
+      - series: 'node_filesystem_avail_bytes{job="pawket-host",mountpoint="/",instance="host"}'
+        values: '10x20'
+      - series: 'node_filesystem_size_bytes{job="pawket-host",mountpoint="/",instance="host"}'
+        values: '100x20'
+    alert_rule_test:
+      - eval_time: 9m
+        alertname: PawketHostDiskLow
+        exp_alerts: []
+      - eval_time: 10m
+        alertname: PawketHostDiskLow
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+              job: pawket-host
+              mountpoint: /
+              instance: host
+            exp_annotations:
+              summary: Host root filesystem has less than 15 percent free
+              runbook: ops/runbooks/alerting.md
+      - eval_time: 20m
+        alertname: PawketHostDiskCritical
+        exp_alerts: []
+
+  - name: disk below five percent is critical after ten minutes
+    interval: 1m
+    input_series:
+      - series: 'node_filesystem_avail_bytes{job="pawket-host",mountpoint="/",instance="host"}'
+        values: '4x20'
+      - series: 'node_filesystem_size_bytes{job="pawket-host",mountpoint="/",instance="host"}'
+        values: '100x20'
+    alert_rule_test:
+      - eval_time: 9m
+        alertname: PawketHostDiskCritical
+        exp_alerts: []
+      - eval_time: 10m
+        alertname: PawketHostDiskCritical
+        exp_alerts:
+          - exp_labels:
+              severity: critical
+              job: pawket-host
+              mountpoint: /
+              instance: host
+            exp_annotations:
+              summary: Host root filesystem has less than 5 percent free
+              runbook: ops/runbooks/alerting.md
+
+  - name: disk with plenty of space stays quiet
+    interval: 1m
+    input_series:
+      - series: 'node_filesystem_avail_bytes{job="pawket-host",mountpoint="/",instance="host"}'
+        values: '50x20'
+      - series: 'node_filesystem_size_bytes{job="pawket-host",mountpoint="/",instance="host"}'
+        values: '100x20'
+    alert_rule_test:
+      - eval_time: 20m
+        alertname: PawketHostDiskLow
+        exp_alerts: []
+      - eval_time: 20m
+        alertname: PawketHostDiskCritical
+        exp_alerts: []
+
+  - name: missing root filesystem series fires after fifteen minutes
+    interval: 1m
+    input_series:
+      - series: 'node_filesystem_size_bytes{job="pawket-host",mountpoint="/data",instance="host"}'
+        values: '100x20'
+    alert_rule_test:
+      - eval_time: 14m
+        alertname: PawketHostDiskMetricsMissing
+        exp_alerts: []
+      - eval_time: 15m
+        alertname: PawketHostDiskMetricsMissing
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+              job: pawket-host
+              mountpoint: /
+            exp_annotations:
+              summary: Host root filesystem metrics are missing
+              runbook: ops/runbooks/alerting.md
+
+  - name: present root filesystem series stays quiet
+    interval: 1m
+    input_series:
+      - series: 'node_filesystem_size_bytes{job="pawket-host",mountpoint="/",instance="host"}'
+        values: '100x20'
+    alert_rule_test:
+      - eval_time: 20m
+        alertname: PawketHostDiskMetricsMissing
+        exp_alerts: []
+
+  - name: WAL archive failure newer than last success fires after five minutes
+    interval: 1m
+    input_series:
+      - series: 'pawket_postgres_wal_archive_failed_last_timestamp_seconds'
+        values: '200x10'
+      - series: 'pawket_postgres_wal_archived_last_timestamp_seconds'
+        values: '100x10'
+    alert_rule_test:
+      - eval_time: 4m
+        alertname: PawketWalArchiveFailing
+        exp_alerts: []
+      - eval_time: 5m
+        alertname: PawketWalArchiveFailing
+        exp_alerts:
+          - exp_labels:
+              severity: critical
+            exp_annotations:
+              summary: PostgreSQL WAL archiving is failing
+              runbook: ops/runbooks/database-backup-restore.md
+
+  - name: WAL archive success newer than last failure stays quiet
+    interval: 1m
+    input_series:
+      - series: 'pawket_postgres_wal_archive_failed_last_timestamp_seconds'
+        values: '100x10'
+      - series: 'pawket_postgres_wal_archived_last_timestamp_seconds'
+        values: '200x10'
+    alert_rule_test:
+      - eval_time: 10m
+        alertname: PawketWalArchiveFailing
+        exp_alerts: []
+
+  - name: WAL backlog above one segment fires after fifteen minutes
+    interval: 1m
+    input_series:
+      - series: 'pawket_postgres_wal_unarchived_segments'
+        values: '3x20'
+    alert_rule_test:
+      - eval_time: 14m
+        alertname: PawketWalArchiveStale
+        exp_alerts: []
+      - eval_time: 15m
+        alertname: PawketWalArchiveStale
+        exp_alerts:
+          - exp_labels:
+              severity: critical
+            exp_annotations:
+              summary: PostgreSQL WAL segments are waiting to be archived
+              runbook: ops/runbooks/database-backup-restore.md
+
+  - name: WAL backlog of one segment never fires
+    interval: 1m
+    input_series:
+      - series: 'pawket_postgres_wal_unarchived_segments'
+        values: '1x20'
+    alert_rule_test:
+      - eval_time: 20m
+        alertname: PawketWalArchiveStale
+        exp_alerts: []
+
+  - name: backup stale fires when both base backups are older than 26 hours
+    interval: 1m
+    input_series:
+      - series: 'pawket_backup_last_success_timestamp_seconds{kind="base_full"}'
+        values: '-95000x100'
+      - series: 'pawket_backup_last_success_timestamp_seconds{kind="base_diff"}'
+        values: '-93500x100'
+    alert_rule_test:
+      - eval_time: 1m
+        alertname: PawketBackupStale
+        exp_alerts: []
+      - eval_time: 20m
+        alertname: PawketBackupStale
+        exp_alerts:
+          - exp_labels:
+              severity: critical
+            exp_annotations:
+              summary: No successful base backup in the last 26 hours
+              runbook: ops/runbooks/database-backup-restore.md
+
+  - name: backup fresh differential keeps stale alert quiet
+    interval: 1m
+    input_series:
+      - series: 'pawket_backup_last_success_timestamp_seconds{kind="base_full"}'
+        values: '-95000x30'
+      - series: 'pawket_backup_last_success_timestamp_seconds{kind="base_diff"}'
+        values: '0+60x30'
+    alert_rule_test:
+      - eval_time: 20m
+        alertname: PawketBackupStale
+        exp_alerts: []
+
+  - name: failed base backup warns after one minute
+    interval: 1m
+    input_series:
+      - series: 'pawket_backup_last_outcome{kind="base_full"}'
+        values: '1x5'
+      - series: 'pawket_backup_last_outcome{kind="base_diff"}'
+        values: '0x5'
+    alert_rule_test:
+      - eval_time: 0m
+        alertname: PawketBackupFailed
+        exp_alerts: []
+      - eval_time: 1m
+        alertname: PawketBackupFailed
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+              kind: base_diff
+            exp_annotations:
+              summary: The last base backup failed
+              runbook: ops/runbooks/database-backup-restore.md
+
+  - name: succeeded or never-run base backups stay quiet
+    interval: 1m
+    input_series:
+      - series: 'pawket_backup_last_outcome{kind="base_full"}'
+        values: '1x5'
+      - series: 'pawket_backup_last_outcome{kind="base_diff"}'
+        values: '-1x5'
+    alert_rule_test:
+      - eval_time: 5m
+        alertname: PawketBackupFailed
+        exp_alerts: []
+
+  - name: restore check older than 35 days warns after one hour
+    interval: 1m
+    input_series:
+      - series: 'pawket_backup_last_success_timestamp_seconds{kind="restore_check"}'
+        values: '-3023000x100'
+    alert_rule_test:
+      - eval_time: 10m
+        alertname: PawketRestoreCheckStale
+        exp_alerts: []
+      - eval_time: 90m
+        alertname: PawketRestoreCheckStale
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+              kind: restore_check
+            exp_annotations:
+              summary: No successful restore check in the last 35 days
+              runbook: ops/runbooks/database-backup-restore.md
+
+  - name: recent restore check keeps stale alert quiet
+    interval: 1m
+    input_series:
+      - series: 'pawket_backup_last_success_timestamp_seconds{kind="restore_check"}'
+        values: '0+60x100'
+    alert_rule_test:
+      - eval_time: 90m
+        alertname: PawketRestoreCheckStale
+        exp_alerts: []
+
+  - name: failed restore check is critical after one minute
+    interval: 1m
+    input_series:
+      - series: 'pawket_backup_last_outcome{kind="restore_check"}'
+        values: '0x5'
+    alert_rule_test:
+      - eval_time: 0m
+        alertname: PawketRestoreCheckFailed
+        exp_alerts: []
+      - eval_time: 1m
+        alertname: PawketRestoreCheckFailed
+        exp_alerts:
+          - exp_labels:
+              severity: critical
+              kind: restore_check
+            exp_annotations:
+              summary: The last restore check failed
+              runbook: ops/runbooks/database-backup-restore.md
+
+  - name: successful restore check stays quiet
+    interval: 1m
+    input_series:
+      - series: 'pawket_backup_last_outcome{kind="restore_check"}'
+        values: '1x5'
+    alert_rule_test:
+      - eval_time: 5m
+        alertname: PawketRestoreCheckFailed
+        exp_alerts: []
+
+  - name: unreadable backup health fires after fifteen minutes
+    interval: 1m
+    input_series:
+      - series: 'pawket_backup_health_read_ok'
+        values: '0x20'
+    alert_rule_test:
+      - eval_time: 14m
+        alertname: PawketBackupHealthUnreadable
+        exp_alerts: []
+      - eval_time: 15m
+        alertname: PawketBackupHealthUnreadable
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+            exp_annotations:
+              summary: Backup health cannot be read from the database
+              runbook: ops/runbooks/database-backup-restore.md
+
+  - name: readable backup health stays quiet
+    interval: 1m
+    input_series:
+      - series: 'pawket_backup_health_read_ok'
+        values: '1x20'
+    alert_rule_test:
+      - eval_time: 20m
+        alertname: PawketBackupHealthUnreadable
+        exp_alerts: []
