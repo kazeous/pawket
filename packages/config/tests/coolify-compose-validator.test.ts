@@ -70,6 +70,24 @@ describe("projectCoolifyCompose", () => {
     expect(redaction.redactSensitiveValues(Object.values(environment).join(" "), environment)).toBe(names.map((name) => `[REDACTED ${name}]`).join(" "));
   });
 
+  it("projects marker lines on migrate, clamd, backup and alloy without changing other bytes", () => {
+    const extra = ["backup", "alloy"].map((name) => `  ${name}:\r\n    image: pawket-${name}:test\r\n    exclude_from_hc: true\r\n`).join("");
+    const source = validCompose.replace("  web:", `${extra}  web:`);
+    expect(projectCoolifyCompose(source)).toBe(source.replaceAll("    exclude_from_hc: true\r\n", ""));
+  });
+
+  it("rejects a duplicate backup marker and a marker on web", () => {
+    const source = validCompose.replace("  web:", "  backup:\r\n    image: pawket-postgres:test\r\n    exclude_from_hc: true\r\n  web:");
+    expect(() => projectCoolifyCompose(source.replace("    image: pawket-postgres:test", "    exclude_from_hc: true\r\n    image: pawket-postgres:test"))).toThrow("at most one backup");
+    expect(() => projectCoolifyCompose(validCompose.replace("    image: pawket-web:test\r\n", "    image: pawket-web:test\r\n    exclude_from_hc: true\r\n"))).toThrow("must belong to");
+  });
+
+  it("redacts the backup repository credentials and passphrase", () => {
+    const names = ["PAWKET_BACKUP_S3_ACCESS_KEY_ID", "PAWKET_BACKUP_S3_SECRET_ACCESS_KEY", "PAWKET_BACKUP_CIPHER_PASS"];
+    const environment = Object.fromEntries(names.map((name, index) => [name, `synthetic-backup-value-${index}`]));
+    expect(redaction.redactSensitiveValues(Object.values(environment).join(" "), environment)).toBe(names.map((name) => `[REDACTED ${name}]`).join(" "));
+  });
+
   it("rejects a missing Coolify health-check exclusion marker", () => {
     // Catches silently validating a migration that Coolify would include in health checks.
     expect(() =>
