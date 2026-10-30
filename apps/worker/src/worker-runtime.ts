@@ -14,6 +14,7 @@ import { expireOidcTransientData } from "@pawket/identity/oidc-cleanup";
 import {
   acknowledgeOutboxEvent,
   createDatabase,
+  readBackupHealth,
   readOperationalBacklogMetrics,
   runRetentionSweep,
 } from "@pawket/database";
@@ -48,6 +49,8 @@ import {
   setSePayBacklogMetrics,
   setSePayRecoveryEnabledMetric,
   setTipPaymentsEnabledMetric,
+  setBackupHealthMetrics,
+  setBackupHealthReadMetric,
   setOutboxMetrics,
   setPublicContentReportBacklogMetric,
   setRefundLiabilityMetrics,
@@ -110,6 +113,7 @@ const POLL_INTERVAL_MS = 1_000;
 const SHUTDOWN_TIMEOUT_MS = 25_000;
 const REFUND_SCAN_INTERVAL_MS = 60_000;
 const TRUST_ENFORCEMENT_SCAN_INTERVAL_MS = 60_000;
+const BACKUP_HEALTH_REFRESH_INTERVAL_MS = 60_000;
 const SAFE_PAYMENTS_EVENTS = new Set([
   "payments.verification_deposit_challenge_issued.v1",
   "payments.verification_deposit_received.v1",
@@ -246,6 +250,7 @@ export type WorkerRuntimeDependencies = {
   expireTipIntents: typeof expireTipPaymentIntents;
   readSePayBacklog: typeof readSePayBacklog;
   readBacklogMetrics: typeof readOperationalBacklogMetrics;
+  readBackupHealth: typeof readBackupHealth;
   runRetention: typeof runRetentionSweep;
   runMediaCleanup: typeof runPublicMediaCleanup;
   expireOidcTransientData: typeof expireOidcTransientData;
@@ -358,6 +363,7 @@ const defaultDependencies: WorkerRuntimeDependencies = {
   expireTipIntents: expireTipPaymentIntents,
   readSePayBacklog,
   readBacklogMetrics: readOperationalBacklogMetrics,
+  readBackupHealth,
   runRetention: runRetentionSweep,
   expireOidcTransientData,
   runMediaCleanup: runPublicMediaCleanup,
@@ -873,6 +879,8 @@ export async function startWorker(options: StartWorkerOptions): Promise<WorkerHa
   let lastCommissionResolutionScanAt = 0;
   let currentTrustEnforcementScan: Promise<void> | undefined;
   let lastTrustEnforcementScanAt = 0;
+  let lastBackupHealthRefreshAt = 0;
+  let currentBackupHealthRefresh: Promise<void> | undefined;
   let currentNotificationMaintenance: Promise<void> | undefined;
   let lastNotificationMaintenanceAt = 0;
   let currentDiscordDelivery: Promise<void> | undefined;
@@ -1253,6 +1261,32 @@ export async function startWorker(options: StartWorkerOptions): Promise<WorkerHa
     }
   };
 
+  /** Backup and WAL archive health is observability only: it never touches healthState and a failure never reaches the poll loop. */
+  const refreshBackupHealthIfDue = async (refreshAt: number): Promise<void> => {
+    if (!running || refreshAt - lastBackupHealthRefreshAt < BACKUP_HEALTH_REFRESH_INTERVAL_MS) return;
+    lastBackupHealthRefreshAt = refreshAt;
+    try {
+      const health = await dependencies.readBackupHealth(database.db);
+      const seconds = (at: Date | null): number | null => (at ? at.getTime() / 1_000 : null);
+      setBackupHealthMetrics({
+        runs: {
+          base_full: { lastSuccessSeconds: seconds(health.runs.base_full.lastSuccessAt), lastOutcome: health.runs.base_full.lastOutcome },
+          base_diff: { lastSuccessSeconds: seconds(health.runs.base_diff.lastSuccessAt), lastOutcome: health.runs.base_diff.lastOutcome },
+          restore_check: { lastSuccessSeconds: seconds(health.runs.restore_check.lastSuccessAt), lastOutcome: health.runs.restore_check.lastOutcome },
+        },
+        walArchive: {
+          lastArchivedSeconds: seconds(health.walArchive.lastArchivedAt),
+          lastFailedSeconds: seconds(health.walArchive.lastFailedAt),
+          readySegments: health.walArchive.readySegments,
+        },
+      });
+      setBackupHealthReadMetric(true);
+    } catch {
+      setBackupHealthReadMetric(false);
+      logger.error({ category: "backup_health_read_failed" }, "Backup health read failed");
+    }
+  };
+
   /** Digests, reminders and retention. A run counts as healthy only when it completes with no isolated item failure;
    * a thrown failure is logged by category only and never reaches the outbox loop. */
   const runNotificationMaintenanceIfDue = async (scanAt: number): Promise<void> => {
@@ -1457,6 +1491,7 @@ export async function startWorker(options: StartWorkerOptions): Promise<WorkerHa
         currentCommissionFulfillmentScan = scanCommissionFulfillmentIfDue(Date.now()).finally(() => { currentCommissionFulfillmentScan = undefined; });
       }
       if (!currentCommissionResolutionScan) currentCommissionResolutionScan = scanCommissionResolutionIfDue(Date.now()).finally(() => { currentCommissionResolutionScan = undefined; });
+      if (!currentBackupHealthRefresh) currentBackupHealthRefresh = refreshBackupHealthIfDue(Date.now()).finally(() => { currentBackupHealthRefresh = undefined; });
       if (!currentTrustEnforcementScan) currentTrustEnforcementScan = scanTrustEnforcementIfDue(Date.now()).finally(() => { currentTrustEnforcementScan = undefined; });
       if (!currentNotificationMaintenance) currentNotificationMaintenance = runNotificationMaintenanceIfDue(Date.now()).finally(() => { currentNotificationMaintenance = undefined; });
       if (!currentDiscordDelivery) currentDiscordDelivery = runDiscordDeliveryIfDue(Date.now()).finally(() => { currentDiscordDelivery = undefined; });
@@ -1513,6 +1548,7 @@ export async function startWorker(options: StartWorkerOptions): Promise<WorkerHa
       await currentCommissionFulfillmentScan;
       await currentCommissionResolutionScan;
       await currentTrustEnforcementScan;
+      await currentBackupHealthRefresh;
       await currentNotificationMaintenance;
       await currentDiscordDelivery;
       await currentCommissionFilesScan;
