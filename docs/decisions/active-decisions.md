@@ -213,10 +213,11 @@ the test message, the 50007 fix and unlink, but no real notice DM.
 
 ## Hardening and go-live (Increment 10)
 
-Owner decisions, 2026-10-30, in conversation during Increment 10 discovery; spec draft
-`plans/2026-10-30-increment-10-hardening-go-live-design.md` (awaiting owner review; open items O1–O3 in its §13).
+Owner decisions, 2026-10-30, in conversation during Increment 10 discovery; spec
+`plans/2026-10-30-increment-10-hardening-go-live-design.md`, approved by the owner the same day ("approved spec, open items:
+o1: us-east-1, o2 and o3 is fine").
 
-- H1 Staged go-live. Wave 1: `CREATOR_PUBLISHING_MODE=enabled`, `TIP_PAYMENTS_MODE=manual_only`, `TRUST_ENFORCEMENT_MODE=enabled`.
+- H1 Staged go-live. Wave 1: `CREATOR_PUBLISHING_MODE=general_audience`, `TIP_PAYMENTS_MODE=manual_only`, `TRUST_ENFORCEMENT_MODE=enabled`.
   Wave 2: every commission switch. `SEPAY_INGRESS_MODE` stays disabled in both waves until I5 provider evidence exists.
 - H2 One spec, three stages ordered by the waves, a plan per stage: A (backups, alerts, wave 1 gates and switch-on), B (storage
   portability), C (wave 2 gates and switch-on).
@@ -232,6 +233,10 @@ Owner decisions, 2026-10-30, in conversation during Increment 10 discovery; spec
   in wave 2) while agents run read-only checks; real creators only after the smoke passes, and only creators the owner approved.
 - H10 Trust enforcement turns on with wave 1, so community rules, the enforcement and appeals policy, I8B copy, R11 and R15 are wave 1 gates.
 - H11 authentik's own backup is outside this repository and increment; it is an owner step in the off-VM rehearsal.
+- O1 Backup bucket region `us-east-1`; the cross-border transfer of backed-up personal data is named in the I2 Gate 4 privacy acceptance.
+- O2 Platform terms and privacy notice are published in-app as `privacy` and `creator_terms` policy versions on `/admin/policies`,
+  shown under `/help/policies`; the owner writes the Vietnamese text and decides on legal review.
+- O3 Base backups at 02:00 and the monthly restore check at 04:00 Vietnam time.
 
 ## Content policy direction
 

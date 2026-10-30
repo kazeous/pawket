@@ -52,10 +52,10 @@ email. Discord carries a minimal summary and a link only, never files, private m
 Per-channel category preferences; delivery failures never change payment, order, delivery or dispute state. It is a hard gate
 before real money because I8 deadline notices are dashboard-only until it ships. Needs its own discovery, spec and plan.
 
-### Increment 10 — hardening and go-live (discovery 2026-10-30; spec drafted, awaiting owner review)
+### Increment 10 — hardening and go-live (spec approved 2026-10-30; Stage A plan drafted, awaiting owner review)
 
-Spec: `2026-10-30-increment-10-hardening-go-live-design.md` (decisions H1–H11, open items O1–O3). Staged go-live in three stages,
-each with its own plan once the spec is approved:
+Spec: `2026-10-30-increment-10-hardening-go-live-design.md` (decisions H1–H11, O1–O3 settled). Stage A plan:
+`2026-10-30-increment-10-stage-a-plan.md` (14 tasks in five release units A1–A5, owner steps OS-1 to OS-11). Three stages:
 
 - **Stage A:** pgBackRest backups and WAL archive to encrypted AWS S3, an automated monthly restore check and one off-VM restore;
   Grafana Cloud metrics, the existing rules plus backup, disk and absent-metrics alerts, an outside readiness check, email and
@@ -91,4 +91,5 @@ the real suites, not against a handoff's claims.
 - `2026-10-12-increment-9-notifications-design.md`: approved I9 spec; source for the Stage A and Stage B plans.
 - `2026-10-12-increment-9-stage-a-notifications-plan.md`: I9 Stage A plan (9 tasks, P1–P9), owner-approved 2026-10-12.
 - `2026-10-25-increment-9-stage-b-discord-plan.md`: I9 Stage B plan (6 tasks, B1–B8 confirmed 2026-10-25), build approved 2026-10-25.
-- `2026-10-30-increment-10-hardening-go-live-design.md`: I10 spec draft (H1–H11, O1–O3), awaiting owner review.
+- `2026-10-30-increment-10-hardening-go-live-design.md`: approved I10 spec (H1–H11, O1–O3), owner-approved 2026-10-30.
+- `2026-10-30-increment-10-stage-a-plan.md`: I10 Stage A plan (14 tasks), awaiting owner review.

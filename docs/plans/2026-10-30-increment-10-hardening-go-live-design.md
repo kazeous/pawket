@@ -1,7 +1,8 @@
 # Increment 10 — hardening and go-live design
 
-Status: **draft for owner review**, written 2026-10-30 after a discovery session with the owner (decisions H1–H11 in §0, each
-answered in conversation on 2026-10-30). Not approved for planning or implementation yet.
+Status: **approved by the owner on 2026-10-30** ("approved spec, open items: o1: us-east-1, o2 and o3 is fine"), written the
+same day after a discovery session (decisions H1–H11 in §0, each answered in conversation). Open items O1–O3 are settled in
+§13. Each stage still needs its own owner-approved implementation plan before any build.
 
 Sources: foundation design `2026-08-23-pawket-mvp-foundation-design.md` §12.4, §15, §18–§20, §22.4–§22.5 and §23;
 `current-plan.md` (Increment 10); `../progress/current-status.md` and `../audits/open-findings.md` as of `c85fdb3`.
@@ -10,7 +11,7 @@ Sources: foundation design `2026-08-23-pawket-mvp-foundation-design.md` §12.4, 
 
 | ID | Decision |
 | --- | --- |
-| H1 | **Staged go-live.** Wave 1: `CREATOR_PUBLISHING_MODE=enabled`, `TIP_PAYMENTS_MODE=manual_only`, `TRUST_ENFORCEMENT_MODE=enabled`. Wave 2: every commission switch. `SEPAY_INGRESS_MODE` stays `disabled` in both waves until I5 provider evidence exists |
+| H1 | **Staged go-live.** Wave 1: `CREATOR_PUBLISHING_MODE=general_audience`, `TIP_PAYMENTS_MODE=manual_only`, `TRUST_ENFORCEMENT_MODE=enabled`. Wave 2: every commission switch. `SEPAY_INGRESS_MODE` stays `disabled` in both waves until I5 provider evidence exists |
 | H2 | **One spec, three stages ordered by the waves**, each with its own implementation plan: Stage A (recoverable and observable, wave 1 gates, wave 1 switch-on), Stage B (storage portability), Stage C (wave 2 gates, wave 2 switch-on) |
 | H3 | **The provider migration rehearsal covers object storage only** (foundation §12.4). The VM stays on Oracle. Increment 10 moves no production files; the migration job ships disabled |
 | H4 | **PostgreSQL backups:** daily base backup plus continuous WAL archive, encrypted, to a dedicated **AWS S3** bucket (a different provider from the VM) |
@@ -101,7 +102,7 @@ Stage C  ─ wave 2 gates ─ wave 2 audit ─ wave 2 switch-on + owner smoke
 
 ### 4.3 Bucket and credentials
 
-- A dedicated bucket in the owner's AWS account (region: open item O1), with versioning, default server-side encryption,
+- A dedicated bucket in the owner's AWS account in `us-east-1` (O1), with versioning, default server-side encryption,
   every public-access block on, and a bucket policy that refuses non-TLS requests.
 - The VM's IAM user (`pawket-backup-vm`) may put, get, list and delete current objects in that bucket only. It is explicitly
   denied deleting object versions and changing versioning, lifecycle or bucket policy. A lifecycle rule removes noncurrent
@@ -198,7 +199,7 @@ removed. The synthetic check is proven by its own result history. Neither touche
 
 ### 6.1 Switches
 
-Turned on: `CREATOR_PUBLISHING_MODE=enabled`, `TIP_PAYMENTS_MODE=manual_only`, `TRUST_ENFORCEMENT_MODE=enabled`.
+Turned on: `CREATOR_PUBLISHING_MODE=general_audience`, `TIP_PAYMENTS_MODE=manual_only`, `TRUST_ENFORCEMENT_MODE=enabled`.
 Unchanged: every commission switch `disabled`, `SEPAY_INGRESS_MODE=disabled`, retention modes `report_only`, both notification
 switches already `enabled`.
 
@@ -215,7 +216,7 @@ The wave 1 rows of §9, in four groups:
     (published pages and showcases stop being served, open tip intents still expire, enforcement deadlines honour the pause).
     The R21 consequence (with enforcement off, an active capability penalty cannot be lifted until expiry) is either fixed or
     accepted by the owner before switch-on.
-  - Platform terms and privacy notice publication, if the owner chooses the in-app mechanism in open item O2.
+  - Platform terms and privacy notice publication as in-app policy versions (O2).
 - **Owner content and acceptances:** community rules and the enforcement and appeals policy published on `/admin/policies`
   (drafts exist); I8B copy choices O1–O7; the I2 Gate 4 acceptances (SMTP, bot and password-abuse controls, operating bank
   ownership and access, deposit, refund, reconciliation, liability, accounting and legal handling, privacy and retention, the
@@ -302,7 +303,7 @@ Evidence goes to `../audits/open-findings.md` under a local heading.
 
 ### 8.1 Switches
 
-`COMMISSION_INTAKE_MODE`, `COMMISSION_PAYMENTS_MODE` (manual confirmation; SePay stays closed), `COMMISSION_FILES_MODE`, and
+`COMMISSION_INTAKE_MODE`, `COMMISSION_PAYMENTS_MODE=manual_only` (SePay stays closed), `COMMISSION_FILES_MODE`, and
 `COMMISSION_FULFILLMENT_MODE` together with `COMMISSION_RESOLUTION_MODE` (R31). P9 is already satisfied (`NOTIFICATIONS_MODE` on).
 
 ### 8.2 Gates
@@ -418,20 +419,18 @@ Other risks: Grafana Cloud free-tier terms change (fallback: self-hosted Prometh
 check, the option not chosen in H6); long S3 outages fill the WAL queue (§4.1 cap and alerts); the off-VM rehearsal places
 production personal data on the owner's machine (§4.6 handling rules); AWS cost is small but non-zero.
 
-## 13. Open items for the owner's spec review
+## 13. Open items (settled by the owner, 2026-10-30)
 
-- **O1** AWS region for the backup bucket. Default: `ap-southeast-1` (Singapore), the closest region to Vietnam.
-- **O2** Platform terms and privacy notice. Creators already accept "Chính sách quyền riêng tư v1" and the creator terms, but no
-  page publishes them. Recommended: add `privacy` and `creator_terms` as policy kinds published through the existing
-  `/admin/policies` flow and shown under `/help/policies`, so each acceptance points at a published version (small wave 1
-  code). Alternative: static pages with versioned text. Either way the owner provides the Vietnamese text and decides on legal
-  review.
-- **O3** Backup and restore check times (§4.2) if 02:00 and 04:00 Vietnam time do not suit.
+- **O1** The backup bucket is in `us-east-1`. Backups of personal data then sit outside Vietnam (any non-Vietnam region would),
+  so the cross-border transfer is named in the I2 Gate 4 privacy and retention acceptance.
+- **O2** Platform terms and privacy notice are published in-app: `privacy` and `creator_terms` become policy kinds published
+  through the existing `/admin/policies` flow and shown under `/help/policies`, so each acceptance points at a published
+  version (small wave 1 code). The owner provides the Vietnamese text and decides on legal review.
+- **O3** Default times kept: base backups at 02:00 and the monthly restore check at 04:00 Vietnam time (§4.2).
 
 ## 14. Documentation and runbooks
 
-- Decisions H1–H11 are recorded in `../decisions/active-decisions.md` with this draft; the open items join them once the owner
-  answers.
+- Decisions H1–H11 and the O1–O3 answers are recorded in `../decisions/active-decisions.md`.
 - New runbooks: `ops/runbooks/database-backup-restore.md` (stanza creation, restore check, off-VM rehearsal, authentik step),
   `ops/runbooks/alerting.md` (Grafana Cloud setup, tokens, contact points, rule sync, test alert), `ops/runbooks/storage-migration.md`
   (backends, job, rehearsal, rollback, source deletion), `ops/runbooks/go-live.md` (per-wave approvals, switch-on, smoke scripts,
