@@ -63,6 +63,12 @@ export {
   type OutboxEvent,
 } from "./outbox-repository.js";
 export {
+  BACKUP_RUN_KINDS,
+  readBackupHealth,
+  type BackupHealth,
+  type BackupRunKind,
+} from "./backup-health-repository.js";
+export {
   findEmailHandoffBySourceEvent,
   findOperationalEmailUser,
   findRefundEmailContext,

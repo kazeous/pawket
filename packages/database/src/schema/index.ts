@@ -86,3 +86,4 @@ export {
   systemRetentionRuns,
 } from "./shared-controls.js";
 export { paymentsSepayProviderBudgets } from "./sepay-budget.js";
+export { opsBackupRuns } from "./ops-backup-runs.js";
