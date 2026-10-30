@@ -14,7 +14,7 @@ Maintenance starts immediately and runs every 60 seconds in either mode, with on
 
 A failed penalty rolls back independently; others and help cleanup continue. It is retried on a later scan. Expired help sessions (30 minutes) and expired help-link request records are deleted in bounded batches. Links at `read_until` are revoked; tokens are not renewed by maintenance. Session validation already rejects elapsed/revoked links while cleanup catches up.
 
-Worker `/health/ready` includes `trustEnforcementScan`: `not_configured` only without a configured database, `down` before the first success or when the last full success is more than 180 seconds old, otherwise `up`. A configured database with missing scan wiring stays `down`. A partial penalty failure does not renew the last-success timestamp. Shutdown drains an in-flight scan before closing the database.
+Worker `/health/ready` reports `trustEnforcementScan`, but the field is reported and alerted on (`PawketTrustEnforcementScanStale`) and does not make the worker not ready: `not_configured` only without a configured database, `down` before the first success or when the last full success is more than 180 seconds old, otherwise `up`. A configured database with missing scan wiring stays `down`. A partial penalty failure does not renew the last-success timestamp. Shutdown drains an in-flight scan before closing the database.
 
 Metrics use the fixed scan label `trust_enforcement`:
 

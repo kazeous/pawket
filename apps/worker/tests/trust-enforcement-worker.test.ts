@@ -47,6 +47,18 @@ test("a configured database with missing scan wiring is down, never not_configur
   } finally { await r.handle.stop(); }
 });
 
+test("a penalty that keeps failing to expire leaves the worker ready while the trust scan reports down", async () => {
+  const r = await runtime(); const penaltyId = randomUUID();
+  try {
+    r.service.runOnce.mockImplementation(async () => { r.reportFailure(penaltyId); return result; });
+    await vi.advanceTimersByTimeAsync(181_000);
+    // The harness mocks poll, refund and media scans, so mark them fresh: only trust scan health is under test.
+    Object.assign(r.state, { lastPollSucceededAt: Date.now(), lastRefundScanSucceededAt: Date.now(), publicMediaCleanupConfigured: true, lastPublicMediaCleanupScanSucceededAt: Date.now() });
+    expect(workerReadiness({ state: r.state, revision })).toMatchObject({ status: "ready", trustEnforcementScan: "down" });
+    expect(await metricsRegistry.metrics()).toContain('pawket_worker_scan_healthy{scan="trust_enforcement"} 0');
+  } finally { await r.handle.stop(); }
+});
+
 test("failure preserves the last success, logs no error contents, and recovers", async () => {
   const r = await runtime();
   try {
