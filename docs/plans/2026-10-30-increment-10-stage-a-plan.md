@@ -433,3 +433,41 @@ Owner steps (OS) the plan depends on, in order:
 ## After the stage
 
 Update `docs/progress/current-status.md`, `docs/plans/current-plan.md` and `docs/audits/open-findings.md` in place: I3-alerts closed with evidence, R11 and R15 resolved, I10-D2 resolved once OS-6 is done, local and production evidence kept apart. Write the Stage B plan.
+
+## Spike results
+
+Task 1, 2026-10-30, local Docker Desktop 29.8.2 (amd64) plus owner production facts. Throwaway; nothing kept.
+
+- **S-A1 sibling backup: works.** `postgres:18-bookworm@sha256:5c4783a8cc3f0074912164f94dfa1be4e043438f0f707cf968d7af9a0d31a2c8`
+  (PostgreSQL 18.6) with PGDG `pgbackrest` 2.60.0. PGDATA `/var/lib/postgresql/18/docker`; postgres UID/GID 999:999; socket
+  `/var/run/postgresql` (mode 3775) shared by volume; `local all all trust`, so the sibling connects without a password.
+  stanza-create, check, full, diff, archive-push and restore all passed; the restored copy recovered with the inserted row.
+  Needed beyond the brief: `pg1-user=<POSTGRES_USER>` (the superuser is not named `postgres`), and `log-path` and `spool-path`
+  created and owned by postgres in the image. archive-push fails until the stanza exists.
+- **S-A4 S3 test server: works** with `adobe/s3mock:5.2.0@sha256:7a37f0d796e81a28b970c892dcae532797014616b3312b467af8f0274ebf0c26`
+  on HTTPS 9191 (`COM_ADOBE_TESTING_S3MOCK_STORE_INITIAL_BUCKETS`), `repo1-s3-endpoint=host:port` (no scheme),
+  `repo1-s3-uri-style=path`, `repo1-storage-verify-tls=n`, encrypted repository. No MinIO needed.
+- **S-A2 Alloy host mounts: works with changes.** `grafana/alloy` v1.21.3. `/:/host/root:ro,rslave` is refused on Docker Desktop;
+  plain `:ro` works. Filesystem series carry `device`, `fstype`, `mountpoint`, with the rootfs prefix stripped. Docker Desktop's
+  VM has no `mountpoint="/"` series, so the root series must be confirmed on the production VM (OS-4). Exporter output is readable
+  at `/api/v0/component/prometheus.exporter.unix.<name>/metrics` on Alloy's HTTP port.
+- **S-A3 series: estimate 2,000–3,000** active series for web and worker (40 at start, +15 per method/route/status combination,
+  ~100 realistic combinations), from code, not a live scrape. Grafana Cloud free tier: 10k active series, 14-day retention
+  (grafana.com/pricing, 2026-10-30). The unrestricted Unix exporter can add 1,000+ series.
+- **Step 5 (owner, production):** PostgreSQL 18.6 (Debian 18.6-1.pgdg12+2) on aarch64; `rolsuper = t` for `$POSTGRES_USER`.
+
+Rulings from these results (binding on later tasks):
+
+- Task 7/8: pgBackRest gets `pg1-user` from `PGBACKREST_PG1_USER: ${POSTGRES_USER:?Set POSTGRES_USER in Coolify}` in both
+  `postgres` and `backup`; the image creates `/var/log/pgbackrest` and `/var/spool/pgbackrest` owned by postgres.
+- Task 7/8: `pawket-backup stanza-create` runs whenever the S3 settings are present, in either mode, so OS-3 becomes: set the
+  `PAWKET_BACKUP_*` settings with the mode still `disabled`, redeploy, `stanza-create`, then set `enabled` and redeploy. WAL
+  archiving never starts before the stanza exists. `full`/`diff` stay no-ops while disabled.
+- Task 2: no `GRANT pg_monitor` (superuser confirmed).
+- Task 9: mount `/:/host/root:ro` without `rslave` (only later-added mounts need propagation; root filesystem usage does not).
+  Restrict the Unix exporter to collectors `cpu`, `meminfo`, `loadavg`, `filesystem`, and exclude pseudo and container
+  filesystems (`fs_types_exclude` tmpfs, overlay, squashfs, nsfs, proc, sysfs, cgroup2, devtmpfs; `mount_points_exclude`
+  `^/(dev|proc|run|sys|var/lib/docker/.+)($|/)`), in addition to the keep regex.
+- Task 4: keep `mountpoint="/"` and add `PawketHostDiskMetricsMissing`
+  (`absent(node_filesystem_size_bytes{job="pawket-host",mountpoint="/"})`, for 15m, warning, runbook `alerting.md`) so a wrong
+  label shows up as an alert instead of silencing the disk alerts. OS-4 records the production `device`/`fstype`.
