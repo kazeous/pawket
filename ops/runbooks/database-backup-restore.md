@@ -14,10 +14,10 @@ OS-1. The deploy that introduces `pawket-postgres` replaces the database image. 
 2. Confirm the archive exists at its destination and open it far enough to see that it is not empty. Do not restore it; confirming existence and size is the requirement.
 3. Record the time, the archive size and the Pawket revision that is running now (see the evidence template). Keep the archive until the new image has run for a week and the first full backup and restore check have succeeded.
 
-Deploy with `PAWKET_BACKUP_MODE` unset or `disabled`. Expect one short database restart while the new image builds on the VM and starts. Afterwards run the usual health and revision check, then confirm the settings took effect (replace `<postgres container>` with the name from `docker ps`; Coolify names containers `<service>-<resource id>-<timestamp>`):
+Deploy with `PAWKET_BACKUP_MODE` unset or `disabled`. Expect a short database restart once the new image has built on the VM. From now on the image tag follows the deployed commit, so every deploy restarts the database briefly, as it already does for clamd. Afterwards run the usual health and revision check, then confirm the settings took effect (replace `<postgres container>` with the name from `docker ps`; Coolify names containers `<service>-<resource id>-<timestamp>`):
 
 ```
-docker exec <postgres container> psql -U "$POSTGRES_USER" -d "$POSTGRES_DB" -Atc "show archive_mode; show archive_timeout; show archive_command"
+docker exec <postgres container> sh -c 'psql -U "$POSTGRES_USER" -d "$POSTGRES_DB" -Atc "show archive_mode; show archive_timeout; show archive_command"'
 ```
 
 The output must show `on`, `5min` and a command that starts with `/usr/local/bin/pawket-archive-push`. If the container is not healthy, follow "Rollback to the stock image" below rather than editing it by hand.
@@ -215,7 +215,7 @@ Handling rules. The restored copy holds production personal data.
 - Delete the container, volumes and image when finished, and empty any export of query output.
 - Record only the evidence listed in the template: times, label, counts and yes or no results.
 
-Steps, on Docker Desktop in Git Bash (or WSL):
+Steps, on Docker Desktop in Git Bash (or WSL). In Git Bash run `export MSYS_NO_PATHCONV=1` first; otherwise Git Bash rewrites the container paths below (such as `/var/lib/pawket-restore`) into Windows paths and the commands fail.
 
 1. Build the image at the deployed revision. The revision is the one shown by the health check:
 
@@ -224,7 +224,7 @@ Steps, on Docker Desktop in Git Bash (or WSL):
    docker build -t pawket-postgres:rehearsal ops/postgres
    ```
 
-2. Read the secrets into the shell without echo, then start a container that only sleeps, as the `postgres` user, with a scratch volume:
+2. Read the secrets into the shell without echo, then start a container that only sleeps, as the `postgres` user, with a scratch volume. The values stay visible to `docker inspect` on this computer until step 6 removes the container, so do not leave it running unattended:
 
    ```
    read -rsp "restore access key id: " PAWKET_KEY; echo
