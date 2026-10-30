@@ -21,6 +21,15 @@ function indexOfRequired(text: string): number {
   return index;
 }
 
+function jobBlock(name: string): string {
+  // One job's lines, from its two-space-indented key up to the next job key.
+  const lines = workflow.replace(/\r\n?/gu, "\n").split("\n");
+  const start = lines.indexOf(`  ${name}:`);
+  expect(start, `missing workflow job: ${name}`).toBeGreaterThanOrEqual(0);
+  const end = lines.findIndex((line, index) => index > start && /^  [a-z0-9-]+:$/u.test(line));
+  return lines.slice(start, end === -1 ? undefined : end).join("\n");
+}
+
 function releaseGateEnvironment(): Record<string, string> {
   // Workflow-level env shared by every parallel verification job.
   const block = workflow.match(/\nenv:\r?\n(?<body>(?:  [A-Z0-9_]+:.*\r?\n)+)\r?\njobs:/u)
@@ -80,6 +89,23 @@ describe("release-gate workflow contract", () => {
     indexOfRequired("run: corepack pnpm increment-three:validate");
     expect(workflow.match(/--build-arg SOURCE_COMMIT="\$PAWKET_BROWSER_APP_REVISION"/gu)).toHaveLength(3);
     indexOfRequired("run: corepack pnpm test:browser:increment-four");
+  });
+
+  it("gates release on the pgBackRest round trip and the arm64 pawket-postgres build", () => {
+    // Catches shipping the database image without exercising backups, restore checks and point-in-time
+    // restore, or without proving it builds for the production architecture.
+    const roundTrip = jobBlock("backup-round-trip");
+    expect(roundTrip).toContain("runs-on: ubuntu-24.04");
+    expect(roundTrip).toContain("timeout-minutes: 25");
+    expect(roundTrip).toContain('test "$(git rev-parse HEAD)" = "$PAWKET_BROWSER_APP_REVISION"');
+    expect(roundTrip).toContain("run: corepack pnpm install --frozen-lockfile");
+    expect(roundTrip).toContain("run: bash ops/postgres/tests/round-trip.sh");
+    expect(jobBlock("arm64-images")).toContain(
+      "run: docker buildx build --platform linux/arm64 --output type=cacheonly ops/postgres",
+    );
+    expect(jobBlock("release-gate")).toContain(
+      "needs: [checks, integration, browser, arm64-images, backup-round-trip]",
+    );
   });
 
   it("runs the pinned advisory, license-metadata, and full-history secret gates", () => {

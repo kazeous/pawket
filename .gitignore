@@ -29,6 +29,7 @@ firebase-adminsdk*.json
 *.sql
 !packages/database/migrations/**/*.sql
 !packages/identity/tests/conformance/migrations/**/*.sql
+!ops/postgres/tests/fixture.sql
 *.sql.gz
 *.dump
 *.backup

@@ -1,0 +1,71 @@
+#!/usr/bin/env bash
+# Records one ops_backup_runs row and prints its id:
+#   pawket-record-run <kind> <outcome> <started-iso> [--label L] [--marker UUID] [--failure CODE]
+# Inserts as pawket_backup_reporter over the local socket into $POSTGRES_DB. That role may only insert,
+# so the id is generated here instead of being returned by the database. Every value is checked against
+# the table's closed lists first; nothing free-form reaches the row.
+# Exit codes: 0 recorded, 1 failure, 2 usage.
+set -euo pipefail
+
+usage() {
+  echo "usage: pawket-record-run <kind> <outcome> <started-iso> [--label L] [--marker UUID] [--failure CODE]" >&2
+  exit 2
+}
+
+[ "$#" -ge 3 ] || usage
+kind=$1
+outcome=$2
+started=$3
+shift 3
+label=""
+marker=""
+failure=""
+while [ "$#" -gt 0 ]; do
+  [ "$#" -ge 2 ] || usage
+  case "$1" in
+    --label) label=$2 ;;
+    --marker) marker=$2 ;;
+    --failure) failure=$2 ;;
+    *) usage ;;
+  esac
+  shift 2
+done
+
+case "$kind" in base_full | base_diff | restore_marker | restore_check) ;; *) usage ;; esac
+case "$outcome" in succeeded | failed) ;; *) usage ;; esac
+[[ "$started" =~ ^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(\.[0-9]{1,6})?(Z|[+-][0-9]{2}:[0-9]{2})$ ]] || usage
+[ -z "$label" ] || [[ "$label" =~ ^[0-9]{8}-[0-9]{6}F(_[0-9]{8}-[0-9]{6}[DI])?$ ]] || usage
+[ -z "$marker" ] || [[ "$marker" =~ ^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$ ]] || usage
+case "$failure" in
+  "" | not_configured | backup_failed | archive_timeout | restore_failed | recovery_failed | marker_missing | \
+    migrations_mismatch | owner_missing | verify_failed) ;;
+  *) usage ;;
+esac
+# A failure code goes with a failed outcome and only with it.
+if [ "$outcome" = failed ] && [ -z "$failure" ]; then usage; fi
+if [ "$outcome" = succeeded ] && [ -n "$failure" ]; then usage; fi
+
+if [ -z "${POSTGRES_DB:-}" ]; then
+  echo "pawket-record-run: POSTGRES_DB is not set" >&2
+  exit 1
+fi
+
+# The deployed commit, or "local" outside a Coolify deployment.
+revision=${APP_REVISION:-}
+[[ "$revision" =~ ^[0-9a-f]{40}$ ]] || revision=local
+id=$(cat /proc/sys/kernel/random/uuid)
+
+if ! psql -X -q -w -h /var/run/postgresql -U pawket_backup_reporter -d "$POSTGRES_DB" -v ON_ERROR_STOP=1 \
+  -v id="$id" -v kind="$kind" -v outcome="$outcome" -v started="$started" -v label="$label" \
+  -v marker="$marker" -v failure="$failure" -v revision="$revision" >/dev/null <<'SQL'; then
+insert into ops_backup_runs
+  (id, kind, started_at, finished_at, outcome, backup_label, marker_id, failure_code, revision)
+values
+  (:'id', :'kind', :'started'::timestamptz, greatest(now(), :'started'::timestamptz), :'outcome',
+   nullif(:'label', ''), nullif(:'marker', '')::uuid, nullif(:'failure', ''), :'revision');
+SQL
+  echo "pawket-record-run: could not record the $kind run" >&2
+  exit 1
+fi
+
+echo "$id"

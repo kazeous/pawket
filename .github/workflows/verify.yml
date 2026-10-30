@@ -401,11 +401,57 @@ jobs:
       - name: Build migration image for linux/arm64
         run: docker buildx build --build-arg SOURCE_COMMIT="$PAWKET_BROWSER_APP_REVISION" --platform linux/arm64 --target migrate --output type=cacheonly .
 
+      - name: Build pawket-postgres image for linux/arm64
+        run: docker buildx build --platform linux/arm64 --output type=cacheonly ops/postgres
+
+  backup-round-trip:
+    # Builds pawket-postgres and runs WAL archiving, backups, the restore check and a point-in-time
+    # restore against a disposable S3 server. The script owns its containers, volumes and network.
+    name: PostgreSQL backup and restore round trip
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+
+      - name: Verify exact candidate and base ancestry
+        shell: bash
+        run: |
+          test "$(git rev-parse HEAD)" = "$PAWKET_BROWSER_APP_REVISION"
+          if [ -n "$PAWKET_PR_BASE_REVISION" ]; then
+            git merge-base --is-ancestor "$PAWKET_PR_BASE_REVISION" HEAD
+          fi
+
+      - name: Set up pnpm 11.22.0
+        uses: pnpm/action-setup@v4
+        with:
+          version: 11.22.0
+          run_install: false
+
+      - name: Set up Node.js 24
+        uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: pnpm
+
+      - name: Verify Corepack and pnpm 11.22.0
+        shell: bash
+        run: test "$(corepack pnpm --version)" = "11.22.0"
+
+      - name: Install dependencies
+        run: corepack pnpm install --frozen-lockfile
+
+      - name: Back up, restore and verify with pgBackRest
+        run: bash ops/postgres/tests/round-trip.sh
+
   release-gate:
     # The single required result. Fails unless every job above succeeded.
     name: Release gate
     if: ${{ always() }}
-    needs: [checks, integration, browser, arm64-images]
+    needs: [checks, integration, browser, arm64-images, backup-round-trip]
     runs-on: ubuntu-24.04
     steps:
       - name: Require every verification job to succeed

@@ -1,0 +1,5 @@
+#!/usr/bin/env bash
+# Entrypoint of the backup service: runs the baked schedule (ops/postgres/backup.crontab).
+set -euo pipefail
+
+exec supercronic /etc/pawket/backup.crontab

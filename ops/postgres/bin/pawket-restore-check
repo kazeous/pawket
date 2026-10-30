@@ -1,0 +1,158 @@
+#!/usr/bin/env bash
+# Monthly restore check (spec section 4.5), run by the backup service under the job lock it shares with
+# pawket-backup:
+#   1. read production's migration count, record a restore_marker row (its id is the marker), switch
+#      WAL as pawket_backup_reporter and wait until that segment is archived;
+#   2. restore the latest backup and the archived WAL into the scratch volume;
+#   3. start a throwaway PostgreSQL on it (socket in the scratch volume, no TCP, no archiving) and wait
+#      for recovery to finish;
+#   4. require the marker row, production's migration count, exactly one active owner grant and a
+#      clean `pgbackrest verify`;
+#   5. stop the instance, empty the scratch volume and record a restore_check row with the marker id.
+# The restored copy is never connected to anything; production only gets the run rows and the WAL
+# switch. Does nothing while PAWKET_BACKUP_MODE is disabled.
+# Exit codes: 0 success or disabled no-op, 1 failure, 2 usage.
+set -euo pipefail
+
+if [ "$#" -ne 0 ]; then
+  echo "usage: pawket-restore-check" >&2
+  exit 2
+fi
+
+case "${PAWKET_BACKUP_MODE:-disabled}" in
+  disabled)
+    echo "pawket-restore-check: backups are disabled; nothing to do"
+    exit 0
+    ;;
+  enabled) ;;
+  *)
+    echo "pawket-restore-check: PAWKET_BACKUP_MODE must be disabled or enabled" >&2
+    exit 1
+    ;;
+esac
+
+lock=/var/spool/pgbackrest/pawket-job.lock
+scratch=/var/lib/pawket-restore
+data=$scratch/data
+socket=$scratch/sock
+archive_timeout_seconds=600
+recovery_timeout_seconds=1800
+superuser=${PGBACKREST_PG1_USER:-${POSTGRES_USER:-}}
+
+now() { date -u +%Y-%m-%dT%H:%M:%S.%6NZ; }
+
+started=$(now)
+marker=""
+failure=""
+
+record() {
+  local options=()
+  if [ -n "$marker" ]; then options+=(--marker "$marker"); fi
+  if [ -n "$failure" ]; then options+=(--failure "$failure"); fi
+  pawket-record-run restore_check "$1" "$started" "${options[@]}" >/dev/null
+}
+
+for name in PGBACKREST_REPO1_S3_BUCKET PGBACKREST_REPO1_S3_KEY PGBACKREST_REPO1_S3_KEY_SECRET \
+  PGBACKREST_REPO1_CIPHER_PASS POSTGRES_DB superuser; do
+  if [ -z "${!name:-}" ]; then
+    if [ "$name" = superuser ]; then name=PGBACKREST_PG1_USER; fi
+    echo "pawket-restore-check: $name is not set" >&2
+    failure=not_configured
+    record failed || true
+    exit 1
+  fi
+done
+
+reporter_sql() {
+  psql -X -q -t -A -w -h /var/run/postgresql -U pawket_backup_reporter -d "$POSTGRES_DB" \
+    -v ON_ERROR_STOP=1 -c "$1"
+}
+
+restored_sql() {
+  psql -X -q -t -A -w -h "$socket" -p 5433 -U "$superuser" -d "$POSTGRES_DB" -v ON_ERROR_STOP=1 -c "$1"
+}
+
+stop_instance() {
+  if [ -f "$data/postmaster.pid" ]; then
+    pg_ctl -D "$data" -m immediate stop >/dev/null 2>&1 || true
+  fi
+}
+
+empty_scratch() {
+  find "$scratch" -mindepth 1 -delete
+}
+
+# Every exit after this point stops the instance, empties the scratch volume and records the run.
+finish() {
+  local status=$?
+  trap - EXIT
+  stop_instance
+  empty_scratch || echo "pawket-restore-check: could not empty the scratch volume" >&2
+  if [ "$status" -eq 0 ]; then
+    failure=""
+    if record succeeded; then
+      echo "pawket-restore-check: restore check succeeded"
+      exit 0
+    fi
+    echo "pawket-restore-check: restore check succeeded but was not recorded" >&2
+    exit 1
+  fi
+  echo "pawket-restore-check: restore check failed ($failure)" >&2
+  record failed || echo "pawket-restore-check: the failed run was not recorded" >&2
+  exit 1
+}
+
+# Wait for any running backup; the lock is released when this process exits.
+exec 9>"$lock"
+flock 9
+started=$(now)
+failure=archive_timeout
+trap finish EXIT
+trap 'exit 1' HUP INT TERM
+
+# 1. Marker, WAL switch and archive wait. A run interrupted earlier may have left scratch data behind.
+empty_scratch
+expected_migrations=$(reporter_sql "select count(*) from drizzle.__drizzle_migrations")
+marker=$(pawket-record-run restore_marker succeeded "$(now)")
+segment=$(reporter_sql "select pg_walfile_name(pg_switch_wal())")
+[[ "$segment" =~ ^[0-9A-F]{24}$ ]] || exit 1
+deadline=$((SECONDS + archive_timeout_seconds))
+until [ "$(reporter_sql "select coalesce(left(last_archived_wal, 24) >= '$segment', false) from pg_stat_archiver" 2>/dev/null || true)" = t ]; do
+  [ "$SECONDS" -lt "$deadline" ] || exit 1
+  sleep 2
+done
+
+# 2. Restore to the end of the archive.
+failure=restore_failed
+pawket-restore "$data"
+
+# 3. Throwaway instance; pg_ctl returns once it accepts connections or fails if recovery stops.
+failure=recovery_failed
+mkdir -m 0700 "$socket"
+deadline=$((SECONDS + recovery_timeout_seconds))
+pg_ctl -D "$data" -l "$scratch/postgres.log" -w -t "$recovery_timeout_seconds" start \
+  -o "-c listen_addresses='' -c unix_socket_directories=$socket -c port=5433 -c archive_mode=off" >/dev/null
+until [ "$(restored_sql "select pg_is_in_recovery()" 2>/dev/null || true)" = f ]; do
+  if [ "$SECONDS" -ge "$deadline" ] || ! pg_ctl -D "$data" status >/dev/null 2>&1; then exit 1; fi
+  sleep 2
+done
+
+# 4. Checks against the restored copy, then the repository itself.
+failure=marker_missing
+[ "$(restored_sql "select count(*) from ops_backup_runs where id = '$marker' and kind = 'restore_marker'")" = 1 ] || exit 1
+failure=migrations_mismatch
+[ "$(restored_sql "select count(*) from drizzle.__drizzle_migrations")" = "$expected_migrations" ] || exit 1
+failure=owner_missing
+[ "$(restored_sql "select count(*) from identity_role_grants where role = 'owner' and state = 'active'")" = 1 ] || exit 1
+stop_instance
+# verify exits 0 even when it finds invalid files; only its summary (printed in full with --verbose,
+# and only for problems without it) says whether the repository is clean.
+failure=verify_failed
+verify_summary=$(pgbackrest --stanza=pawket --output=text --verbose verify) || exit 1
+if ! grep -qx 'status: ok' <<<"$verify_summary"; then
+  echo "$verify_summary" >&2
+  exit 1
+fi
+
+failure=""
+exit 0

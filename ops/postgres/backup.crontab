@@ -1,0 +1,6 @@
+# Backup schedule for the backup service (supercronic), in Vietnam time: full backup on Sunday,
+# differential Monday to Saturday, restore check on the 1st of each month.
+CRON_TZ=Asia/Ho_Chi_Minh
+0 2 * * 0 pawket-backup full
+0 2 * * 1-6 pawket-backup diff
+0 4 1 * * pawket-restore-check
