@@ -163,6 +163,24 @@ describe("trust enforcement database boundaries", () => {
     await refused(client`insert into trust_policy_current (kind, revision_id, updated_at) values ('enforcement_appeals', ${second}, now())`);
     await refused(client`delete from trust_policy_current where kind = 'community_rules'`);
   });
+  test("the kind checks accept the two new kinds and still refuse an unknown kind", async () => {
+    for (const kind of ["privacy", "creator_terms"]) {
+      const id = await revision(kind, 1, `Synthetic ${kind} notice`);
+      await client`insert into trust_policy_current (kind, revision_id, updated_at) values (${kind}, ${id}, now())`;
+      const [current] = await client`select revision_id from trust_policy_current where kind = ${kind}`;
+      expect(current!.revision_id).toBe(id);
+    }
+    try { await revision("terms_of_service", 1); throw new Error("Expected SQLSTATE 23514"); }
+    catch (error) { expect(error).toMatchObject({ code: "23514", constraint_name: "trust_policy_revisions_kind_check" }); }
+    // The pointer guard trigger runs first, so read the pointer check itself to keep both lists in sync.
+    const checks = await client<{ conname: string; definition: string }[]>`select conname, pg_get_constraintdef(c.oid) as definition
+      from pg_constraint c join pg_namespace n on n.oid = c.connamespace
+      where n.nspname = ${schemaName} and conname in ('trust_policy_revisions_kind_check', 'trust_policy_current_kind_check') order by conname`;
+    expect(checks.map((row) => row.conname)).toEqual(["trust_policy_current_kind_check", "trust_policy_revisions_kind_check"]);
+    for (const { definition } of checks) {
+      expect([...definition.matchAll(/'([a-z_]+)'::text/gu)].map((match) => match[1]).sort()).toEqual(["community_rules", "creator_terms", "enforcement_appeals", "privacy"]);
+    }
+  });
   test("policy rows enforce kind, revision, NFC, code point bounds, control characters and approval evidence", async () => {
     for (const [kind, number, document] of [["unknown", 1, "policy"], ["community_rules", 0, "policy"],
       ["community_rules", 3, ""], ["community_rules", 3, "e\u0301"], ["community_rules", 3, "a\tb"],

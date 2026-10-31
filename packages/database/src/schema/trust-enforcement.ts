@@ -14,7 +14,7 @@ import { publicContentReports } from "./public-trust";
 // @ts-ignore Drizzle Kit resolves this TypeScript schema without the emitted suffix.
 import { commissionOrders, commissionPackageRevisions, commissionEnvelopeCheck } from "./commissions";
 
-type TrustPolicyKind = "community_rules" | "enforcement_appeals";
+type TrustPolicyKind = "community_rules" | "enforcement_appeals" | "privacy" | "creator_terms";
 const time = (name: string) => timestamp(name, { withTimezone: true, mode: "date" });
 
 export const trustEnforcementPauses = pgTable("trust_enforcement_pauses", {
@@ -33,7 +33,7 @@ export const trustPolicyRevisions = pgTable("trust_policy_revisions", {
   effectiveAt: time("effective_at").notNull(), createdAt: time("created_at").notNull(),
 }, (t) => [
   uniqueIndex("trust_policy_revisions_kind_number_uidx").on(t.kind, t.revisionNumber),
-  check("trust_policy_revisions_kind_check", sql`${t.kind} in ('community_rules', 'enforcement_appeals')`),
+  check("trust_policy_revisions_kind_check", sql`${t.kind} in ('community_rules', 'enforcement_appeals', 'privacy', 'creator_terms')`),
   check("trust_policy_revisions_number_check", sql`${t.revisionNumber} > 0`),
   check("trust_policy_revisions_document_check", sql`char_length(${t.document}) between 1 and 16000
     and ${t.document} = normalize(${t.document}, NFC) and replace(${t.document}, chr(10), '') !~ '[[:cntrl:]]'`),
@@ -47,7 +47,7 @@ export const trustPolicyCurrent = pgTable("trust_policy_current", {
   kind: text("kind").$type<TrustPolicyKind>().primaryKey(),
   revisionId: uuid("revision_id").notNull().references(() => trustPolicyRevisions.id, { onDelete: "restrict", onUpdate: "restrict" }),
   updatedAt: time("updated_at").notNull(),
-}, (t) => [check("trust_policy_current_kind_check", sql`${t.kind} in ('community_rules', 'enforcement_appeals')`)]);
+}, (t) => [check("trust_policy_current_kind_check", sql`${t.kind} in ('community_rules', 'enforcement_appeals', 'privacy', 'creator_terms')`)]);
 
 type Envelope = { version: 1; algorithm: "A256GCM"; keyId: string; nonce: string; ciphertext: string; authenticationTag: string };
 type PenaltyKind = "warning" | "restriction" | "suspension" | "removal";

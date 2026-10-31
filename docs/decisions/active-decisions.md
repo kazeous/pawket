@@ -237,6 +237,11 @@ o1: us-east-1, o2 and o3 is fine").
 - O2 Platform terms and privacy notice are published in-app as `privacy` and `creator_terms` policy versions on `/admin/policies`,
   shown under `/help/policies`; the owner writes the Vietnamese text and decides on legal review.
 - O3 Base backups at 02:00 and the monthly restore check at 04:00 Vietnam time.
+- O2a Creator approval binds to published policies (owner ratified 2026-11-01, "Ratify both", after the Task 11 review):
+  (1) an application whose privacy or creator-terms acceptance is a legacy fixed version (`privacy-v1`, `creator-terms-v1`) is
+  not approved; the owner requests changes and the applicant resubmits against the published revisions (a new deposit proof may
+  be needed for the new application revision); (2) an acceptance of a published revision that has since been superseded still
+  approves, because it was the published text when the applicant accepted it. Implemented in PR #51.
 
 ## Content policy direction
 

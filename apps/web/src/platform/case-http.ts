@@ -216,8 +216,9 @@ export function createCaseHttpHandlers(input: Input) {
       noQuery(request); if (!input.policies) throw new TrustCaseError("not_available");
       return { policies: await Promise.all(TRUST_POLICY_KINDS.map(async (kind) => ({ kind, current: await input.policies!.readCurrent(kind) }))) };
     }),
+    // Policies publish in either enforcement mode: wave 1 publishes them before enforcement is switched on.
     publishPolicy: (request: Request) => run(request, "POST", async (owner) => {
-      enforcement(); noQuery(request); if (!input.policies) throw new TrustCaseError("not_available");
+      noQuery(request); if (!input.policies) throw new TrustCaseError("not_available");
       const idempotencyKey = key(request); const body = await readCommissionBody(request, z.strictObject({ kind: z.enum(TRUST_POLICY_KINDS), expectedRevisionNumber: z.number().int().min(0).max(2_147_483_646), document: z.string().max(32_000) }));
       return input.policies.publish({ ...body, owner, idempotencyKey, stepUpProofId: await proof(owner, "owner.trust_policy_publish"), requestId: randomUUID() });
     }),

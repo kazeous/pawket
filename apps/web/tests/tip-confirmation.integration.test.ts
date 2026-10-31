@@ -487,11 +487,10 @@ describe("bounded tip expiry with atomic Tips and Payments facts", () => {
     } finally { policyRevision = (await setTipPolicy(db, key, at, p.f.userId)).revisionNumber; }
   });
 
-  test("disabled and before-deadline scans are inert; due scan commits matching states and one fact", async () => {
+  test("before-deadline scans are inert; a due scan commits matching states and one fact, even with tips disabled", async () => {
     const p = await shortPending();
-    expect(await scan({ paymentsMode: "disabled" })).toEqual({ scanned: 0, expired: 0 });
     expect(await scan({ now: new Date(due.getTime() - 1) })).toEqual({ scanned: 0, expired: 0 });
-    expect(await scan()).toEqual({ scanned: 1, expired: 1 });
+    expect(await scan({ paymentsMode: "disabled" })).toEqual({ scanned: 1, expired: 1 });
     expect(await scan()).toEqual({ scanned: 0, expired: 0 });
     const facts = await confirmationFacts(p.f); expect(facts.intents[0]?.state).toBe("expired"); expect(facts.tips[0]?.state).toBe("expired"); expect(facts.confirmations).toHaveLength(0);
     const outbox = await db.select().from(systemOutbox).where(and(eq(systemOutbox.aggregateId, p.intent.id), eq(systemOutbox.eventType, "tip.expired.v1")));

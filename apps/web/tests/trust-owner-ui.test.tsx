@@ -11,6 +11,7 @@ import { PenaltyForm } from "../src/ui/trust/penalty-form";
 import { ReportCasePanel } from "../src/ui/trust/report-case-panel";
 import { AppealCasePanel } from "../src/ui/trust/appeal-case-panel";
 import { PolicyPublisher } from "../src/ui/trust/policy-publisher";
+import { ownerPoliciesSchema, policyKindLabels } from "../src/ui/trust/owner-trust-client";
 import { PenaltiesTab } from "../src/ui/trust/penalties-tab";
 import { EvidenceTabs, EvidenceView } from "../src/ui/cases/evidence-tabs";
 import { TipRequestError } from "../src/ui/tips/tip-client";
@@ -61,10 +62,21 @@ test("reduced decision requires a milder replacement", async () => {
     expect(send).toHaveBeenCalledWith(expect.objectContaining({ action: "decide_appeal", decision: "reduced", expectedCaseVersion: 2, replacement: expect.objectContaining({ kind: "restriction", restriction: "reporting" }) }));
   });
 });
-test("policy publisher sends expectedRevisionNumber and hides publish while disabled", async () => {
-  const policies = [{ kind: "community_rules" as const, current: { revisionId: id, kind: "community_rules" as const, revisionNumber: 3, document: "Quy tắc", effectiveAt: at } }, { kind: "enforcement_appeals" as const, current: null }];
-  expect(markup(<PolicyPublisher initialPolicies={policies} actorUserId="owner" enforcementEnabled={false} />).querySelector('button[type="submit"]')).toBeNull();
-  request.mockResolvedValue({ policies }); await mounted(<PolicyPublisher initialPolicies={policies} actorUserId="owner" enforcementEnabled />, async (node) => {
+test("the owner policies schema accepts all four policies", () => {
+  const current = (kind: string) => ({ revisionId: id, kind, revisionNumber: 1, document: "Văn bản", effectiveAt: at });
+  const four = ["community_rules", "enforcement_appeals", "privacy", "creator_terms"].map((kind) => ({ kind, current: current(kind) }));
+  expect(ownerPoliciesSchema.parse({ policies: four }).policies.map((policy) => policy.kind)).toEqual(["community_rules", "enforcement_appeals", "privacy", "creator_terms"]);
+  expect(ownerPoliciesSchema.safeParse({ policies: four.slice(0, 2) }).success).toBe(false);
+  expect(ownerPoliciesSchema.safeParse({ policies: [...four.slice(0, 3), { kind: "unknown", current: null }] }).success).toBe(false);
+  expect(policyKindLabels).toMatchObject({ privacy: "Chính sách quyền riêng tư", creator_terms: "Điều khoản dành cho nghệ sĩ" });
+});
+test("policy publisher sends expectedRevisionNumber and offers every policy while enforcement is disabled", async () => {
+  const policies = [{ kind: "community_rules" as const, current: { revisionId: id, kind: "community_rules" as const, revisionNumber: 3, document: "Quy tắc", effectiveAt: at } }, { kind: "enforcement_appeals" as const, current: null },
+    { kind: "privacy" as const, current: null }, { kind: "creator_terms" as const, current: null }];
+  const rendered = markup(<PolicyPublisher initialPolicies={policies} actorUserId="owner" />);
+  expect(rendered.querySelectorAll('button[type="submit"]')).toHaveLength(4); expect(rendered.textContent).not.toContain("tạm đóng");
+  for (const label of ["Quy định cộng đồng", "Chính sách xử lý vi phạm và kháng nghị", "Chính sách quyền riêng tư", "Điều khoản dành cho nghệ sĩ"]) expect(Array.from(rendered.querySelectorAll("h2"), (heading) => heading.textContent)).toContain(label);
+  request.mockResolvedValue({ policies }); await mounted(<PolicyPublisher initialPolicies={policies} actorUserId="owner" />, async (node) => {
     node.querySelector<HTMLTextAreaElement>('textarea')!.value = "Quy tắc mới"; await submit(node);
     expect(request.mock.calls[0]?.slice(0, 2)).toEqual(["/api/v1/admin/policies", expect.objectContaining({ method: "POST", body: JSON.stringify({ kind: "community_rules", expectedRevisionNumber: 3, document: "Quy tắc mới" }) })]);
   });
@@ -117,7 +129,7 @@ test.each(["report_context", "package_revision", "brief", "appeal_source"] as co
 test("policy publisher shows a policy-specific version conflict and permits a fresh attempt", async () => {
   const policies = [{ kind: "community_rules" as const, current: { revisionId: id, kind: "community_rules" as const, revisionNumber: 3, document: "Quy tắc", effectiveAt: at } }];
   request.mockRejectedValue(new TipRequestError("version_conflict"));
-  await mounted(<PolicyPublisher initialPolicies={policies} actorUserId="owner" enforcementEnabled />, async (node) => {
+  await mounted(<PolicyPublisher initialPolicies={policies} actorUserId="owner" />, async (node) => {
     node.querySelector<HTMLTextAreaElement>("textarea")!.value = "Quy tắc mới"; await submit(node);
     expect(node.querySelector('[role="alert"]')?.textContent).toBe("Chính sách đã có phiên bản mới. Tải lại trang rồi thử lại.");
     expect(node.textContent).not.toContain("Vụ việc đã thay đổi");
@@ -127,7 +139,7 @@ test("policy publisher shows a policy-specific version conflict and permits a fr
 });
 test("policy limit is measured in normalized code points and first publish sends revision zero", async () => {
   const policies = [{ kind: "community_rules" as const, current: null }, { kind: "enforcement_appeals" as const, current: null }]; request.mockResolvedValue({ policies });
-  await mounted(<PolicyPublisher actorUserId="owner" initialPolicies={policies} enforcementEnabled />, async (node) => {
+  await mounted(<PolicyPublisher actorUserId="owner" initialPolicies={policies} />, async (node) => {
     const textarea = node.querySelector<HTMLTextAreaElement>("textarea")!; textarea.value = "x".repeat(16_001); await submit(node); expect(request).not.toHaveBeenCalled();
     textarea.value = "🦊".repeat(16_000); await submit(node); expect(JSON.parse(request.mock.calls[0]![1].body)).toMatchObject({ expectedRevisionNumber: 0, document: "🦊".repeat(16_000) });
   });

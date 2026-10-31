@@ -50,6 +50,11 @@ export function createTrustPolicyService(input: Input) {
         return row ? { ...row, effectiveAt: row.effectiveAt.toISOString() } : null;
       });
     },
+    /** The published revision an acceptance must point at, read inside the caller's transaction. */
+    async readCurrentRevisionId(tx: PawketTransaction, kind: TrustPolicyKind): Promise<string | null> {
+      if (!policyKind(kind)) trustFail("invalid_request");
+      return available(async () => (await currentRows(tx, now(), kind))[0]?.revisionId ?? null);
+    },
     async readCurrentIds(tx: PawketTransaction): Promise<{ communityRulesRevisionId: string | null; enforcementRevisionId: string | null }> {
       return available(async () => {
         const rows = await currentRows(tx, now());

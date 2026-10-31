@@ -168,3 +168,38 @@ test("an under-review application keeps deposit instructions visible and locks r
   await expect(page.getByRole("button", { name: "Gửi hồ sơ" })).toBeDisabled();
   await expect(page.getByRole("button", { name: "Rút hồ sơ" })).toBeEnabled();
 });
+
+test("policy checkboxes link the published policies and an unpublished policy refusal is explained", async ({ page }) => {
+  // Break caught: accepting policies the applicant cannot read, or a generic error hiding that Pawket has not published them.
+  let submitted = 0;
+  await page.route("**/api/v1/creator-application**", async (route) => {
+    const path = new URL(route.request().url()).pathname;
+    if (path.endsWith("/receiving-account")) {
+      await route.fulfill({ json: { account: { referenceId: "00000000-0000-4000-8000-000000000001", bankBin: "970436", bankName: "Vietcombank", maskedSuffix: "•••• 1234", proofState: "unverified" } } });
+      return;
+    }
+    if (path.endsWith("/deposit")) {
+      await route.fulfill({ json: { deposit: null } });
+      return;
+    }
+    if (path.endsWith("/submit")) {
+      submitted++;
+      await route.fulfill({ status: 409, json: { code: "policies_unpublished" } });
+      return;
+    }
+    await route.fulfill({ json: { application: { id: "00000000-0000-4000-8000-000000000003", state: "draft", version: 2, revision: {
+      artistDisplayName: "Synthetic Artist", shortIntroduction: "Synthetic draft", dateOfBirth: "2000-01-21",
+      portfolioUrls: ["https://example.com/synthetic"], primaryArtDiscipline: "Illustration", practiceDescription: "Synthetic QA only",
+      contentIntent: "general_audience_only", proposedReceivingAccountId: "00000000-0000-4000-8000-000000000001" } } } });
+  });
+
+  await page.goto("/creator/apply");
+  await expect(page.getByLabel("Tên nghệ sĩ")).toHaveValue("Synthetic Artist");
+  for (const [name, href] of [["Điều khoản dành cho nghệ sĩ", "/help#policy-creator_terms"], ["Chính sách quyền riêng tư", "/help#policy-privacy"]]) {
+    await expect(page.getByRole("link", { name, exact: true })).toHaveAttribute("href", href!);
+  }
+  for (const checkbox of await page.locator("#attestations input[type=checkbox]").all()) await checkbox.check();
+  await page.getByRole("button", { name: "Gửi hồ sơ" }).click();
+  await expect(page.getByRole("alert").filter({ hasText: "Pawket chưa công bố đủ chính sách cho nghệ sĩ. Vui lòng thử lại sau." })).toBeVisible();
+  expect(submitted).toBe(1);
+});

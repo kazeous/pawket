@@ -912,12 +912,14 @@ export async function startWorker(options: StartWorkerOptions): Promise<WorkerHa
     setWorkerScanHealthMetric({ scan: "oidc_cleanup", healthy: false });
     if (options.healthState) options.healthState.oidcCleanupConfigured = true;
   }
-  const tipExpiryEnabled = options.tipPayments !== undefined && isTipPaymentsEnabled(options.tipPayments.mode);
+  // Open tip intents must keep expiring after tips are switched off, so the scan follows configuration, not the mode.
+  const tipExpiryEnabled = options.tipPayments !== undefined;
+  const tipPaymentsEnabled = options.tipPayments !== undefined && isTipPaymentsEnabled(options.tipPayments.mode);
   const sepayRecoveryEnabled = options.sepay?.mode === "sepay_optional" || options.sepay?.commissionMode === "sepay_optional";
   setCommissionCleanupConfiguredMetric(options.commissions !== undefined);
   setCommissionFulfillmentConfiguredMetric(options.commissions !== undefined);
   setSePayRecoveryEnabledMetric(sepayRecoveryEnabled);
-  setTipPaymentsEnabledMetric(tipExpiryEnabled);
+  setTipPaymentsEnabledMetric(tipPaymentsEnabled);
   if (options.healthState) {
     options.healthState.commissionCleanupConfigured = options.commissions !== undefined;
     options.healthState.commissionCleanupMaximumAgeMs = options.commissions ? options.commissions.scanIntervalMs * 3 : null;
@@ -941,7 +943,7 @@ export async function startWorker(options: StartWorkerOptions): Promise<WorkerHa
     options.healthState.tipExpiryMaximumAgeMs = tipExpiryEnabled ? options.tipPayments!.scanIntervalMs * 3 : null;
     options.healthState.sepayRecoveryConfigured = sepayRecoveryEnabled;
     options.healthState.sepayRecoveryMaximumAgeMs = sepayRecoveryEnabled ? options.sepay!.scanIntervalMs * 3 + 120_000 : null;
-    const paymentPurposeEnabled = tipExpiryEnabled || isTipPaymentsEnabled(options.commissions?.paymentsMode ?? options.sepay?.commissionMode ?? "disabled");
+    const paymentPurposeEnabled = tipPaymentsEnabled || isTipPaymentsEnabled(options.commissions?.paymentsMode ?? options.sepay?.commissionMode ?? "disabled");
     options.healthState.sepayStatus = !paymentPurposeEnabled ? "disabled" : !options.sepay ? "not_configured" : !options.sepay.providerContractReady ? "contract_pending" : "configured";
     options.healthState.lastSePayRecoverySucceededAt = null;
   }
@@ -1145,7 +1147,7 @@ export async function startWorker(options: StartWorkerOptions): Promise<WorkerHa
 
   const scanTipExpiryIfDue = async (scanAt: number): Promise<void> => {
     const policy = options.tipPayments;
-    if (!running || !policy || !isTipPaymentsEnabled(policy.mode) || scanAt - lastTipExpiryScanAt < policy.scanIntervalMs) return;
+    if (!running || !policy || scanAt - lastTipExpiryScanAt < policy.scanIntervalMs) return;
     lastTipExpiryScanAt = scanAt; setWorkerScanHealthMetric({ scan: "tip_expiry", healthy: false });
     try {
       const result = await dependencies.expireTipIntents({ db: database.db, tips: policy.tips, paymentsMode: policy.mode, batchSize: policy.batchSize, now: new Date(scanAt), applicationRevision: options.revision ?? "unversioned" });
