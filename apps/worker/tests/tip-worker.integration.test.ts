@@ -97,3 +97,33 @@ test("real PostgreSQL and Valkey retry a committed tip handoff and deliver expir
     await worker.close(); await queue.obliterate({ force: true }); await queue.close(); await producer.quit(); await connection.quit();
   }
 }, 20_000);
+
+test("open tip intents expire while TIP_PAYMENTS_MODE is disabled", async () => {
+  // Switch-off rehearsal: a guest who already holds an open intent must not be left awaiting payment forever once tips are turned off.
+  const creatorUserId = `worker-off-${randomUUID()}`; const settingId = randomUUID(); const accountId = randomUUID(); const tipId = randomUUID(); const intentId = randomUUID();
+  await db.transaction(async (tx) => {
+    await tx.insert(identityUsers).values({ id: creatorUserId, name: "Synthetic Artist", email: `${creatorUserId}@example.invalid`, canonicalEmail: `${creatorUserId}@example.invalid`,
+      emailVerified: true, emailVerifiedAt: createdAt, emailVerificationProvenance: "password_email_challenge", createdAt, updatedAt: createdAt });
+    await tx.insert(creatorTipSettingRevisions).values({ id: settingId, creatorUserId, revisionNumber: 1, enabled: true, platformPolicyRevisionId: PLATFORM_TIP_POLICY_BOOTSTRAP_ID, minimumVnd: 10_000, maximumVnd: 5_000_000, presetsVnd: [20_000, 50_000, 100_000], actorSessionId: "synthetic", requestId: randomUUID(), createdAt });
+    await tx.insert(creatorTipSettings).values({ creatorUserId, revisionId: settingId, createdAt, updatedAt: createdAt });
+    await tx.insert(paymentsReceivingAccountOnboarding).values({ id: accountId, onboardingId: randomUUID(), applicantUserId: creatorUserId, version: 1, bankBin: "970436", bankName: "Vietcombank", maskedSuffix: "•••• 0002", accountFingerprint: hash(),
+      accountNumberEnvelope: envelope("payments_receiving_account", accountId, "account_number", "000002"),
+      accountHolderLabelEnvelope: envelope("payments_receiving_account", accountId, "account_holder_label", "SYNTHETIC ARTIST"),
+      proofState: "verified", proofVerifiedAt: createdAt, createdAt, updatedAt: createdAt });
+    await tx.insert(tips).values({ id: tipId, creatorUserId, settingRevisionId: settingId, platformPolicyRevisionId: PLATFORM_TIP_POLICY_BOOTSTRAP_ID, amountVnd: 50_000,
+      guestContentEnvelope: envelope("tip", tipId, "guest_content", '{"name":"Synthetic Guest","message":"private synthetic message"}'), createdAt, updatedAt: createdAt });
+    await tx.insert(paymentIntents).values({ id: intentId, tipId, creatorUserId, amountVnd: 50_000, referenceHash: hash(),
+      referenceEnvelope: envelope("payment_intent", intentId, "transfer_reference", "PW00000000000000000002"),
+      destinationEnvelope: envelope("payment_intent", intentId, "destination", '{"accountNumber":"000002"}'),
+      accountVersionId: accountId, abuseKeyHash: hash(), expiresAt: expiredAt, requestId: randomUUID(), createdAt, updatedAt: createdAt });
+    await tx.insert(paymentGuestCapabilities).values({ id: randomUUID(), paymentIntentId: intentId, capabilityHash: hash(), createdAt, expiresAt: new Date(at.getTime() + 604_800_000) });
+  });
+  expect(await expireTipPaymentIntents({ db, tips: createTipExpiryPort(), paymentsMode: "disabled", batchSize: 10, now: at, applicationRevision: "synthetic-worker-revision" })).toEqual({ scanned: 1, expired: 1 });
+  const [intent] = await db.select().from(paymentIntents).where(eq(paymentIntents.id, intentId));
+  const [tip] = await db.select().from(tips).where(eq(tips.id, tipId));
+  expect(intent?.state).toBe("expired"); expect(tip?.state).toBe("expired");
+  const events = await db.select().from(systemOutbox).where(eq(systemOutbox.aggregateId, intentId));
+  expect(events).toMatchObject([{ eventType: "tip.expired.v1" }]);
+  // Payment evidence stays untouched, and a second scan has nothing left to do.
+  expect(await expireTipPaymentIntents({ db, tips: createTipExpiryPort(), paymentsMode: "disabled", batchSize: 10, now: at, applicationRevision: "synthetic-worker-revision" })).toEqual({ scanned: 0, expired: 0 });
+}, 20_000);
