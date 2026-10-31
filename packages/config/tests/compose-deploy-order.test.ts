@@ -34,4 +34,13 @@ describe("production deploy order", () => {
     expect(dependencies("worker")).not.toHaveProperty("web");
     expect(serviceBlock("worker")).toContain("    healthcheck:");
   });
+  test("worker and migrate still wait for a healthy postgres, and postgres keeps its health check", () => {
+    expect(dependencies("worker")).toMatchObject({ postgres: "service_healthy" });
+    expect(dependencies("migrate")).toEqual({ postgres: "service_healthy" });
+    expect(serviceBlock("postgres")).toContain("    healthcheck:");
+  });
+  test("backup waits for a healthy postgres and nothing waits for backup", () => {
+    expect(dependencies("backup")).toEqual({ postgres: "service_healthy" });
+    for (const name of ["postgres", "valkey", "clamd", "migrate", "web", "worker"]) expect(dependencies(name)).not.toHaveProperty("backup");
+  });
 });

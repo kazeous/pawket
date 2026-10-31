@@ -1,0 +1,49 @@
+#!/usr/bin/env bash
+# Restores the latest backup and archived WAL into an empty directory:
+#   pawket-restore <empty-dir> [--time <ISO-8601>]
+# With --time it recovers to that moment and then promotes. It never starts Postgres and never touches
+# an existing data directory. Used by pawket-restore-check and by the restore runbook.
+# Exit codes: 0 restored, 1 failure, 2 usage.
+set -euo pipefail
+
+usage() {
+  echo "usage: pawket-restore <empty-dir> [--time <ISO-8601>]" >&2
+  exit 2
+}
+
+[ "$#" -eq 1 ] || [ "$#" -eq 3 ] || usage
+directory=$1
+case "$directory" in /*) ;; *) usage ;; esac
+target=""
+if [ "$#" -eq 3 ]; then
+  [ "$2" = --time ] || usage
+  [[ "$3" =~ ^[0-9]{4}-[0-9]{2}-[0-9]{2}[T\ ][0-9]{2}:[0-9]{2}:[0-9]{2}(\.[0-9]{1,6})?(Z|[+-][0-9]{2}(:?[0-9]{2})?)$ ]] || usage
+  # pgBackRest picks the backup set for a time target only from this form, so normalise to UTC.
+  target=$(date -u -d "$3" '+%Y-%m-%d %H:%M:%S.%6N+00') || usage
+fi
+
+for name in PGBACKREST_REPO1_S3_BUCKET PGBACKREST_REPO1_S3_KEY PGBACKREST_REPO1_S3_KEY_SECRET PGBACKREST_REPO1_CIPHER_PASS; do
+  if [ -z "${!name:-}" ]; then
+    echo "pawket-restore: $name is not set" >&2
+    exit 1
+  fi
+done
+
+if [ -e "$directory" ]; then
+  if [ ! -d "$directory" ] || [ -n "$(ls -A "$directory")" ]; then
+    echo "pawket-restore: the target must be an empty directory" >&2
+    exit 1
+  fi
+else
+  mkdir -p -m 0700 "$directory"
+fi
+
+options=(--stanza=pawket --pg1-path="$directory")
+if [ -n "$target" ]; then
+  options+=(--type=time --target="$target" --target-action=promote)
+fi
+if ! pgbackrest "${options[@]}" restore; then
+  echo "pawket-restore: restore failed" >&2
+  exit 1
+fi
+echo "pawket-restore: restored into the target directory"

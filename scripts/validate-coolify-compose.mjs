@@ -4,11 +4,16 @@ import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
 const MARKER = "exclude_from_hc: true";
+// Long-running helpers that must not block a deploy: migrate (required, exactly one), the others at most one each.
+const EXCLUDED_SERVICES = ["migrate", "clamd", "backup", "alloy"];
 const SENSITIVE_ENVIRONMENT_VARIABLES = [
   "COMMISSION_FILES_WEB_SECRET_ACCESS_KEY",
   "COMMISSION_FILES_WORKER_SECRET_ACCESS_KEY",
   "COMMISSION_FILES_WEB_ACCESS_KEY_ID",
   "COMMISSION_FILES_WORKER_ACCESS_KEY_ID",
+  "PAWKET_BACKUP_S3_ACCESS_KEY_ID",
+  "PAWKET_BACKUP_S3_SECRET_ACCESS_KEY",
+  "PAWKET_BACKUP_CIPHER_PASS",
   "DATABASE_URL",
   "VALKEY_URL",
   "METRICS_TOKEN",
@@ -111,8 +116,8 @@ export function projectCoolifyCompose(source) {
   }
 
   for (const marker of markers) {
-    if (marker.service !== "migrate" && marker.service !== "clamd") {
-      throw new Error(`Coolify Compose ${MARKER} marker must belong to the migrate service or clamd service`);
+    if (!EXCLUDED_SERVICES.includes(marker.service)) {
+      throw new Error(`Coolify Compose ${MARKER} marker must belong to the migrate service, clamd service, backup service or alloy service`);
     }
     const expectedIndent = serviceKeyIndent(lines, marker.serviceStart, marker.serviceIndent);
     if (marker.indent !== expectedIndent) {
@@ -123,8 +128,10 @@ export function projectCoolifyCompose(source) {
   if (migrateMarkers.length !== 1) {
     throw new Error(`Coolify Compose validation requires exactly one ${MARKER} marker; found ${migrateMarkers.length} on migrate`);
   }
-  if (markers.filter((marker) => marker.service === "clamd").length > 1) {
-    throw new Error("Coolify Compose permits at most one clamd exclusion marker");
+  for (const name of EXCLUDED_SERVICES.filter((value) => value !== "migrate")) {
+    if (markers.filter((marker) => marker.service === name).length > 1) {
+      throw new Error(`Coolify Compose permits at most one ${name} exclusion marker`);
+    }
   }
   const markerIndexes = new Set(markers.map((marker) => marker.index));
   return lines

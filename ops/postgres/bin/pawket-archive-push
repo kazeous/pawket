@@ -1,0 +1,30 @@
+#!/usr/bin/env bash
+# archive_command of the postgres service: pawket-archive-push <wal-path>.
+# While PAWKET_BACKUP_MODE is disabled (the default) the segment is reported as archived without being
+# kept, so WAL never piles up. When enabled, pgBackRest pushes it asynchronously and Postgres keeps the
+# segment until that succeeds. Exit codes: 0 success or disabled no-op, 1 failure (pgBackRest's own
+# non-zero code once it runs), 2 usage.
+set -euo pipefail
+
+if [ "$#" -ne 1 ]; then
+  echo "usage: pawket-archive-push <wal-path>" >&2
+  exit 2
+fi
+
+case "${PAWKET_BACKUP_MODE:-disabled}" in
+  disabled) exit 0 ;;
+  enabled) ;;
+  *)
+    echo "pawket-archive-push: PAWKET_BACKUP_MODE must be disabled or enabled" >&2
+    exit 1
+    ;;
+esac
+
+for name in PGBACKREST_REPO1_S3_BUCKET PGBACKREST_REPO1_S3_KEY PGBACKREST_REPO1_S3_KEY_SECRET PGBACKREST_REPO1_CIPHER_PASS; do
+  if [ -z "${!name:-}" ]; then
+    echo "pawket-archive-push: $name is not set" >&2
+    exit 1
+  fi
+done
+
+exec pgbackrest --stanza=pawket archive-push "$1"

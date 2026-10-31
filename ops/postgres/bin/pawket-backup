@@ -1,0 +1,103 @@
+#!/usr/bin/env bash
+# Backup jobs for the backup service: pawket-backup <stanza-create|full|diff>.
+# stanza-create runs in either mode once the S3 settings and PGBACKREST_PG1_USER are present (the runbook
+# creates the stanza before enabling WAL archiving). full and diff do nothing while PAWKET_BACKUP_MODE is
+# disabled; when enabled they also need POSTGRES_DB (a missing setting is recorded as not_configured),
+# take the job lock shared with pawket-restore-check, run the backup and record a base_full or base_diff
+# row with the pgBackRest label.
+# Exit codes: 0 success or disabled no-op, 1 failure, 2 usage.
+set -euo pipefail
+
+stanza=pawket
+lock=/var/spool/pgbackrest/pawket-job.lock
+
+usage() {
+  echo "usage: pawket-backup <stanza-create|full|diff>" >&2
+  exit 2
+}
+
+[ "$#" -eq 1 ] || usage
+command=$1
+case "$command" in stanza-create | full | diff) ;; *) usage ;; esac
+
+mode=${PAWKET_BACKUP_MODE:-disabled}
+case "$mode" in
+  disabled | enabled) ;;
+  *)
+    echo "pawket-backup: PAWKET_BACKUP_MODE must be disabled or enabled" >&2
+    exit 1
+    ;;
+esac
+
+# Prints the first of the named settings that is empty; fails when all are present. The same settings
+# are required, and reported the same way, by pawket-restore-check.
+missing_setting() {
+  local name
+  for name in PGBACKREST_REPO1_S3_BUCKET PGBACKREST_REPO1_S3_KEY PGBACKREST_REPO1_S3_KEY_SECRET \
+    PGBACKREST_REPO1_CIPHER_PASS PGBACKREST_PG1_USER "$@"; do
+    if [ -z "${!name:-}" ]; then
+      echo "$name"
+      return 0
+    fi
+  done
+  return 1
+}
+
+now() { date -u +%Y-%m-%dT%H:%M:%S.%6NZ; }
+
+if [ "$command" = stanza-create ]; then
+  if name=$(missing_setting); then
+    echo "pawket-backup: $name is not set" >&2
+    exit 1
+  fi
+  exec 9>"$lock"
+  flock 9
+  if ! pgbackrest --stanza="$stanza" stanza-create; then
+    echo "pawket-backup: stanza-create failed" >&2
+    exit 1
+  fi
+  echo "pawket-backup: stanza $stanza is ready"
+  exit 0
+fi
+
+if [ "$mode" = disabled ]; then
+  echo "pawket-backup: backups are disabled; nothing to do"
+  exit 0
+fi
+
+kind=base_$command
+if name=$(missing_setting POSTGRES_DB); then
+  echo "pawket-backup: $name is not set" >&2
+  pawket-record-run "$kind" failed "$(now)" --failure not_configured >/dev/null ||
+    echo "pawket-backup: the failed run was not recorded" >&2
+  exit 1
+fi
+
+# Wait for any running backup or restore check; the lock is released when this process exits.
+exec 9>"$lock"
+flock 9
+started=$(now)
+
+record_failure() {
+  pawket-record-run "$kind" failed "$started" --failure backup_failed >/dev/null ||
+    echo "pawket-backup: the failed run was not recorded" >&2
+  exit 1
+}
+
+if ! pgbackrest --stanza="$stanza" --type="$command" backup; then
+  echo "pawket-backup: $command backup failed" >&2
+  record_failure
+fi
+
+# The newest backup set is the one just taken: no other backup can run while the lock is held.
+label=$(pgbackrest --stanza="$stanza" --output=json info | jq -r '.[0].backup[-1].label // empty') || label=""
+if ! [[ "$label" =~ ^[0-9]{8}-[0-9]{6}F(_[0-9]{8}-[0-9]{6}[DI])?$ ]]; then
+  echo "pawket-backup: could not read the label of the $command backup" >&2
+  record_failure
+fi
+
+if ! pawket-record-run "$kind" succeeded "$started" --label "$label" >/dev/null; then
+  echo "pawket-backup: $command backup $label succeeded but was not recorded" >&2
+  exit 1
+fi
+echo "pawket-backup: $command backup $label succeeded"

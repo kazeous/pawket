@@ -1,19 +1,62 @@
 services:
   postgres:
-    image: postgres:18-bookworm
+    # Baked pawket-postgres image (ops/postgres): PostgreSQL 18 plus pgBackRest. Its entrypoint (tini) and
+    # command (archive settings) must stay in effect, so neither is overridden here.
+    image: pawket-postgres:${SOURCE_COMMIT:?Enable SOURCE_COMMIT in Coolify}
+    build:
+      context: ./ops/postgres
     restart: unless-stopped
     environment:
       POSTGRES_DB: ${POSTGRES_DB:?Set POSTGRES_DB in Coolify}
       POSTGRES_USER: ${POSTGRES_USER:?Set POSTGRES_USER in Coolify}
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in Coolify}
+      PAWKET_BACKUP_MODE: ${PAWKET_BACKUP_MODE:-disabled}
+      # pgBackRest reads these directly. The user is the one required line: it reuses POSTGRES_USER, which Coolify already provides at build time.
+      PGBACKREST_PG1_USER: ${POSTGRES_USER:?Set POSTGRES_USER in Coolify}
+      PGBACKREST_REPO1_S3_BUCKET: ${PAWKET_BACKUP_S3_BUCKET:-}
+      PGBACKREST_REPO1_S3_KEY: ${PAWKET_BACKUP_S3_ACCESS_KEY_ID:-}
+      PGBACKREST_REPO1_S3_KEY_SECRET: ${PAWKET_BACKUP_S3_SECRET_ACCESS_KEY:-}
+      PGBACKREST_REPO1_CIPHER_PASS: ${PAWKET_BACKUP_CIPHER_PASS:-}
     volumes:
       - postgres_data:/var/lib/postgresql
+      - postgres_socket:/var/run/postgresql
+      - pgbackrest_spool:/var/spool/pgbackrest
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U \"$${POSTGRES_USER}\" -d \"$${POSTGRES_DB}\""]
       interval: 5s
       timeout: 5s
       retries: 20
       start_period: 10s
+
+  backup:
+    # Scheduler only (full, differential, monthly restore check). Excluded from the Coolify health check and
+    # nothing depends on it, so its failure cannot block a deploy; the backup alerts report it.
+    image: pawket-postgres:${SOURCE_COMMIT:?Enable SOURCE_COMMIT in Coolify}
+    build:
+      context: ./ops/postgres
+    user: postgres
+    entrypoint: ["/usr/local/bin/pawket-backup-scheduler"]
+    restart: unless-stopped
+    exclude_from_hc: true
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:?Set POSTGRES_DB in Coolify}
+      POSTGRES_USER: ${POSTGRES_USER:?Set POSTGRES_USER in Coolify}
+      APP_REVISION: ${SOURCE_COMMIT:?Enable SOURCE_COMMIT in Coolify}
+      PAWKET_BACKUP_MODE: ${PAWKET_BACKUP_MODE:-disabled}
+      # pgBackRest reads these directly. The user is the one required line: it reuses POSTGRES_USER, which Coolify already provides at build time.
+      PGBACKREST_PG1_USER: ${POSTGRES_USER:?Set POSTGRES_USER in Coolify}
+      PGBACKREST_REPO1_S3_BUCKET: ${PAWKET_BACKUP_S3_BUCKET:-}
+      PGBACKREST_REPO1_S3_KEY: ${PAWKET_BACKUP_S3_ACCESS_KEY_ID:-}
+      PGBACKREST_REPO1_S3_KEY_SECRET: ${PAWKET_BACKUP_S3_SECRET_ACCESS_KEY:-}
+      PGBACKREST_REPO1_CIPHER_PASS: ${PAWKET_BACKUP_CIPHER_PASS:-}
+    volumes:
+      - postgres_data:/var/lib/postgresql
+      - postgres_socket:/var/run/postgresql
+      - pgbackrest_spool:/var/spool/pgbackrest
+      - restore_scratch:/var/lib/pawket-restore
+    depends_on:
+      postgres:
+        condition: service_healthy
 
   valkey:
     image: valkey/valkey:9.1.1-alpine3.24
@@ -302,5 +345,8 @@ services:
 
 volumes:
   clamav_data:
+  pgbackrest_spool:
   postgres_data:
+  postgres_socket:
+  restore_scratch:
   valkey_data:
