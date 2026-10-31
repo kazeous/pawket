@@ -1,0 +1,87 @@
+// Pawket metrics agent. Scrapes web and worker over the internal network with the shared metrics token,
+// reads a few host metrics, keeps only the allowed families and remote-writes them to Grafana Cloud.
+// Settings come from the environment at runtime; see ops/runbooks/alerting.md.
+
+prometheus.exporter.unix "host" {
+  procfs_path    = "/host/proc"
+  sysfs_path     = "/host/sys"
+  rootfs_path    = "/host/root"
+  set_collectors = ["cpu", "meminfo", "loadavg", "filesystem"]
+
+  filesystem {
+    fs_types_exclude     = "^(tmpfs|overlay|squashfs|nsfs|proc|sysfs|cgroup2|devtmpfs)$"
+    mount_points_exclude = "^/(dev|proc|run|sys|var/lib/docker/.+)($|/)"
+  }
+}
+
+// The exporter labels its own targets with job "integrations/unix"; the alert rules select job "pawket-host".
+discovery.relabel "host" {
+  targets = prometheus.exporter.unix.host.targets
+
+  rule {
+    target_label = "job"
+    replacement  = "pawket-host"
+  }
+}
+
+prometheus.scrape "web" {
+  targets = [{
+    "__address__" = "web:3000",
+  }]
+  job_name        = "pawket-web"
+  metrics_path    = "/api/metrics"
+  scrape_interval = "60s"
+  scrape_timeout  = "15s"
+  forward_to      = [prometheus.relabel.allow.receiver]
+
+  authorization {
+    type        = "Bearer"
+    credentials = sys.env("METRICS_TOKEN")
+  }
+}
+
+prometheus.scrape "worker" {
+  targets = [{
+    "__address__" = "worker:9464",
+  }]
+  job_name        = "pawket-worker"
+  metrics_path    = "/metrics"
+  scrape_interval = "60s"
+  scrape_timeout  = "15s"
+  forward_to      = [prometheus.relabel.allow.receiver]
+
+  authorization {
+    type        = "Bearer"
+    credentials = sys.env("METRICS_TOKEN")
+  }
+}
+
+prometheus.scrape "host" {
+  targets         = discovery.relabel.host.output
+  job_name        = "pawket-host"
+  scrape_interval = "60s"
+  scrape_timeout  = "15s"
+  forward_to      = [prometheus.relabel.allow.receiver]
+}
+
+// Everything outside the Pawket metrics, the scrape health series and the host families is dropped here.
+prometheus.relabel "allow" {
+  forward_to = [prometheus.remote_write.grafana_cloud.receiver]
+
+  rule {
+    source_labels = ["__name__"]
+    regex         = "pawket_.+|up|node_(cpu_seconds_total|memory_MemAvailable_bytes|memory_MemTotal_bytes|load1|load5|load15|filesystem_avail_bytes|filesystem_size_bytes)"
+    action        = "keep"
+  }
+}
+
+prometheus.remote_write "grafana_cloud" {
+  endpoint {
+    url = sys.env("GRAFANA_CLOUD_PROM_URL")
+
+    basic_auth {
+      username = sys.env("GRAFANA_CLOUD_PROM_USER")
+      password = sys.env("GRAFANA_CLOUD_PROM_TOKEN")
+    }
+  }
+}

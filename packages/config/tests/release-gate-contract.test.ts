@@ -103,6 +103,7 @@ describe("release-gate workflow contract", () => {
     expect(jobBlock("arm64-images")).toContain(
       "run: docker buildx build --platform linux/arm64 --output type=cacheonly ops/postgres",
     );
+    expect(jobBlock("arm64-images")).toContain("run: docker buildx build --platform linux/arm64 --output type=cacheonly ops/alloy");
     expect(jobBlock("release-gate")).toContain(
       "needs: [checks, integration, browser, arm64-images, backup-round-trip]",
     );

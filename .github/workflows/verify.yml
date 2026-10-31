@@ -404,6 +404,9 @@ jobs:
       - name: Build pawket-postgres image for linux/arm64
         run: docker buildx build --platform linux/arm64 --output type=cacheonly ops/postgres
 
+      - name: Build pawket-alloy image for linux/arm64
+        run: docker buildx build --platform linux/arm64 --output type=cacheonly ops/alloy
+
   backup-round-trip:
     # Builds pawket-postgres and runs WAL archiving, backups, the restore check and a point-in-time
     # restore against a disposable S3 server. The script owns its containers, volumes and network.
