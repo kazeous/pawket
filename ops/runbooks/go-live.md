@@ -41,7 +41,7 @@ One line per wave 1 row of the spec triage table (`docs/plans/2026-10-30-increme
 
 Preconditions that apply before any line:
 
-- [ ] Creator applications are refused with 409 `policies_unpublished` until the owner publishes the privacy notice and the creator terms on `/admin/policies` (OS-6). The owner also publishes the community rules and the enforcement and appeals policy there. Check: a signed-in non-owner applicant sees the refusal before OS-6 and can apply after it.
+- [ ] Creator applications are refused with 409 `policies_unpublished` until the owner publishes the privacy notice and the creator terms on `/admin/policies` (OS-6). The owner also publishes the community rules and the enforcement and appeals policy there. Check (read-only, any agent): `/admin/policies` lists a published revision of all four policies. Submitting a test application is an owner action, never part of the controller's audit, because it creates production data.
 - [ ] Switch values are unchanged until the switch PR merges: in `compose.prod.yaml` all three still read `disabled`.
 
 Gate lines (spec section 9 wave 1 rows, in table order):
@@ -134,7 +134,7 @@ Findings: <id, severity P1-P4, one-line evidence>
 
 ## Switch-on and post-deploy checks
 
-Switch-on is a PR from branch `claude/i10-a5-wave-one-switches` that changes the three values in `compose.prod.yaml` for both web and worker. It merges only after the three approval entries exist. Check the diff contains only those three lines before merging. Every push is deployment-affecting.
+Switch-on is a PR from branch `claude/i10-a5-wave-one-switches` that changes the three values in `compose.prod.yaml` for both web and worker. It merges only after the three approval entries exist. Check the Compose diff contains exactly six changed lines (the three values in the web service and the same three in the worker service) and nothing else before merging; a one-sided change would run web and worker in different modes. Every push is deployment-affecting.
 
 After Coolify deploys, all read-only:
 
@@ -142,7 +142,7 @@ After Coolify deploys, all read-only:
 2. Inside the running web and worker containers, the three variables read `general_audience`, `manual_only` and `enabled`, and every commission switch, `SEPAY_INGRESS_MODE` and the retention modes still read `disabled`, `disabled` and `report_only`.
 3. Worker readiness, including the tip expiry scan. Since Task 12 the scan runs, and gates worker readiness, whenever tip payments are wired, even while `TIP_PAYMENTS_MODE` is `disabled`. Check that readiness shows the tip expiry scan healthy (a success within 3 times `TIP_EXPIRY_SCAN_INTERVAL_MS`, default 60 seconds). Metric `pawket_worker_scan_healthy{scan="tip_expiry"}` is 1. Its alert only fires while `pawket_tip_payments_enabled == 1`, so after switch-on it can fire, and before switch-on a stuck scan is visible only through worker readiness and the `tip_expiry_failed` log category.
 4. `pawket_tip_payments_enabled` is 1, and the other alerts are quiet (`PawketMetricsAbsent`, backup and WAL alerts, disk alerts).
-5. A signed-out visitor still sees only the public pages; `/admin/policies` shows the four policies published; a creator application is no longer refused with `policies_unpublished`.
+5. A signed-out visitor still sees only the public pages; `/admin/policies` shows the four policies published. Whether a creator application is accepted is confirmed by the owner in the smoke script, not here, since submitting one writes production data.
 
 If any check fails, stop and go to Rollback. Do not change settings in Coolify to diagnose.
 
