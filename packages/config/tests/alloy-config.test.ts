@@ -14,6 +14,12 @@ describe("Alloy agent configuration", () => {
     expect(config).toContain('metrics_path    = "/api/metrics"');
     expect(config).toContain('metrics_path    = "/metrics"');
     for (const job of ["pawket-web", "pawket-worker", "pawket-host"]) expect(config).toContain(`"${job}"`);
+    // The exporter's own targets carry job="integrations/unix"; without this override the host disk alerts never match.
+    const hostRelabel = config.match(/discovery\.relabel "host" \{[\s\S]*?\n\}/u)?.[0] ?? "";
+    expect(hostRelabel).toContain("targets = prometheus.exporter.unix.host.targets");
+    expect(hostRelabel).toContain('target_label = "job"');
+    expect(hostRelabel).toContain('replacement  = "pawket-host"');
+    expect(config).toContain("targets         = discovery.relabel.host.output");
     expect(config.match(/scrape_interval = "60s"/gu)).toHaveLength(3);
     expect(config.match(/credentials = sys\.env\("METRICS_TOKEN"\)/gu)).toHaveLength(2);
     expect(config).toContain(`regex         = "${KEEP}"`);
@@ -34,7 +40,8 @@ describe("Alloy agent configuration", () => {
   test("the entrypoint idles without Grafana settings and otherwise runs Alloy on loopback", () => {
     for (const name of ["GRAFANA_CLOUD_PROM_URL", "GRAFANA_CLOUD_PROM_USER", "GRAFANA_CLOUD_PROM_TOKEN"]) expect(entrypoint).toContain(name);
     expect(entrypoint).toContain("metrics forwarding not configured");
-    expect(entrypoint).toContain("exec sleep infinity");
+    expect(entrypoint).toContain("trap 'exit 0' TERM INT");
+    expect(entrypoint).toContain("sleep infinity &");
     expect(entrypoint).toContain("exec alloy run --server.http.listen-addr=127.0.0.1:12345 --storage.path=/var/lib/alloy/data /etc/alloy/config.alloy");
     expect(entrypoint).not.toMatch(/echo[^\n]*\$\{?GRAFANA_CLOUD_PROM_(TOKEN|USER|URL)/u);
   });
