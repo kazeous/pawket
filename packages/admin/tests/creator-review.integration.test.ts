@@ -35,6 +35,13 @@ const obligationId = "10000000-0000-4000-8000-000000000006";
 const proofId = "10000000-0000-4000-8000-000000000007";
 const priorApplicationId = "10000000-0000-4000-8000-000000000011";
 const priorRevisionId = "10000000-0000-4000-8000-000000000012";
+const privacyPolicyRevisionId = "10000000-0000-4000-8000-000000000021";
+const creatorTermsPolicyRevisionId = "10000000-0000-4000-8000-000000000022";
+const attestationVersions: Record<string, string> = {
+  ...CREATOR_APPLICATION_ATTESTATION_VERSIONS,
+  privacy: `policy-revision:${privacyPolicyRevisionId}`,
+  creator_terms: `policy-revision:${creatorTermsPolicyRevisionId}`,
+};
 const keyring = createEncryptionKeyring({
   activeKeyId: "test-v1",
   keys: { "test-v1": Uint8Array.from({ length: 32 }, (_, index) => index + 1) },
@@ -80,9 +87,13 @@ async function seedSubmittedApplication(): Promise<void> {
       'general_audience_only', ${accountVersionId}, 23, '2026-08-25', null, ${at}, ${at}
     )
   `;
-  for (const [type, policyVersion] of Object.entries(
-    CREATOR_APPLICATION_ATTESTATION_VERSIONS,
-  )) {
+  for (const [kind, id] of [["privacy", privacyPolicyRevisionId], ["creator_terms", creatorTermsPolicyRevisionId]]) {
+    await client`
+      insert into trust_policy_revisions (id, kind, revision_number, document, approval_kind, checksum, source, effective_at, created_at)
+      values (${id!}, ${kind!}, 1, 'Synthetic platform policy', 'synthetic', ${`sha256:${"a".repeat(64)}`}, 'synthetic-review', ${at}, ${at})
+    `;
+  }
+  for (const [type, policyVersion] of Object.entries(attestationVersions)) {
     await client`
       insert into creator_application_attestations (id, revision_id, type, policy_version, accepted_at, actor_user_id)
       values (${randomUUID()}, ${revisionId}, ${type}, ${policyVersion}, ${at}, 'review-artist')
@@ -306,6 +317,30 @@ describe("owner creator review", () => {
     expect(facts).toEqual({ state: "under_review", decisions: 0, capabilities: 0 });
   });
 
+  test("approval requires each platform policy acceptance to point at a published revision of its own kind", async () => {
+    // Break caught: approving an applicant whose privacy or creator-terms acceptance names no published text.
+    type Factory = { createCreatorReviewService(input: Record<string, unknown>): { claim(input: Record<string, unknown>): Promise<{ version: number }>; decide(input: Record<string, unknown>): Promise<unknown> } };
+    const service = (admin as unknown as Factory).createCreatorReviewService({ db, keyring, commandFingerprintKey: Uint8Array.from({ length: 32 }, (_, index) => index + 1), now: () => now, consumeStepUpProof: async () => true, catalogCapabilityTransition: noCatalogCapabilityTransition });
+    const claim = await service.claim({ ownerUserId: "review-owner", ownerSessionId: "owner-session", applicationId, expectedVersion: 2, requestId: "policy-claim" });
+    const decide = (key: string) => service.decide({ ownerUserId: "review-owner", ownerSessionId: "owner-session", stepUpProofId: proofId, applicationId, revisionId, expectedVersion: claim.version, idempotencyKey: key, requestId: key, action: "approve", reasonCode: "other", applicantExplanation: "Approved." });
+    // Submitted evidence is immutable; lift the guard only to shape the legacy and forged rows under test.
+    const setVersion = async (type: string, policyVersion: string) => {
+      await client.unsafe("alter table creator_application_attestations disable trigger creator_application_attestations_immutable");
+      try { await client`update creator_application_attestations set policy_version = ${policyVersion} where revision_id = ${revisionId} and type = ${type}`; }
+      finally { await client.unsafe("alter table creator_application_attestations enable trigger creator_application_attestations_immutable"); }
+    };
+    for (const [index, [type, policyVersion]] of ([["privacy", "privacy-v1"], ["creator_terms", "creator-terms-v1"],
+      ["creator_terms", `policy-revision:${privacyPolicyRevisionId}`], ["privacy", `policy-revision:${randomUUID()}`],
+      ["privacy", `policy-revision:${privacyPolicyRevisionId}0`], ["dob_truthfulness", `policy-revision:${privacyPolicyRevisionId}`]] as const).entries()) {
+      await setVersion(type, policyVersion);
+      await expect(decide(`policy-refused-${index}`)).rejects.toMatchObject({ code: "attestations_invalid" });
+      await setVersion(type, attestationVersions[type]!);
+    }
+    const [facts] = await client<{ state: string; decisions: number }[]>`select (select state from creator_applications where id = ${applicationId}) as state, (select count(*)::int from creator_application_decisions where application_id = ${applicationId}) as decisions`;
+    expect(facts).toEqual({ state: "under_review", decisions: 0 });
+    await expect(decide("policy-bound-approval")).resolves.toEqual({ state: "approved" });
+  });
+
   test("serializes conflicting decisions and reopens rejected history as a compensating action", async () => {
     type Factory = { createCreatorReviewService(input: Record<string, unknown>): { claim(input: Record<string, unknown>): Promise<{ version: number }>; decide(input: Record<string, unknown>): Promise<{ state: string }> } };
     const service = (admin as unknown as Factory).createCreatorReviewService({ db, keyring, commandFingerprintKey: Uint8Array.from({ length: 32 }, (_, index) => index + 1), now: () => now, consumeStepUpProof: async () => true, catalogCapabilityTransition: noCatalogCapabilityTransition });
@@ -415,7 +450,7 @@ describe("owner creator review", () => {
     ]);
     expect(detail).toHaveProperty("attestations");
     expect(detail.attestations).toEqual(expect.arrayContaining([
-      expect.objectContaining({ type: "creator_terms", policyVersion: "creator-terms-v1" }),
+      expect.objectContaining({ type: "creator_terms", policyVersion: `policy-revision:${creatorTermsPolicyRevisionId}` }),
       expect.objectContaining({ type: "dob_truthfulness", policyVersion: "creator-dob-warning-v1" }),
     ]));
     expect(JSON.stringify(detail)).not.toContain("001234567890");

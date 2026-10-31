@@ -264,8 +264,12 @@ export default function CreatorApplyPage() {
         ...accepted,
       });
       setMessage("Đã gửi hồ sơ.");
-    } catch {
-      setMessage("Chưa thể gửi hồ sơ. Vui lòng hoàn tất các xác nhận và thông tin bắt buộc.");
+    } catch (error) {
+      setMessage(
+        error instanceof Error && error.message === "policies_unpublished"
+          ? "Pawket chưa công bố đủ chính sách cho nghệ sĩ. Vui lòng thử lại sau."
+          : "Chưa thể gửi hồ sơ. Vui lòng hoàn tất các xác nhận và thông tin bắt buộc.",
+      );
     }
   };
 
@@ -536,7 +540,11 @@ export default function CreatorApplyPage() {
                 setAccepted({ ...accepted, creatorTermsAccepted: event.target.checked })
               }
             />{" "}
-            Tôi đồng ý Điều khoản dành cho nhà sáng tạo v1.
+            Tôi đồng ý{" "}
+            <a href="/help#policy-creator_terms" target="_blank" rel="noopener noreferrer" className="underline">
+              Điều khoản dành cho nghệ sĩ
+            </a>
+            .
           </label>
           <label>
             <input
@@ -547,7 +555,11 @@ export default function CreatorApplyPage() {
                 setAccepted({ ...accepted, privacyAccepted: event.target.checked })
               }
             />{" "}
-            Tôi đồng ý Chính sách quyền riêng tư v1.
+            Tôi đồng ý{" "}
+            <a href="/help#policy-privacy" target="_blank" rel="noopener noreferrer" className="underline">
+              Chính sách quyền riêng tư
+            </a>
+            .
           </label>
         </section>
         <div className="button-row" id="review-submit">

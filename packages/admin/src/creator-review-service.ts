@@ -18,24 +18,28 @@ import {
   paymentsVerificationDepositChallenges,
   paymentsVerificationDepositRefundObligations,
   trustPenalties,
+  trustPolicyRevisions,
   type PawketDatabase,
   type PawketTransaction,
 } from "@pawket/database";
 import {
   CREATOR_APPLICATION_ATTESTATION_VERSIONS,
+  CREATOR_APPLICATION_POLICY_ATTESTATION_TYPES,
+  parseCreatorPolicyRevisionVersion,
   recordCreatorCapabilityChange,
   rejectionCooldownUntil,
 } from "@pawket/identity";
 import { createLookupHmac, decryptSensitiveField, type EncryptionEnvelope, type EncryptionKeyring } from "@pawket/security";
-import { and, asc, desc, eq, gt, isNotNull, isNull, lte, or, sql } from "drizzle-orm";
+import { and, asc, desc, eq, gt, inArray, isNotNull, isNull, lte, or, sql } from "drizzle-orm";
 
 import type { CatalogCapabilityTransitionPort } from "./creator-publication-port.js";
 
 const CLAIM_LEASE_MS = 15 * 60_000;
 const IDEMPOTENCY_LIFETIME_MS = 24 * 60 * 60_000;
-const requiredAttestations = new Map(
+const fixedAttestations = new Map<string, string>(
   Object.entries(CREATOR_APPLICATION_ATTESTATION_VERSIONS),
 );
+const policyAttestationTypes = new Set<string>(CREATOR_APPLICATION_POLICY_ATTESTATION_TYPES);
 const reasonCodes = new Set([
   "portfolio_insufficient",
   "portfolio_control_unclear",
@@ -126,7 +130,15 @@ async function revalidateApproval(tx: PawketTransaction, application: typeof cre
   policy(revision.applicantEmail === user.email, "email_changed");
   policy(revision.proposedReceivingAccountId, "missing_receiving_account");
   const attestations = await tx.select({ type: creatorApplicationAttestations.type, policyVersion: creatorApplicationAttestations.policyVersion }).from(creatorApplicationAttestations).where(eq(creatorApplicationAttestations.revisionId, revision.id)).for("update");
-  policy(attestations.length === requiredAttestations.size && attestations.every((item) => requiredAttestations.get(item.type) === item.policyVersion), "attestations_invalid");
+  policy(attestations.length === fixedAttestations.size + policyAttestationTypes.size && attestations.every((item) => fixedAttestations.has(item.type)
+    ? fixedAttestations.get(item.type) === item.policyVersion
+    : policyAttestationTypes.has(item.type) && parseCreatorPolicyRevisionVersion(item.policyVersion) !== null), "attestations_invalid");
+  // Each platform policy acceptance must name a published revision of the same kind.
+  const accepted = attestations.filter((item) => policyAttestationTypes.has(item.type))
+    .map((item) => ({ kind: item.type, revisionId: parseCreatorPolicyRevisionVersion(item.policyVersion)! }));
+  const published = await tx.select({ id: trustPolicyRevisions.id, kind: trustPolicyRevisions.kind }).from(trustPolicyRevisions)
+    .where(inArray(trustPolicyRevisions.id, accepted.map((item) => item.revisionId)));
+  policy(accepted.every((item) => published.some((row) => row.id === item.revisionId && row.kind === item.kind)), "attestations_invalid");
   const [account] = await tx.select().from(paymentsReceivingAccountOnboarding).where(and(eq(paymentsReceivingAccountOnboarding.id, revision.proposedReceivingAccountId), eq(paymentsReceivingAccountOnboarding.applicantUserId, application.userId), isNull(paymentsReceivingAccountOnboarding.retiredAt), isNull(paymentsReceivingAccountOnboarding.minimizedAt), isNotNull(paymentsReceivingAccountOnboarding.accountNumberEnvelope), isNotNull(paymentsReceivingAccountOnboarding.accountHolderLabelEnvelope))).limit(1).for("update");
   const proofAge = account?.proofVerifiedAt ? at.getTime() - account.proofVerifiedAt.getTime() : null;
   policy(account && account.proofState === "verified" && proofAge !== null && proofAge >= 0 && proofAge <= 30 * 24 * 60 * 60_000, "proof_expired");

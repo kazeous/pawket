@@ -34,6 +34,11 @@ const keyring = createEncryptionKeyring({
 const commandFingerprintKey = Uint8Array.from({ length: 32 }, (_, index) => index + 101);
 const receivingAccountReferences =
   identity.createCanonicalCreatorReceivingAccountReferenceValidator();
+const policyReferences = {
+  async readCurrentRevisionIds() {
+    return { privacy: "6f1c1d1e-8a4b-4c55-9d2e-2b1f0c3a4d01", creatorTerms: "6f1c1d1e-8a4b-4c55-9d2e-2b1f0c3a4d02" };
+  },
+};
 
 async function migrate(filename: string): Promise<void> {
   const migration = await readFile(new URL(filename, migrationsDirectory), "utf8");
@@ -80,7 +85,7 @@ const completeDraft = {
 
 function service() {
   expect(typeof creatorExports.createCreatorApplicationService).toBe("function");
-  return creatorExports.createCreatorApplicationService!({ db, keyring, commandFingerprintKey, receivingAccountReferences, idFactory: randomUUID, now: () => now });
+  return creatorExports.createCreatorApplicationService!({ db, keyring, commandFingerprintKey, receivingAccountReferences, policyReferences, idFactory: randomUUID, now: () => now });
 }
 
 describe("creator application repository", () => {

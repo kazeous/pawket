@@ -27,14 +27,18 @@ import {
   rejectionCooldownUntil,
   validateCreatorPortfolioUrls,
 } from "./creator-application-policy.js";
+import {
+  creatorPolicyRevisionVersion,
+  parseCreatorPolicyRevisionVersion,
+  type CreatorPolicyReferencePort,
+} from "./creator-policy-reference.js";
 import type { CreatorReceivingAccountReferencePort } from "./creator-receiving-account-reference.js";
 
+/** Fixed attestation versions; privacy and creator_terms bind to a published policy revision instead. */
 export const CREATOR_APPLICATION_ATTESTATION_VERSIONS = {
   dob_truthfulness: "creator-dob-warning-v1",
   portfolio_rights: "creator-portfolio-rights-v1",
   truthful_information: "creator-truthful-information-v1",
-  creator_terms: "creator-terms-v1",
-  privacy: "privacy-v1",
 } as const;
 
 type Draft = {
@@ -85,6 +89,7 @@ type CreatorApplicationServiceInput = {
   keyring: EncryptionKeyring;
   commandFingerprintKey: Uint8Array;
   receivingAccountReferences: CreatorReceivingAccountReferencePort;
+  policyReferences: CreatorPolicyReferencePort;
   idFactory?: () => string;
   now?: () => Date;
 };
@@ -575,6 +580,16 @@ export function createCreatorApplicationService(input: CreatorApplicationService
               commandInput.privacyAccepted,
             "missing_attestation",
           );
+          // Read before any write so a refusal leaves no revision or attestation rows behind.
+          const policies = await input.policyReferences.readCurrentRevisionIds(tx);
+          policy(policies.privacy !== null && policies.creatorTerms !== null, "policies_unpublished");
+          const policyVersions = {
+            privacy: creatorPolicyRevisionVersion(policies.privacy),
+            creator_terms: creatorPolicyRevisionVersion(policies.creatorTerms),
+          };
+          if (!Object.values(policyVersions).every((value) => parseCreatorPolicyRevisionVersion(value))) {
+            throw new Error("Creator policy reference returned an invalid revision");
+          }
 
           const snapshot = normalizeDraft(commandInput);
           await approvedReceivingAccountReference(
@@ -649,9 +664,10 @@ export function createCreatorApplicationService(input: CreatorApplicationService
             });
           }
 
-          for (const [type, policyVersion] of Object.entries(
-            CREATOR_APPLICATION_ATTESTATION_VERSIONS,
-          )) {
+          for (const [type, policyVersion] of Object.entries({
+            ...CREATOR_APPLICATION_ATTESTATION_VERSIONS,
+            ...policyVersions,
+          })) {
             await tx.insert(creatorApplicationAttestations).values({
               id: id(),
               revisionId,

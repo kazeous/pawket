@@ -36,6 +36,21 @@ test("party appeal review labels the appealed measure and preserves the statemen
     expect(Array.from(node.querySelectorAll("dd"), (field) => field.textContent)[1]).toBe("reporting");
   } finally { await act(async () => root.unmount()); node.remove(); vi.unstubAllGlobals(); vi.restoreAllMocks(); }
 });
+test.each([
+  [{ kind: "privacy", expectedRevisionNumber: 0, document: "privacy" }, "Chính sách quyền riêng tư"],
+  [{ kind: "creator_terms", expectedRevisionNumber: 0, document: "creator_terms" }, "Điều khoản dành cho nghệ sĩ"],
+  [{ action: "penalty", subjectUserId: "creator", kind: "warning", reasonCategory: "privacy", explanation: "privacy" }, "Quyền riêng tư"],
+] as const)("owner policy and penalty reviews keep separate privacy labels", async (body, label) => {
+  const node = document.createElement("div"); document.body.append(node); const root = createRoot(node); vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
+  vi.stubGlobal("fetch", vi.fn(async () => Response.json({ title: "Xuất bản chính sách", body: JSON.stringify(body), ready: true, returnPath: "/admin/policies", expiresAt: "2026-10-20T00:00:00.000Z" })));
+  try {
+    await act(async () => root.render(createElement(CommandReview, { id: "synthetic", accountPortalUrl: "https://example.invalid" })));
+    const values = Array.from(node.querySelectorAll("dd"), (field) => field.textContent);
+    expect(values).toContain(label);
+    // Free text is never translated.
+    expect(values).toContain("explanation" in body ? body.explanation : body.document);
+  } finally { await act(async () => root.unmount()); node.remove(); vi.unstubAllGlobals(); vi.restoreAllMocks(); }
+});
 test("owner penalty review retains its target scope and hide identifier label", async () => {
   const node = document.createElement("div"); document.body.append(node); const root = createRoot(node); vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
   vi.stubGlobal("fetch", vi.fn(async () => Response.json({ title: "Xử lý vụ việc", body: JSON.stringify({ action: "restore", target: "account", hideId: "synthetic-hide" }), ready: true, returnPath: "/admin/cases/synthetic", expiresAt: "2026-10-20T00:00:00.000Z" })));

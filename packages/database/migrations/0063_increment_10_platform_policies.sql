@@ -1,0 +1,4 @@
+ALTER TABLE "trust_policy_current" DROP CONSTRAINT "trust_policy_current_kind_check";--> statement-breakpoint
+ALTER TABLE "trust_policy_revisions" DROP CONSTRAINT "trust_policy_revisions_kind_check";--> statement-breakpoint
+ALTER TABLE "trust_policy_current" ADD CONSTRAINT "trust_policy_current_kind_check" CHECK ("trust_policy_current"."kind" in ('community_rules', 'enforcement_appeals', 'privacy', 'creator_terms'));--> statement-breakpoint
+ALTER TABLE "trust_policy_revisions" ADD CONSTRAINT "trust_policy_revisions_kind_check" CHECK ("trust_policy_revisions"."kind" in ('community_rules', 'enforcement_appeals', 'privacy', 'creator_terms'));

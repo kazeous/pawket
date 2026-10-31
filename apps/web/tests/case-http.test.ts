@@ -47,11 +47,27 @@ test("public-report penalty uses a server-bound source and fresh action; policy 
 test("disabled enforcement refuses trust routes before proof or mutation but preserves Stage A", async () => {
   const s = setup(); const penalties = { apply: vi.fn(), lift: vi.fn(), listActive: vi.fn() }; const policies = { publish: vi.fn(), readCurrent: vi.fn() };
   const http = createCaseHttpHandlers({ ...s.input, enforcementMode: "disabled", penalties, policies });
-  for (const response of [await http.queue(request("cases?kind=report")), await http.queue(request("cases?kind=appeal")), await http.penalties(request("penalties")), await http.liftPenalty(request(`penalties/${fileId}/lift`, "POST", { reason: "Reason" }), fileId), await http.publishPolicy(request("policies", "POST", {})), await http.publicReportPenalty(request(`content-reports/${fileId}/penalty`, "POST", {}), fileId), await http.action(request(`cases/${caseId}/actions`, "POST", { action: "penalty", subjectUserId: "creator", kind: "warning", reasonCategory: "other", explanation: "Reason" }), caseId)]) {
+  for (const response of [await http.queue(request("cases?kind=report")), await http.queue(request("cases?kind=appeal")), await http.penalties(request("penalties")), await http.liftPenalty(request(`penalties/${fileId}/lift`, "POST", { reason: "Reason" }), fileId),await http.publicReportPenalty(request(`content-reports/${fileId}/penalty`, "POST", {}), fileId), await http.action(request(`cases/${caseId}/actions`, "POST", { action: "penalty", subjectUserId: "creator", kind: "warning", reasonCategory: "other", explanation: "Reason" }), caseId)]) {
     expect(response.status).toBe(503); expect(await response.json()).toEqual({ code: "enforcement_disabled" });
   }
   expect(s.input.issueOwnerStepUpProof).not.toHaveBeenCalled(); expect(policies.publish).not.toHaveBeenCalled(); expect(penalties.apply).not.toHaveBeenCalled(); expect(penalties.lift).not.toHaveBeenCalled(); expect(penalties.listActive).not.toHaveBeenCalled();
   expect((await http.detail(request(`cases/${caseId}`), caseId)).status).toBe(200);
+});
+test("policies publish while TRUST_ENFORCEMENT_MODE is disabled", async () => {
+  // Wave 1 publishes every platform policy before enforcement is switched on.
+  const s = setup(); const policies = { publish: vi.fn(async () => ({ revisionId: fileId, revisionNumber: 1 })), readCurrent: vi.fn(async () => null) };
+  const http = createCaseHttpHandlers({ ...s.input, enforcementMode: "disabled", policies });
+  const listed = await http.policies(request("policies"));
+  expect(listed.status).toBe(200);
+  expect((await listed.json()).policies).toEqual(["community_rules", "enforcement_appeals", "privacy", "creator_terms"].map((kind) => ({ kind, current: null })));
+  for (const kind of ["community_rules", "enforcement_appeals", "privacy", "creator_terms"]) {
+    const response = await http.publishPolicy(request("policies", "POST", { kind, expectedRevisionNumber: 0, document: "Văn bản tổng hợp" }));
+    expect(response.status).toBe(200); expect(await response.json()).toEqual({ revisionId: fileId, revisionNumber: 1 });
+    expect(policies.publish).toHaveBeenLastCalledWith(expect.objectContaining({ kind, expectedRevisionNumber: 0, owner }));
+  }
+  expect(s.input.issueOwnerStepUpProof).toHaveBeenCalledTimes(4);
+  expect(s.input.issueOwnerStepUpProof).toHaveBeenCalledWith(expect.objectContaining({ actionClass: "owner.trust_policy_publish" }));
+  expect((await http.publishPolicy(request("policies", "POST", { kind: "unknown", expectedRevisionNumber: 0, document: "Văn bản" }))).status).toBe(400);
 });
 test.each(["use_penalty", "duplicate", "resolution_disabled"] as const)("case HTTP preserves readable enforcement error %s", async (code) => {
   const s = setup(); const penalties = { apply: vi.fn().mockRejectedValue(new TrustEnforcementError(code)), lift: vi.fn(), listActive: vi.fn() };
