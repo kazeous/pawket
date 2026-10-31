@@ -21,6 +21,7 @@ import {
   createCanonicalCreatorReceivingAccountReferenceValidator,
   createCreatorApplicationHttpHandlers,
   createCreatorApplicationService as createRawCreatorApplicationService,
+  type CreatorPolicyReferencePort,
 } from "../src/index.js";
 
 const databaseUrl = process.env.TEST_DATABASE_URL;
@@ -39,13 +40,21 @@ const canonicalReceivingAccountReferences =
   createCanonicalCreatorReceivingAccountReferenceValidator();
 
 type CreatorServiceInput = Parameters<typeof createRawCreatorApplicationService>[0];
+const privacyRevisionId = "6f1c1d1e-8a4b-4c55-9d2e-2b1f0c3a4d01";
+const creatorTermsRevisionId = "6f1c1d1e-8a4b-4c55-9d2e-2b1f0c3a4d02";
+const publishedPolicies: CreatorPolicyReferencePort = {
+  async readCurrentRevisionIds() {
+    return { privacy: privacyRevisionId, creatorTerms: creatorTermsRevisionId };
+  },
+};
 
 function createCreatorApplicationService(
-  input: Omit<CreatorServiceInput, "receivingAccountReferences"> &
-    Partial<Pick<CreatorServiceInput, "receivingAccountReferences">>,
+  input: Omit<CreatorServiceInput, "receivingAccountReferences" | "policyReferences"> &
+    Partial<Pick<CreatorServiceInput, "receivingAccountReferences" | "policyReferences">>,
 ) {
   return createRawCreatorApplicationService({
     receivingAccountReferences: canonicalReceivingAccountReferences,
+    policyReferences: publishedPolicies,
     ...input,
   });
 }
@@ -614,15 +623,78 @@ describe("creator application acceptance", () => {
         .map(({ type, policyVersion }) => [type, policyVersion])
         .sort(([left], [right]) => left!.localeCompare(right!)),
     ).toEqual([
-      ["creator_terms", "creator-terms-v1"],
+      ["creator_terms", `policy-revision:${creatorTermsRevisionId}`],
       ["dob_truthfulness", "creator-dob-warning-v1"],
       ["portfolio_rights", "creator-portfolio-rights-v1"],
-      ["privacy", "privacy-v1"],
+      ["privacy", `policy-revision:${privacyRevisionId}`],
       ["truthful_information", "creator-truthful-information-v1"],
     ]);
     expect(attestations).toHaveLength(5);
     expect(attestations.every((row) => row.acceptedAt.getTime() === submittedAt.getTime())).toBe(true);
     expect(attestations.every((row) => row.actorUserId === userId)).toBe(true);
+  });
+
+  test("submit refuses with policies_unpublished when privacy or creator terms is unpublished", async () => {
+    // Break caught: recording an acceptance of a platform policy that Pawket has not published.
+    const at = new Date("2026-10-31T03:00:00.000Z");
+    for (const [label, unpublished] of [
+      ["privacy", { privacy: null, creatorTerms: creatorTermsRevisionId }],
+      ["creator-terms", { privacy: privacyRevisionId, creatorTerms: null }],
+    ] as const) {
+      const userId = `unpublished-${label}-user`;
+      await createUser(userId);
+      const policyReferences: CreatorPolicyReferencePort = { readCurrentRevisionIds: async () => unpublished };
+      const applications = createCreatorApplicationService({ db, keyring, commandFingerprintKey, now: () => at, policyReferences });
+      const draft = (await applications.saveDraft({ userId, idempotencyKey: `unpublished-${label}-draft`, ...completeDraft })) as { id: string; version: number };
+      const command = { userId, expectedVersion: draft.version, ...completeDraft, ...completeAttestations };
+      await expect(applications.submit({ ...command, idempotencyKey: `unpublished-${label}-submit` }))
+        .rejects.toMatchObject({ reason: "policies_unpublished" });
+      const [application] = await db.select().from(creatorApplications).where(eq(creatorApplications.id, draft.id));
+      expect(application).toMatchObject({ state: "draft", version: draft.version });
+      const revisions = await db.select().from(creatorApplicationRevisions).where(eq(creatorApplicationRevisions.applicationId, draft.id));
+      expect(revisions).toHaveLength(1); expect(revisions[0]!.submittedAt).toBeNull();
+      expect(await db.select().from(creatorApplicationAttestations).where(eq(creatorApplicationAttestations.revisionId, revisions[0]!.id))).toEqual([]);
+
+      // A changes-requested resubmission would fork a new revision; the refusal must not write it either.
+      const submitted = (await createCreatorApplicationService({ db, keyring, commandFingerprintKey, now: () => at })
+        .submit({ ...command, idempotencyKey: `published-${label}-submit` })) as { version: number; revision: { id: string } };
+      await db.update(creatorApplications).set({ state: "changes_requested", version: submitted.version + 1 }).where(eq(creatorApplications.id, draft.id));
+      await expect(applications.submit({ ...command, expectedVersion: submitted.version + 1, idempotencyKey: `unpublished-${label}-resubmit` }))
+        .rejects.toMatchObject({ reason: "policies_unpublished" });
+      const afterRevisions = await db.select({ id: creatorApplicationRevisions.id }).from(creatorApplicationRevisions)
+        .where(eq(creatorApplicationRevisions.applicationId, draft.id));
+      expect(afterRevisions).toEqual([{ id: submitted.revision.id }]);
+      expect(await db.select().from(creatorApplicationAttestations).where(eq(creatorApplicationAttestations.revisionId, submitted.revision.id))).toHaveLength(5);
+    }
+  });
+
+  test("submit records policy-revision:<id> for privacy and creator_terms", async () => {
+    // Break caught: binding the applicant's acceptance to a fixed label instead of the published revision.
+    const userId = "policy-revision-user";
+    await createUser(userId);
+    const privacy = randomUUID(); const creatorTerms = randomUUID(); const transactions: unknown[] = [];
+    const policyReferences: CreatorPolicyReferencePort = {
+      async readCurrentRevisionIds(tx) { transactions.push(tx); return { privacy, creatorTerms }; },
+    };
+    const applications = createCreatorApplicationService({ db, keyring, commandFingerprintKey, now: () => new Date("2026-10-31T03:00:00.000Z"), policyReferences });
+    const draft = (await applications.saveDraft({ userId, idempotencyKey: "policy-revision-draft", ...completeDraft })) as { version: number };
+    expect(transactions).toEqual([]);
+    // A client-chosen version is ignored; only the server-read revision is stored.
+    const clientControlledSubmission = {
+      userId, idempotencyKey: "policy-revision-submit", expectedVersion: draft.version, ...completeDraft, ...completeAttestations,
+      privacyPolicyVersion: `policy-revision:${randomUUID()}`,
+    };
+    const submitted = (await applications.submit(clientControlledSubmission)) as { revision: { id: string } };
+    expect(transactions).toHaveLength(1); expect(transactions[0]).not.toBe(db);
+    const rows = await db.select({ type: creatorApplicationAttestations.type, policyVersion: creatorApplicationAttestations.policyVersion })
+      .from(creatorApplicationAttestations).where(eq(creatorApplicationAttestations.revisionId, submitted.revision.id));
+    expect(Object.fromEntries(rows.map((row) => [row.type, row.policyVersion]))).toEqual({
+      dob_truthfulness: "creator-dob-warning-v1",
+      portfolio_rights: "creator-portfolio-rights-v1",
+      truthful_information: "creator-truthful-information-v1",
+      privacy: `policy-revision:${privacy}`,
+      creator_terms: `policy-revision:${creatorTerms}`,
+    });
   });
 
   test("unrelated applicants cannot infer another application and own reads remain minimized", async () => {

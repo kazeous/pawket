@@ -1465,15 +1465,23 @@ describe("worker shutdown", () => {
     await vi.advanceTimersByTimeAsync(10_000); expect(expireTipIntents).toHaveBeenCalledTimes(2);
   });
 
-  test("tip expiry remains inert when disabled and rejects invalid bounds before startup", async () => {
-    vi.useFakeTimers(); const doubles = runtimeDoubles(); const expireTipIntents = vi.fn(); const healthState = createWorkerHealthState();
+  test("tip expiry keeps running when tips are disabled, with the enabled metric still off, and rejects invalid bounds before startup", async () => {
+    vi.useFakeTimers(); const doubles = runtimeDoubles(); const expireTipIntents = vi.fn().mockResolvedValue({ scanned: 0, expired: 0 }); const healthState = createWorkerHealthState();
     const options = { databaseUrl: "postgresql://unused:unused@127.0.0.1:5432/unused", valkeyUrl: "redis://127.0.0.1:6379/15", concurrency: 1, batchSize: 10, leaseMs: 30_000,
-      signalSource: doubles.signalSource, healthState, logger: { info: vi.fn(), error: vi.fn() }, dependencies: { ...doubles.dependencies, expireTipIntents },
+      signalSource: doubles.signalSource, healthState, logger: { info: vi.fn(), error: vi.fn() }, revision: "synthetic-worker-revision", dependencies: { ...doubles.dependencies, expireTipIntents },
       tipPayments: { mode: "disabled" as const, batchSize: 25, scanIntervalMs: 5_000, tips: { expireTip: vi.fn() } } };
     await expect(startWorker({ ...options, tipPayments: { ...options.tipPayments, batchSize: 501 } })).rejects.toThrow("Invalid tip expiry configuration"); expect(doubles.acquisitions).toHaveLength(0);
     const handle = await startWorker(options);
-    try { await vi.advanceTimersByTimeAsync(10_000); expect(expireTipIntents).not.toHaveBeenCalled(); expect(healthState.tipExpiryConfigured).toBe(false); }
-    finally { await handle.stop(); }
+    try {
+      await vi.advanceTimersByTimeAsync(0); expect(expireTipIntents).toHaveBeenCalledTimes(1);
+      expect(expireTipIntents.mock.calls[0]?.[0]).toMatchObject({ paymentsMode: "disabled", batchSize: 25, applicationRevision: "synthetic-worker-revision" });
+      await vi.advanceTimersByTimeAsync(5_000); expect(expireTipIntents).toHaveBeenCalledTimes(2);
+      expect(healthState.tipExpiryConfigured).toBe(true); expect(healthState.tipExpiryMaximumAgeMs).toBe(15_000); expect(healthState.lastTipExpiryScanSucceededAt).not.toBeNull();
+      expect(healthState.sepayStatus).toBe("disabled");
+      const metrics = await metricsRegistry.metrics();
+      expect(metrics).toContain("pawket_tip_payments_enabled 0");
+      expect(metrics).toMatch(/pawket_worker_scan_healthy\{scan="tip_expiry"[^}]*\} 1/u);
+    } finally { await handle.stop(); }
   });
 
   test("one shared SePay recovery runs for commission while tip payments are disabled", async () => {
@@ -1483,10 +1491,10 @@ describe("worker shutdown", () => {
       tipPayments: { mode: "disabled", batchSize: 25, scanIntervalMs: 5_000, tips: { expireTip: vi.fn() } },
       sepay: { environment: "test", mode: "disabled", commissionMode: "sepay_optional", providerContractReady: false, batchSize: 5, scanIntervalMs: 5_000,
         createService: () => ({ recoverDue, processInbox: vi.fn() }) },
-      dependencies: { ...doubles.dependencies, readSePayBacklog: vi.fn().mockResolvedValue({ pending: 0, reviewRequired: 0, oldestAgeSeconds: 0 }) } });
+      dependencies: { ...doubles.dependencies, expireTipIntents: vi.fn().mockResolvedValue({ scanned: 0, expired: 0 }), readSePayBacklog: vi.fn().mockResolvedValue({ pending: 0, reviewRequired: 0, oldestAgeSeconds: 0 }) } });
     try {
       await vi.advanceTimersByTimeAsync(0); expect(recoverDue).toHaveBeenCalledTimes(1);
-      expect(state).toMatchObject({ tipExpiryConfigured: false, sepayRecoveryConfigured: true, sepayStatus: "contract_pending" });
+      expect(state).toMatchObject({ tipExpiryConfigured: true, sepayRecoveryConfigured: true, sepayStatus: "contract_pending" });
       await vi.advanceTimersByTimeAsync(5_000); expect(recoverDue).toHaveBeenCalledTimes(2);
     } finally { await handle.stop(); }
   });

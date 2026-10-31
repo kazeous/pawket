@@ -23,4 +23,17 @@ describe("creator application HTTP boundary", () => {
     expect(response.status).toBe(200);
     expect(await response.json()).toEqual({ application: detail });
   });
+
+  test("an unpublished platform policy is a readable conflict while other policy refusals stay generic", async () => {
+    // Break caught: hiding the reason an applicant cannot submit, or leaking other policy reasons.
+    let reason = "policies_unpublished";
+    const reject = async () => { throw new identity.CreatorApplicationPolicyError(reason); };
+    const handlers = api.createCreatorApplicationHttpHandlers!({ trustedOrigins: [origin], authenticate: async () => ({ userId: "artist-1" }), service: { saveDraft: reject, submit: reject, withdraw: reject, getForApplicant: async () => detail } });
+    const submit = () => handlers.submit(new Request(`${origin}/api/v1/creator-application/submit`, { method: "POST", headers: { origin, "content-type": "application/json", "idempotency-key": "submit-1", "if-match": "1" }, body: "{}" }));
+    const refused = await submit();
+    expect(refused.status).toBe(409); expect(await refused.json()).toEqual({ code: "policies_unpublished" });
+    reason = "underage";
+    const generic = await submit();
+    expect(generic.status).toBe(422); expect(await generic.json()).toEqual({ code: "POLICY_REJECTED" });
+  });
 });

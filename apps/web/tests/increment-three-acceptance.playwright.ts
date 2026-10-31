@@ -530,7 +530,8 @@ async function verifyOperationalEvidence(
     initialized: true,
     poll: "up",
     refundScan: "up",
-    tipExpiryScan: "not_configured",
+    // The tip expiry scan runs whenever tip payments are wired, even with TIP_PAYMENTS_MODE disabled (Increment 10).
+    tipExpiryScan: "up",
     sepay: "disabled",
     sepayRecoveryScan: "not_configured",
     publicMediaCleanupScan: "up",
