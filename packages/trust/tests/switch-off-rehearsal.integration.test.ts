@@ -26,17 +26,30 @@ afterAll(f.dispose, 30_000);
 
 test("penalty writers lock the creator before the user row and never take the commission fence after the user row", async () => {
   const c = await penaltyContext(f); const order: string[] = [];
-  const fence = { async lockCreatorFence(tx: schema.PawketTransaction, userId: string) { order.push("fence"); await c.input.fence.lockCreatorFence(tx, userId); } };
-  const identity = { ...c.identity, async lockSubject(tx: schema.PawketTransaction, userId: string) { order.push("subject"); return c.identity.lockSubject(tx, userId); } };
+  const fence = { async lockCreatorFence(tx: schema.PawketTransaction, userId: string) { order.push(`fence:${userId}`); await c.input.fence.lockCreatorFence(tx, userId); } };
+  const identity = { ...c.identity, async lockSubject(tx: schema.PawketTransaction, userId: string) { order.push(`subject:${userId}`); return c.identity.lockSubject(tx, userId); } };
   const input = { ...c.input, fence, identity, now: () => reportAt };
   const penalties = createPenaltyService(input); const hides = createContentHideService(input);
   const helpLinks = createHelpLinkService({ ...input, canonicalizeEmail: (email) => email, logger: { error: vi.fn() } });
   const appeals = createAppealService({ ...input, penalties, hides, helpLinks });
-  // The user row is only ever locked straight after the fence, so no writer can hold the user row while waiting for the fence.
+  // Records the order of calls through the injected fence and identity lock ports (not pg_locks). Every user-row lock
+  // directly follows the fence for the same user, and once a user row is locked no fence is taken for a creator this
+  // transaction has not fenced already (re-taking a held lock never waits), so no writer can hold a user row while
+  // waiting for a fence.
   const assertFenceThenSubject = (label: string) => {
     expect(order.length, `${label} took a lock`).toBeGreaterThan(0);
-    expect(order[0], `${label} starts with the fence`).toBe("fence");
-    order.forEach((step, index) => { if (step === "subject") expect(order[index - 1], `${label} subject lock follows the fence`).toBe("fence"); });
+    expect(order[0]?.startsWith("fence:"), `${label} starts with the fence`).toBe(true);
+    const fenced = new Set<string>(); let userRowLocked = false;
+    order.forEach((step, index) => {
+      const [kind, userId] = step.split(/:(.*)/su) as [string, string];
+      if (kind === "subject") {
+        expect(order[index - 1], `${label} user-row lock follows the fence for the same user`).toBe(`fence:${userId}`);
+        userRowLocked = true;
+      } else {
+        if (userRowLocked) expect(fenced.has(userId), `${label} takes no new fence after a user row`).toBe(true);
+        fenced.add(userId);
+      }
+    });
     order.length = 0;
   };
   const target = await penalties.apply({ ...await c.command(), kind: "suspension", target: "creator_capability" }); assertFenceThenSubject("apply");
