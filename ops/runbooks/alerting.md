@@ -57,7 +57,7 @@ The repository rules in `ops/alerts/pawket.rules.yml` are the source of truth an
 | `GRAFANA_RULER_USER` | `<metrics-user>` |
 | `GRAFANA_RULER_TOKEN` | the rules-write token |
 
-Without all three the CI step prints a warning and does nothing.
+Without all three the CI step prints a warning and does nothing. The `alerts-sync` job runs only on pushes to `main` that change `ops/alerts`; it syncs only the `pawket` namespace and never touches other rule groups. Run it by hand with `corepack pnpm alerts:sync` after exporting the three variables.
 
 ## Production series check
 

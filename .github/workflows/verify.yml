@@ -450,8 +450,54 @@ jobs:
       - name: Back up, restore and verify with pgBackRest
         run: bash ops/postgres/tests/round-trip.sh
 
+  alerts-sync:
+    # Pushes the repository alert rules to the Grafana Cloud ruler after a merge to main. Not part of the
+    # release gate: it needs secrets and a reachable ruler. It skips with a warning until the owner adds them.
+    name: Sync alert rules to Grafana Cloud
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    needs: checks
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 2
+
+      - name: Detect alert rule changes
+        id: changes
+        shell: bash
+        run: |
+          if git diff --quiet HEAD^ HEAD -- ops/alerts; then
+            echo "changed=false" >> "$GITHUB_OUTPUT"
+            echo "ops/alerts is unchanged; nothing to sync."
+          else
+            echo "changed=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Set up pnpm 11.22.0
+        if: steps.changes.outputs.changed == 'true'
+        uses: pnpm/action-setup@v4
+        with:
+          version: 11.22.0
+          run_install: false
+
+      - name: Set up Node.js 24
+        if: steps.changes.outputs.changed == 'true'
+        uses: actions/setup-node@v4
+        with:
+          node-version: 24
+
+      - name: Sync alert rules
+        if: steps.changes.outputs.changed == 'true'
+        env:
+          GRAFANA_RULER_URL: ${{ secrets.GRAFANA_RULER_URL }}
+          GRAFANA_RULER_USER: ${{ secrets.GRAFANA_RULER_USER }}
+          GRAFANA_RULER_TOKEN: ${{ secrets.GRAFANA_RULER_TOKEN }}
+        run: corepack pnpm alerts:sync
+
   release-gate:
-    # The single required result. Fails unless every job above succeeded.
+    # The single required result. Fails unless every verification job in its needs succeeded (the post-merge rule sync is not one).
     name: Release gate
     if: ${{ always() }}
     needs: [checks, integration, browser, arm64-images, backup-round-trip]
