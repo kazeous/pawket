@@ -451,8 +451,9 @@ jobs:
         run: bash ops/postgres/tests/round-trip.sh
 
   alerts-sync:
-    # Pushes the repository alert rules to the Grafana Cloud ruler after a merge to main. Not part of the
-    # release gate: it needs secrets and a reachable ruler. It skips with a warning until the owner adds them.
+    # Imports the repository alert rules into Grafana Cloud's Grafana-managed alerting (Prometheus conversion API)
+    # after a merge to main. Not part of the release gate: it needs secrets and a reachable stack. It skips with a
+    # warning until the owner adds them.
     name: Sync alert rules to Grafana Cloud
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
     needs: checks
@@ -491,9 +492,9 @@ jobs:
       - name: Sync alert rules
         if: steps.changes.outputs.changed == 'true'
         env:
-          GRAFANA_RULER_URL: ${{ secrets.GRAFANA_RULER_URL }}
-          GRAFANA_RULER_USER: ${{ secrets.GRAFANA_RULER_USER }}
-          GRAFANA_RULER_TOKEN: ${{ secrets.GRAFANA_RULER_TOKEN }}
+          GRAFANA_ALERTING_URL: ${{ secrets.GRAFANA_ALERTING_URL }}
+          GRAFANA_ALERTING_TOKEN: ${{ secrets.GRAFANA_ALERTING_TOKEN }}
+          GRAFANA_ALERTING_DATASOURCE_UID: ${{ secrets.GRAFANA_ALERTING_DATASOURCE_UID }}
         run: corepack pnpm alerts:sync
 
   release-gate:

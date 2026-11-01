@@ -10,8 +10,8 @@ Owner steps, once:
 
 1. Create a Grafana Cloud stack in a region of your choice (the free tier is enough for the current series estimate of 2,000 to 3,000 active series against a 10,000 limit). Turn multi-factor authentication on for the account before anything else; the stack will hold an aggregate business figure (`pawket_refund_liability_outstanding_vnd`).
 2. Create an access policy and token with the scope `metrics:write` only. This is the metrics-write token; it goes into Coolify only.
-3. Create a second access policy and token with the scope `rules:write` only, for the rule sync in CI. Do not reuse the metrics-write token.
-4. Note the stack's Prometheus remote-write URL and its numeric metrics username (instance id). They are placeholders below: `<remote-write-url>` and `<metrics-user>`.
+3. Check the stack's alerting mode before anything else in this file. Stacks created since April 2026 cannot create data source-managed (Mimir ruler) alert rules, and their built-in Grafana Alertmanager handles only Grafana-managed alerts. The repository rules are therefore imported as Grafana-managed rules through Grafana's Prometheus conversion API (see "Rule sync token"); no `rules:write` access-policy token is used. If the stack unexpectedly offers only data source-managed rules, stop and tell the controller.
+4. Note the stack's Prometheus remote-write URL and its numeric metrics username (instance id). They are placeholders below: `<remote-write-url>` and `<metrics-user>`. Also note the stack's Grafana URL, `https://<stack>.grafana.net`, as `<grafana-url>`.
 
 ## Enable the agent
 
@@ -41,35 +41,68 @@ In Grafana Cloud, Synthetic Monitoring, create an HTTP check:
 
 ## Contact points and policy
 
-In Grafana Cloud Alerting:
+In Grafana Cloud Alerting, before the first rule sync:
 
-- Contact point `owner-email`: the owner's email address.
-- Contact point `owner-discord`: a Discord webhook into a private, owner-only channel of the Pawket server. The webhook URL is a secret; it lives in Grafana Cloud only.
-- Notification policy: default contact points both of the above, group by `alertname`, repeat interval 4 hours, and send resolved notifications (leave "disable resolved message" off on both contact points).
+- Contact point `owner`, with two integrations: Email to the owner's address, and Discord, a webhook into a private, owner-only channel of the Pawket server. A notification policy routes to one contact point, so both integrations sit in this one. The webhook URL is a secret; it lives in Grafana Cloud only. Leave "Disable resolved message" off on both integrations.
+- Default notification policy: contact point `owner`, group by `alertname`, repeat interval 4 hours.
+- Quiet-period mute (see "Quiet period"): a mute timing `pawket-quiet-period` with no time fields set, so it covers all times, and a child policy under the default policy with the matcher `grafana_folder = pawket`, contact point `owner` and that mute timing. The default policy itself cannot take a mute timing. The matcher holds back only the repository rules, which the sync files in the folder `pawket`; the synthetic check and the delivery test keep notifying.
 
 ## Rule sync token
 
-The repository rules in `ops/alerts/pawket.rules.yml` are the source of truth and are synced to the ruler namespace `pawket` by CI on pushes to `main`. Add these GitHub repository secrets (never commit them):
+The repository rules in `ops/alerts/pawket.rules.yml` are the source of truth. CI imports them on pushes to `main` with mimirtool into Grafana-managed alerting, through the conversion API at `<grafana-url>/api/convert/`. The namespace `pawket` becomes the Grafana folder `pawket`, and each rule group becomes an evaluation group that runs every minute against the stack's Prometheus data source. Groups hold at most 20 rules, Grafana Cloud's limit (a test enforces it). Imported rules are marked as provisioned, so Grafana does not let them be edited in the UI: change the repository instead.
 
-| GitHub secret | Value |
-| --- | --- |
-| `GRAFANA_RULER_URL` | the stack's Mimir ruler address, `<ruler-url>` |
-| `GRAFANA_RULER_USER` | `<metrics-user>` |
-| `GRAFANA_RULER_TOKEN` | the rules-write token |
+Owner steps, once:
 
-Without all three the CI step prints a warning and does nothing. The `alerts-sync` job runs only on pushes to `main` that change `ops/alerts`; it syncs only the `pawket` namespace and never touches other rule groups. Run it by hand with `corepack pnpm alerts:sync` after exporting the three variables.
+1. Create a service account `pawket-alert-sync` (Administration, Users and access, Service accounts) with no basic role, and give it exactly these roles: Alerting: Rules Reader, Rules Writer, Set provisioning status; Data sources: Reader; Folders: Creator, Reader, Writer. Add a token to it. The token is shown once: store it in the password manager with its expiry date.
+2. Find the Prometheus data source UID: Connections, Data sources, the stack's Prometheus data source (named like `grafanacloud-<stack>-prom`). The UID is the last part of its page address, `.../connections/datasources/edit/<prometheus-datasource-uid>`.
+3. Add these GitHub repository secrets (never commit them):
+
+   | GitHub secret | Value |
+   | --- | --- |
+   | `GRAFANA_ALERTING_URL` | `<grafana-url>` |
+   | `GRAFANA_ALERTING_TOKEN` | the service account token |
+   | `GRAFANA_ALERTING_DATASOURCE_UID` | `<prometheus-datasource-uid>` |
+
+Without all three the CI step prints a warning and does nothing. The `alerts-sync` job runs only on pushes to `main` that change `ops/alerts`. It syncs only the `pawket` namespace, one group at a time (`--concurrency=1`), and never touches other folders. The values reach mimirtool only through the container environment, never its command line.
+
+The first sync, and any sync after rotating the token, is by hand from an up-to-date checkout of `main` with Docker running. Read the values at a hidden prompt, then unset them:
+
+```
+read -rsp "Grafana URL: " GRAFANA_ALERTING_URL; echo
+read -rsp "service account token: " GRAFANA_ALERTING_TOKEN; echo
+read -rsp "Prometheus data source UID: " GRAFANA_ALERTING_DATASOURCE_UID; echo
+export GRAFANA_ALERTING_URL GRAFANA_ALERTING_TOKEN GRAFANA_ALERTING_DATASOURCE_UID
+corepack pnpm alerts:sync
+unset GRAFANA_ALERTING_URL GRAFANA_ALERTING_TOKEN GRAFANA_ALERTING_DATASOURCE_UID
+```
+
+Pass arguments to `alerts:sync` directly, without `--`: pnpm forwards a `--` to the script, which then refuses to run. After the first sync, in Alerting, Alert rules, confirm the folder `pawket` holds the groups and rules of `ops/alerts/pawket.rules.yml` (7 evaluation groups and 52 rules at the time of writing), each group evaluated every 1m on the Prometheus data source. An HTTP 401 or 403 from the sync means a wrong token or a missing role. A 400 means Grafana refused a group or rule: send the controller the error text with the stack address replaced by `<grafana-url>`.
 
 ## Production series check
 
 After the agent has run for about an hour, in Grafana Cloud open the usage view or run `count({__name__=~".+"})` in Explore and record the number of active series (S-A3). If it is above 7,000 (70 percent of the free tier), reduce the HTTP latency histogram buckets in the application first; do not drop alert metrics. Record the number and the time in the evidence.
 
+## Quiet period
+
+No repository rule notifies for real until it has been seen quiet on the healthy live system. Rules were tested against synthetic series only, and two of them (a permanent web-target backup alert, and an outbox freshness threshold below the 60-second scrape interval) were found by reading alone.
+
+1. Keep the `pawket-quiet-period` child policy and mute timing in place from before the first sync until 24 hours after it.
+2. During those 24 hours, with the system healthy, open Alerting, Alert rules, filtered to the folder `pawket`, at least at the start, after about an hour, and at the end. Confirm that no rule is Firing or Pending and none is in the Error state. Rules whose metric does not exist here yet (for example `PawketMigrationFailed`, which has no producer, or a switched-off feature) should show Normal; if any shows No data, tell the controller before the quiet period ends, because a No data state can notify.
+3. A rule that is true on a healthy system is a bug, never something to silence. Tell the controller; the fix goes through a pull request that changes the rule and its promtool cases, and CI syncs it after the merge. The 24 hours restart for a fixed rule.
+4. When 24 hours have passed with nothing firing, delete the child policy and then the mute timing. From then on every rule notifies through the default policy.
+
+Record the start and end times, and any rule fixed, in the evidence.
+
 ## Test notification
 
-Proves delivery to both contact points. It does not touch Pawket's production state.
+Proves that a rule imported through the same path as the repository rules (service account, conversion API, data source header, evaluation, notification policy) reaches email and Discord. Run it after the quiet period, with the three variables exported as for the first sync. It never touches the `pawket` folder or Pawket's production state.
 
-1. In Grafana Cloud, create a temporary alert rule in a test folder named `pawket-delivery-test`, with an expression that is always true (`vector(1) > 0`), no `for` delay, and the label `severity=warning`.
-2. Confirm an email and a Discord message arrive for it, then that the rule shows as firing.
-3. Delete the temporary rule, and confirm resolved notices arrive. Do not leave the test folder or rule behind.
+1. `corepack pnpm alerts:sync --delivery-test=on`. This imports one always-firing rule, `PawketDeliveryTest` (`vector(1)`, `severity=warning`), into its own folder `pawket-delivery-test`.
+2. Within about two minutes the rule shows as Firing. Confirm an email and a Discord message arrive for it, and record both times.
+3. `corepack pnpm alerts:sync --delivery-test=off`. This syncs that folder with no groups, which deletes the rule. Confirm resolved notices arrive by email and Discord (allow about 10 minutes).
+4. Confirm `PawketDeliveryTest` no longer appears under Alert rules. If an empty `pawket-delivery-test` folder remains, delete it. If the `off` step failed, run it again; it is safe to repeat. Never leave the rule behind.
+
+CI never touches the `pawket-delivery-test` folder; only these two commands do.
 
 ## Evidence template
 
@@ -83,10 +116,14 @@ Agent: alloy running, series for web / worker / host present (yes/no)
 Root filesystem series: device=<device> fstype=<fstype>
 Active series: <number>
 Synthetic check: 2 probes, 2-minute interval, last result <ok/failed>
-Email delivery: <received at time>
-Discord delivery: <received at time>
-Resolved notices: <received at time>
-Temporary rule removed: yes
+Alerting mode: Grafana-managed (yes/no)
+Rule import: folder pawket, <groups> groups / <rules> rules, every group 1m (yes/no)
+Quiet period: <start> to <end>; rules found firing on a healthy system: <none | names and fix PRs>
+Quiet-period child policy and mute timing removed: yes
+Delivery test on, email: <received at time>
+Delivery test on, Discord: <received at time>
+Delivery test off, resolved notices: <received at time>
+PawketDeliveryTest removed: yes
 ```
 
 ## Fallback
@@ -115,7 +152,7 @@ Meaning: the root filesystem of the production host has under 15 percent free fo
 
 First checks: free space and the largest consumers (Docker images and build cache, container logs, the PostgreSQL volume and `pg_wal`, the backup spool). If the WAL alerts also fire, unarchived WAL may be the cause.
 
-Safe response: prune unused Docker images and build cache and rotate oversized logs. Do not delete database, volume or backup files by hand.
+Safe response: prune unused Docker images and build cache and rotate oversized logs. Do not delete database, volume or backup files by hand. Do not prune the build cache shortly before a planned switch-on: every deploy rebuilds `pawket-postgres`, `pawket-alloy` and clamd from upstream sources (Docker Hub base images, the PostgreSQL apt archives, GitHub releases), so with a cold cache an outage of any of them fails every deploy, including a rollback revert. A failed build stops before any container is replaced, so the running site is not affected.
 
 Escalation: owner if free space keeps falling or cannot be reclaimed safely.
 

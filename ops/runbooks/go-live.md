@@ -46,16 +46,16 @@ Preconditions that apply before any line:
 
 Gate lines (spec section 9 wave 1 rows, in table order):
 
-- [ ] **W1-01 I3-alerts**: alert rules loaded in Grafana Cloud and a test alert received (OS-4); evidence: `ops/runbooks/alerting.md` evidence record.
+- [ ] **W1-01 I3-alerts**: the repository rules imported into Grafana-managed alerting (folder `pawket`) by the rule sync, the 24-hour quiet period passed with no rule firing on the healthy system, and the delivery test (`corepack pnpm alerts:sync --delivery-test=on`, then `--delivery-test=off`) received by email and Discord with resolved notices (OS-4); evidence: `ops/runbooks/alerting.md` evidence record.
 - [ ] **W1-02 I2-recovery**: a verified backup exists before the switch deploy (backup stanza healthy, last full succeeded, one restore check succeeded in production); evidence: `ops/runbooks/database-backup-restore.md` evidence record and the `ops_backup_runs` row summary (no contents).
 - [ ] **W1-03 I6-F2 web before worker**: container start order confirmed in the audit (worker ready before web starts); evidence: OS-10 audit entry in `docs/audits/open-findings.md`.
 - [ ] **W1-04 I4-scan**: the VietQR scans correctly with at least three banking apps; evidence: smoke step 5, recorded as app names and pass/fail only.
 - [ ] **W1-05 I4 manual-confirmation rehearsal, disclosures, abuse, support and monitoring owners**: owner acceptances recorded and the manual confirmation rehearsed; evidence: OS-7 entry in `docs/decisions/active-decisions.md` and smoke step 6.
 - [ ] **W1-06 I3 storage, IAM, derivative restore, ingress isolation, report-queue rehearsal**: private versioned buckets, least-privilege credentials, exact-origin CORS and the derivative restore rehearsal (OS-8); evidence: `ops/runbooks/public-media-backup-restore.md` evidence record; the report queue is exercised in smoke step 8.
 - [ ] **W1-07 I2 Gate 1 rejection cooldown and reopen**: local suite evidence; no production record is created; evidence: the passing identity integration suites named in the audit entry.
-- [ ] **W1-08 I2 Gate 2 provider-link journeys and second-identity authorization matrix**: re-scoped to authentik; matrix from the integration suites, spot-checked in the smoke; evidence: audit entry plus smoke steps 1 and 2.
+- [ ] **W1-08 I2 Gate 2 provider-link journeys and second-identity authorization matrix**: re-scoped to authentik; matrix from the integration suites, spot-checked in the smoke; evidence: audit entry plus smoke steps 1 to 3.
 - [ ] **W1-09 I2 Gate 3 no-real-funds creator and payment evidence**: local evidence plus the read-only audit; the synthetic 10,000 VND obligation is never marked sent; evidence: audit entry (aggregate counts inside `BEGIN READ ONLY; ... ROLLBACK;`).
-- [ ] **W1-10 I2 Gate 4 owner acceptances**: SMTP, bot and password-abuse controls, operating bank ownership and access, deposit, refund, reconciliation, liability, accounting and legal handling, privacy and retention including the `us-east-1` cross-border note, production business-calendar snapshot, owner bootstrap and MFA-recovery rehearsal; evidence: OS-7 entries in `docs/decisions/active-decisions.md`.
+- [ ] **W1-10 I2 Gate 4 owner acceptances**: SMTP, bot and password-abuse controls, operating bank ownership and access, deposit, refund, reconciliation, liability, accounting and legal handling, privacy and retention including the `us-east-1` cross-border note, production business-calendar snapshot, owner bootstrap and MFA-recovery rehearsal; evidence: OS-7 entries in `docs/decisions/active-decisions.md`, and the deposit, reconciliation and refund acceptances exercised on production data in smoke step 2.
 - [ ] **W1-11 I2 Gate 5 acceptance-matrix alignment**: matrix aligned with the accepted rows; retention enforcement stays a separate decision and stays `report_only`; evidence: `docs/progress/current-status.md` testing backlog updated.
 - [ ] **W1-12 I8B-copy O1-O7**: the owner chose the copy options; evidence: OS-7 entry in `docs/decisions/active-decisions.md`; any new Vietnamese strings reviewed by the owner.
 - [ ] **W1-13 I8B-risk R11**: the locked-account "send a new link" response takes the same time whether or not the address matches; evidence: `apps/web/tests/help-link-http.test.ts` ("linkRequest answers 204 before the address lookup runs"), shipped in PR #48.
@@ -70,7 +70,7 @@ Infrastructure gates from spec section 6.2 that are not triage rows but still bl
 
 ## Required Coolify settings per mode
 
-OS-9. Check presence only; read names in Coolify, never copy or paste values into any record. The application refuses to start (readiness fails, the web container never comes up) if a required setting is missing, so the check must pass before the switch PR deploys. Settings that `compose.prod.yaml` already requires with `:?` are listed as well because the modes depend on them.
+OS-9, in two parts: a presence check of the names below, then the dry run in "Settings dry run". Read names in Coolify, never copy or paste values into any record. The application refuses to start (readiness fails, the web container never comes up) if a required setting is missing or refused, so both parts must pass before the switch PR deploys. Settings that `compose.prod.yaml` already requires with `:?` are listed as well because the modes depend on them.
 
 `CREATOR_PUBLISHING_MODE=general_audience` (`packages/config/src/increment-three.ts`; in a deployed environment all six must be set):
 
@@ -96,6 +96,20 @@ The tip amounts belong to the versioned database policy, not to settings. The `T
 `TRUST_ENFORCEMENT_MODE=enabled` (`packages/config/src/increment-eight.ts`): no extra required setting. Its refusal rules concern the commission switches only (`COMMISSION_RESOLUTION_MODE` needs fulfilment enabled; commission payments need both), so with every commission switch `disabled` there is nothing to add.
 
 Not wave 1 settings, but required to be healthy before it: the email adapter (`SECURITY_EMAIL_ADAPTER=smtp` with the complete `SMTP_*` set, see `ops/runbooks/notifications.md`), and the `PAWKET_BACKUP_*` settings from `ops/runbooks/database-backup-restore.md`.
+
+### Settings dry run
+
+Presence alone proves little: the HTTPS endpoint, the distinct buckets and the tip step-up limits are only checked once a mode is on, so production running with every switch `disabled` says nothing about them. A refusal at switch-on is an outage, because Coolify removes the old containers before the new ones start.
+
+After the presence check, run the configuration check read-only inside the running web and worker containers, with the three wave 1 values injected into that one command only. It runs the same settings parsing and mode refusals each service runs at start, changes nothing, connects to nothing, and prints `ok` or one line per refusal: the setting name and a fixed reason, never a value. The image must already contain `/app/dist/ops/config-check.mjs`, which ships with the final Stage A review fixes; confirm that revision, or a later one, is the one deployed before running it. On the VM:
+
+```
+docker ps --format '{{.Names}}' | grep -E '^(web|worker)-'
+docker exec -e CREATOR_PUBLISHING_MODE=general_audience -e TIP_PAYMENTS_MODE=manual_only -e TRUST_ENFORCEMENT_MODE=enabled <web container> node /app/dist/ops/config-check.mjs --service=web
+docker exec -e CREATOR_PUBLISHING_MODE=general_audience -e TIP_PAYMENTS_MODE=manual_only -e TRUST_ENFORCEMENT_MODE=enabled <worker container> node /app/dist/ops/config-check.mjs --service=worker
+```
+
+Both must print `ok` before the switch PR merges. A line such as `PUBLIC_MEDIA_S3_ENDPOINT must use HTTPS when deployed` or `TIP_RECENT_AUTH_SECONDS requires and cannot exceed the primary identity step-up lifetime` names the setting to fix in Coolify. Fix it, redeploy with the switches still `disabled`, and run both commands again: refusals are reported one settings area at a time, so a fix can reveal the next one. Exit code 2 with a usage line means a mistyped `--service`. The output contains no values and may go into the evidence. The check does not test credentials or reachability; readiness and the post-deploy checks do that.
 
 ## Audit procedure
 
@@ -148,11 +162,17 @@ If any check fails, stop and go to Rollback. Do not change settings in Coolify t
 
 ## Wave 1 smoke script
 
-Owner, per spec section 6.5 step 3, on production, after the post-deploy checks pass. Synthetic data only. The 10,000 VND tip is a real tip to the owner's own receiving account and is never marked as sent to anyone else. Record each result as pass or fail plus the time; no screenshots of personal or bank data.
+Owner, per spec section 6.5 step 3, on production, after the post-deploy checks pass. Synthetic data only. The step 2 verification deposit and its refund are real transfers between the owner's own accounts. The 10,000 VND tip is a real tip to the owner's own receiving account and is never marked as sent to anyone else. Record each result as pass or fail plus the time; no screenshots of personal or bank data.
 
 1. **Brand-new sign-up.** A brand-new account signs up through the Pawket flow with real email. Expected: the verification email arrives from the SMTP adapter, the link works, the account is signed in through authentik and can open its own settings.
-2. **Publish a page.** The owner's non-owner account (an approved creator) edits and publishes a creator page. Expected: the page is public at its handle, appears in the directory, and a signed-out visitor can read it; the owner's primary account cannot publish for it.
-3. **Policies on application.** A second signed-in account opens the creator application. Expected: it shows the published privacy notice and creator terms, and the application is accepted (not refused with `policies_unpublished`).
+2. **Creator onboarding.** Nothing in production records an approved creator yet, and the O2a approval rules have never run on production data, so the smoke onboards one. Real money moves twice, the deposit in and the refund out; use only the owner's own bank accounts. The applicant is the owner's non-owner account (the step 1 account will do): signed in through authentik, email verified, aged 18 or over.
+   1. *Apply.* The applicant opens `/creator/apply`, fills in the profile and portfolio, adds the receiving account, accepts the policies and submits. Expected: the policy step shows the published privacy notice and creator terms revisions; the submission is accepted, not refused with 409 `policies_unpublished`; the page shows the application as submitted. Relies on the privacy and retention acceptance, including the `us-east-1` note.
+   2. *Issue the deposit challenge.* The owner, on `/admin/creator-applications`, claims the application, opens its detail with a fresh TOTP step-up and issues the deposit challenge for the current revision and receiving account (another step-up). Expected: the challenge is issued, and the applicant's `/creator/apply` page shows the deposit instruction: the exact amount, the operating account, a transfer reference and an expiry. Relies on the operating bank ownership and access acceptance and the deposit acceptance.
+   3. *Deposit.* Before that expiry, the applicant transfers exactly that amount with that reference from the receiving account, then reports it sent on the page. Expected: the page shows the report as received.
+   4. *Verify.* The owner reconciles the receipt against the operating account statement as in `ops/runbooks/daily-deposit-reconciliation-and-refunds.md` (fresh step-up; amount, reference, source bank and source account must match). Expected: the deposit matches the challenge; the challenge and the receiving-account proof become verified; a refund obligation appears in the refund queue with a not-before date on the fifth and a due date on the seventh Vietnam business day after receipt, taken from the production calendar snapshot. Relies on the reconciliation, liability (the deposit is held as a liability, never revenue) and production business-calendar snapshot acceptances.
+   5. *Approve.* The owner claims the application again if the 15-minute review claim has lapsed, and approves it with a fresh step-up. Expected: the decision is accepted and the applicant's `/creator` opens the page workbench. Under O2a, approval is refused with 409 `ATTESTATIONS_INVALID` if a privacy or creator-terms acceptance names a legacy fixed version or anything other than a published revision of that policy; with `PROOF_EXPIRED` if the proof was verified more than 30 days ago; with `RECEIVING_ACCOUNT_UNVERIFIED` if the challenge for this revision is not verified. On a refusal the owner requests changes, the applicant resubmits against the published revisions, and a new deposit may be needed for the new revision. Relies on the deposit and the privacy and retention acceptances.
+   6. *Refund.* From the not-before date and by the due date, the owner reveals the refund destination with a fresh step-up, sends the same amount from the operating account to the locked receiving account, and records the refund with a fresh step-up. Expected: the obligation shows as sent, the applicant receives the refund notice, and `PawketRefundDueToday` and `PawketRefundOverdue` stay quiet or clear. Relies on the refund and the accounting and legal handling acceptances. This sub-step ends days after the others; steps 3 to 9 do not wait for it, but the smoke has not passed until the refund is recorded.
+3. **Publish a page.** The creator approved in step 2 edits and publishes a creator page. Expected: the page is public at its handle, appears in the directory, and a signed-out visitor can read it; the owner's primary account cannot publish for it.
 4. **Guest tips.** A guest (signed out) opens the page and starts a 10,000 VND tip. Expected: an instruction with the creator's published receiving details and a VietQR is shown, a guest receipt is reachable by the receipt link, and an unauthorised receipt request is not found.
 5. **Scan the QR.** Scan the VietQR with at least three banking apps (closes I4-scan). Expected: each app shows the right payee, amount and reference; abandon each at the confirmation screen unless it is the one sending the real tip. Record app names and pass or fail.
 6. **Manual confirmation.** The creator (owner) confirms the tip received from the creator queue. Expected: the tip moves to confirmed, the guest receipt shows it, nothing else changes, and no automatic fund movement occurs.
@@ -165,6 +185,15 @@ Then the controller reruns the read-only checks of the audit and the post-deploy
 ## Rollback
 
 Rollback is a revert PR that sets the three switches back to `disabled`, merged and deployed like any change. It is safe only because the switch-off rehearsal passed (spec section 6.2). Config is read at process start, so the web and worker containers restart on the deploy. Preserve all domain state; rollback never edits or deletes rows.
+
+One-switch rollback, for example tips only: a PR that sets that one switch back to `disabled` in both the web and the worker service of `compose.prod.yaml` (two lines, never one service alone) and, in the same PR, edits the tests that pin its wave 1 value, or CI fails:
+
+- `packages/config/tests/increment-ten-wave-one.test.ts`: expect `disabled` for that switch in both services, and keep the other two at their wave 1 values.
+- The older compose test for that switch: `packages/config/tests/increment-four.test.ts` ("manual-only tips in both deployed services") for `TIP_PAYMENTS_MODE`, `packages/config/tests/increment-eight.test.ts` ("deployed services enforce") for `TRUST_ENFORCEMENT_MODE`, or the `composePublishingModes` evidence in `packages/config/tests/increment-three-release-gate.test.ts` for `CREATOR_PUBLISHING_MODE` (its validator accepts `disabled` whenever web and worker agree).
+
+Rolling back publishing alone also stops new tips (see below).
+
+Do not prune the Docker build cache on the VM shortly before a planned switch-on. Every deploy, including a rollback, rebuilds `pawket-postgres`, `pawket-alloy` and clamd from upstream sources (Docker Hub base images, the PostgreSQL apt archives, GitHub releases); with a cold cache an outage of any of them fails the deploy. The running containers stay up, because the build fails before they are replaced, but the rollback waits until the source is back.
 
 Pinned behaviour when each switch goes off and on again (evidence is real-PostgreSQL integration tests):
 
