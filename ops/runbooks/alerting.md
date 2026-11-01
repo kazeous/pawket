@@ -37,7 +37,7 @@ In Grafana Cloud, Synthetic Monitoring, create an HTTP check:
 
 - URL: `https://pawket.kazeous.com/api/health/ready`, method GET, expecting status 200.
 - Frequency: every 2 minutes, from two probe locations in different regions.
-- Alert: sensitivity set so it alerts after 3 consecutive failures, routed through the notification policy below.
+- Alert: sensitivity set so it alerts after 3 consecutive failures, routed through the notification policy below. Confirm on this stack that the check's alert is a Grafana-managed rule routed to `owner`: create a temporary second check against a URL that always fails (for example `https://pawket.kazeous.com/api/health/not-a-route`), wait for the notification at both email and Discord, then delete that check.
 
 ## Contact points and policy
 
@@ -86,7 +86,7 @@ After the agent has run for about an hour, in Grafana Cloud open the usage view 
 
 No repository rule notifies for real until it has been seen quiet on the healthy live system. Rules were tested against synthetic series only, and two of them (a permanent web-target backup alert, and an outbox freshness threshold below the 60-second scrape interval) were found by reading alone.
 
-1. Keep the `pawket-quiet-period` child policy and mute timing in place from before the first sync until 24 hours after it.
+1. Finish OS-3 first (backups enabled, a successful full backup and restore check): until then the backup stale alerts are true and would read as rule bugs. Keep the `pawket-quiet-period` child policy and mute timing in place from before the first sync until 24 hours after it.
 2. During those 24 hours, with the system healthy, open Alerting, Alert rules, filtered to the folder `pawket`, at least at the start, after about an hour, and at the end. Confirm that no rule is Firing or Pending and none is in the Error state. Rules whose metric does not exist here yet (for example `PawketMigrationFailed`, which has no producer, or a switched-off feature) should show Normal; if any shows No data, tell the controller before the quiet period ends, because a No data state can notify.
 3. A rule that is true on a healthy system is a bug, never something to silence. Tell the controller; the fix goes through a pull request that changes the rule and its promtool cases, and CI syncs it after the merge. The 24 hours restart for a fixed rule.
 4. When 24 hours have passed with nothing firing, delete the child policy and then the mute timing. From then on every rule notifies through the default policy.

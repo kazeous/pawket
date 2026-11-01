@@ -222,7 +222,7 @@ A time target must fall in a later whole second than the stop time of the backup
 Rules, because mistakes are easy under pressure:
 
 - The owner is present and decides the target. Tell the controller before starting and record every time.
-- Nothing may write to the database while it is replaced: web, worker and the backup scheduler stop first.
+- Nothing may write to the database while it is replaced: web and worker stop first (step 2), and the whole application, the backup scheduler included, is stopped before the data directory is touched (step 3).
 - Never delete the damaged data directory. Move it aside inside the same volume; it is the only copy of anything written after the target.
 - If a migration caused the damage, merge a revision without it (a revert PR) before the application starts again, or the `migrate` service applies it again. Deploy that revision only at step 9, after the restored database is ready.
 - Use the `pawket-backup-vm` key from the password manager. The restore key never goes on the VM.
@@ -253,6 +253,12 @@ All commands run on the VM. `<postgres container>` and the other container names
    ```
 
    The listing must show `<moved>` and an empty `docker` directory owned by `postgres`. If `mv` fails, nothing has changed; stop and tell the controller.
+
+   If the volume is new or empty after a failed disk or volume (`/var/lib/postgresql/18/docker` does not exist), there is nothing to move aside. Create the target instead, then continue at step 6:
+
+   ```
+   docker run --rm -v <postgres_data volume>:/var/lib/postgresql --entrypoint sh pawket-postgres:<revision> -c 'install -d -o root -g root -m 0755 /var/lib/postgresql/18 && install -d -o postgres -g postgres -m 0700 /var/lib/postgresql/18/docker && ls -la /var/lib/postgresql/18'
+   ```
 6. Restore into the now empty path with a one-off container. Read the `pawket-backup-vm` key and the passphrase at a hidden prompt; only their names go on the command line:
 
    ```
