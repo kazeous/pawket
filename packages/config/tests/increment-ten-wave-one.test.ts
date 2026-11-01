@@ -2,7 +2,7 @@ import { readFileSync } from "node:fs";
 import { describe, expect, test } from "vitest";
 
 const compose = readFileSync(new URL("../../../compose.prod.yaml", import.meta.url), "utf8").replace(/\r\n/gu, "\n");
-const service = (name: string) => { const start = compose.indexOf(`\n  ${name}:\n`); const next = compose.slice(start + 1).search(/\n  [a-z][a-z0-9-]*:\n/u); return compose.slice(start, next < 0 ? undefined : start + 1 + next); };
+const service = (name: string) => { const start = compose.indexOf(`\n  ${name}:\n`); if (start < 0) throw new Error(`compose has no ${name} service`); const next = compose.slice(start + 1).search(/\n  [a-z][a-z0-9-]*:\n/u); return compose.slice(start, next < 0 ? undefined : start + 1 + next); };
 const setting = (block: string, name: string) => block.match(new RegExp(`^ {6}${name}: (.+)$`, "mu"))?.[1];
 
 describe("production compose for wave 1 switches", () => {
@@ -22,10 +22,9 @@ describe("production compose for wave 1 switches", () => {
     for (const name of ["web", "worker"]) {
       const block = service(name);
       for (const key of disabled) expect(setting(block, key), `${name} ${key}`).toBe("disabled");
-      expect(setting(block, "COMMISSION_FILE_RETENTION_MODE") ?? "report_only").toBe("report_only");
-      expect(setting(block, "PUBLIC_MEDIA_RETENTION_MODE") ?? "report_only").toBe("report_only");
+      for (const key of ["COMMISSION_FILE_RETENTION_MODE", "PUBLIC_MEDIA_RETENTION_MODE"]) expect(setting(block, key), `${name} ${key}`).toBe("report_only");
     }
-    expect(setting(service("worker"), "RETENTION_MODE") ?? "${RETENTION_MODE:-report_only}").toBe("${RETENTION_MODE:-report_only}");
+    expect(setting(service("worker"), "RETENTION_MODE")).toBe("${RETENTION_MODE:-report_only}");
     for (const key of [...disabled, "COMMISSION_FILE_RETENTION_MODE", "PUBLIC_MEDIA_RETENTION_MODE"]) {
       expect(compose.match(new RegExp(`^ {6}${key}: (?!disabled$|report_only$).*$`, "gmu")), key).toBeNull();
     }
