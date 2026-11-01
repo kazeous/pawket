@@ -7,6 +7,7 @@ import postgres from "postgres";
 import { afterAll, beforeAll, describe, expect, test, vi } from "vitest";
 import * as schema from "@pawket/database";
 import { createTrustPolicyService } from "../src/trust-policy-service.js";
+import type { TrustPolicyKind } from "../src/enforcement-policy.js";
 
 const databaseUrl = process.env.TEST_DATABASE_URL;
 if (!databaseUrl) throw new Error("TEST_DATABASE_URL is required for trust policy service tests");
@@ -48,7 +49,7 @@ async function proof(actionClass = "owner.trust_policy_publish") {
   await db.insert(schema.identityStepUpProofs).values({ id, ...owner, actionClass, assuranceMethod: "mfa", issuedAt: at, expiresAt: new Date(at.getTime() + 3_600_000) });
   return id;
 }
-async function command(kind: "community_rules" | "enforcement_appeals" = "community_rules") {
+async function command(kind: TrustPolicyKind = "community_rules") {
   const current = await service().instance.readCurrent(kind);
   return { owner, kind, stepUpProofId: await proof(), expectedRevisionNumber: current?.revisionNumber ?? 0,
     idempotencyKey: randomUUID(), requestId: randomUUID(), document: "Tiêu\nSynthetic community policy" };
@@ -59,6 +60,22 @@ describe("trust policy publishing", () => {
   test("empty current policies return null and null revision IDs", async () => {
     const s = service(); expect(await s.instance.readCurrent("community_rules")).toBeNull();
     expect(await db.transaction((tx) => s.instance.readCurrentIds(tx))).toEqual({ communityRulesRevisionId: null, enforcementRevisionId: null });
+  });
+  test("publishes and reads privacy and creator_terms revisions", async () => {
+    const s = service();
+    for (const kind of ["privacy", "creator_terms"] as const) {
+      expect(await db.transaction((tx) => s.instance.readCurrentRevisionId(tx, kind))).toBeNull();
+      const c = { ...await command(kind), document: `Synthetic ${kind} notice` };
+      const published = await s.instance.publish(c);
+      expect(published.revisionNumber).toBe(1);
+      expect(await s.instance.readCurrent(kind)).toMatchObject({ revisionId: published.revisionId, kind, revisionNumber: 1, document: c.document });
+      expect(await db.transaction((tx) => s.instance.readCurrentRevisionId(tx, kind))).toBe(published.revisionId);
+      expect(await s.instance.readRevision(published.revisionId)).toMatchObject({ kind, revisionNumber: 1 });
+    }
+    // The enforcement read still reports only the two enforcement policies.
+    expect(await db.transaction((tx) => s.instance.readCurrentIds(tx))).toEqual({ communityRulesRevisionId: null, enforcementRevisionId: null });
+    await expect(db.transaction((tx) => s.instance.readCurrentRevisionId(tx, "unknown" as TrustPolicyKind))).rejects.toMatchObject({ code: "invalid_request" });
+    expect(await db.transaction((tx) => service({ now: () => new Date(at.getTime() - 1_000) }).instance.readCurrentRevisionId(tx, "privacy"))).toBeNull();
   });
   test("concurrent initial publication serializes the missing current pointer", async () => {
     const s = service(); const one = await command("enforcement_appeals"); const two = await command("enforcement_appeals");

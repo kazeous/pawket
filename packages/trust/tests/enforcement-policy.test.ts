@@ -37,6 +37,6 @@ describe("trust enforcement policy", () => {
     expect(TRUST_PENALTY_TARGETS).toEqual(["creator_capability", "account"]);
     expect(TRUST_PENALTY_REASONS).toEqual(["spam_or_scam", "harassment_or_hate", "prohibited_or_age_restricted_content",
       "intellectual_property", "privacy", "impersonation", "refund_non_compliance", "dispute_or_report_abuse", "other"]);
-    expect(TRUST_POLICY_KINDS).toEqual(["community_rules", "enforcement_appeals"]);
+    expect(TRUST_POLICY_KINDS).toEqual(["community_rules", "enforcement_appeals", "privacy", "creator_terms"]);
   });
 });

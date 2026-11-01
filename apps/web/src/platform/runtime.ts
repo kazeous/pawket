@@ -247,6 +247,7 @@ export function getPlatformRuntime(): WebPlatformRuntime {
       return result.allowed;
     },
   });
+  const trustPolicies = createTrustPolicyService({ db: database.db, applicationRevision: env.APP_REVISION, consumeStepUpProof });
   const creatorService = createCreatorApplicationService({
     db: database.db,
     keyring,
@@ -254,6 +255,13 @@ export function getPlatformRuntime(): WebPlatformRuntime {
     receivingAccountReferences: createCreatorReceivingAccountReferenceValidator({
       db: database.db,
     }),
+    // Applicants accept the privacy notice and creator terms revisions that are published at submission.
+    policyReferences: {
+      async readCurrentRevisionIds(tx) {
+        const privacy = await trustPolicies.readCurrentRevisionId(tx, "privacy");
+        return { privacy, creatorTerms: await trustPolicies.readCurrentRevisionId(tx, "creator_terms") };
+      },
+    },
   });
   const identityCreatorSeeds = createIdentityCreatorSeedPort();
   const configuredStorage = env.PUBLIC_MEDIA_S3_ENDPOINT &&
@@ -312,7 +320,6 @@ export function getPlatformRuntime(): WebPlatformRuntime {
     publishingMode: env.CREATOR_PUBLISHING_MODE,
   });
   const restrictions = createTrustRestrictionPort({ mode: env.TRUST_ENFORCEMENT_MODE });
-  const trustPolicies = createTrustPolicyService({ db: database.db, applicationRevision: env.APP_REVISION, consumeStepUpProof });
   const reportService = createReportService({
     db: database.db,
     catalogModeration: publicCatalog,

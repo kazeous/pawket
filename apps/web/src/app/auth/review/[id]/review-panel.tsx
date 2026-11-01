@@ -33,6 +33,8 @@ function CommandValue({ name, value, reportReview = false }: { name: string; val
   if (reportReview && name === "target") return <>{record(value) && typeof value.kind === "string" && Object.hasOwn(targetKindLabels, value.kind) ? targetKindLabels[value.kind as keyof typeof targetKindLabels] : "—"}</>;
   if (name === "replacement" && record(value)) return <dl>{Object.entries(value).map(([field, item]) => <div key={field}><dt>{labels[field] ?? field}</dt><dd><CommandValue name={field} value={item} /></dd></div>)}</dl>;
   if (name === "endsAt" && typeof value === "string" && Number.isFinite(Date.parse(value))) return <time dateTime={value}>{formatTipTime(value)}</time>;
+  // "privacy" is both a penalty reason and a policy kind; the shared value map holds the policy label.
+  if (name === "reasonCategory" && typeof value === "string" && Object.hasOwn(penaltyReasonLabels, value)) return <>{penaltyReasonLabels[value as keyof typeof penaltyReasonLabels]}</>;
   return <>{["action", "outcome", "section", "disposition", "kind", "restriction", "target", "reasonCategory", "resolution", "decision"].includes(name) && typeof value === "string" && Object.hasOwn(caseValues, value) ? caseValues[value] : detail(value)}</>;
 }
 function PrivateDetails({ value }: { value: unknown }) {

@@ -13,7 +13,7 @@ export const TRUST_PENALTY_KINDS = ["warning", "restriction", "suspension", "rem
 export const TRUST_PENALTY_TARGETS = ["creator_capability", "account"] as const;
 export const TRUST_PENALTY_REASONS = ["spam_or_scam", "harassment_or_hate", "prohibited_or_age_restricted_content",
   "intellectual_property", "privacy", "impersonation", "refund_non_compliance", "dispute_or_report_abuse", "other"] as const;
-export const TRUST_POLICY_KINDS = ["community_rules", "enforcement_appeals"] as const;
+export const TRUST_POLICY_KINDS = ["community_rules", "enforcement_appeals", "privacy", "creator_terms"] as const;
 export type TrustRestriction = typeof TRUST_RESTRICTIONS[number];
 export type TrustPenaltyKind = typeof TRUST_PENALTY_KINDS[number];
 export type TrustPenaltyTarget = typeof TRUST_PENALTY_TARGETS[number];

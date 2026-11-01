@@ -22,20 +22,21 @@ test("current help policy shows unpublished when the runtime read returns no pol
   readCurrentCommissionPolicy.mockResolvedValue(null);
   const markup = renderToStaticMarkup(await CurrentHelpPolicy());
   expect(readCurrentCommissionPolicy).toHaveBeenCalledOnce();
-  expect(markup.match(/Chưa được công bố/gu)).toHaveLength(3);
+  expect(markup.match(/Chưa được công bố/gu)).toHaveLength(5);
 });
 
-test("help lists three policies and marks unpublished ones", async () => {
+test("help lists five policies, anchors each platform policy and marks unpublished ones", async () => {
   const markup = renderToStaticMarkup(await CurrentHelpPolicy());
-  for (const title of ["Chính sách commission và hoàn tiền", "Quy định cộng đồng", "Chính sách xử lý vi phạm và kháng nghị"]) expect(markup).toContain(title);
-  expect(markup.match(/Chưa được công bố/gu)).toHaveLength(3);
+  for (const title of ["Chính sách commission và hoàn tiền", "Quy định cộng đồng", "Chính sách xử lý vi phạm và kháng nghị", "Chính sách quyền riêng tư", "Điều khoản dành cho nghệ sĩ"]) expect(markup).toContain(title);
+  expect(markup.match(/Chưa được công bố/gu)).toHaveLength(5);
   expect(readCurrentCommissionPolicy).toHaveBeenCalledOnce();
-  expect(readCurrent.mock.calls).toEqual([["community_rules"], ["enforcement_appeals"]]);
+  expect(readCurrent.mock.calls).toEqual([["community_rules"], ["enforcement_appeals"], ["privacy"], ["creator_terms"]]);
+  for (const kind of ["community_rules", "enforcement_appeals", "privacy", "creator_terms"]) expect(markup).toContain(`id="policy-${kind}"`);
 });
 test("trust policies render reviewed documents as escaped text regardless of switches", async () => {
   readCurrent.mockImplementation(async (kind: string) => ({ revisionId: kind, kind, revisionNumber: 3, document: `Synthetic <${kind}>`, effectiveAt: "2026-10-10T00:00:00.000Z" }));
   const markup = renderToStaticMarkup(await CurrentHelpPolicy());
-  expect(markup).toContain("Synthetic &lt;community_rules&gt;"); expect(markup).toContain("Synthetic &lt;enforcement_appeals&gt;");
+  for (const kind of ["community_rules", "enforcement_appeals", "privacy", "creator_terms"]) expect(markup).toContain(`Synthetic &lt;${kind}&gt;`);
   expect(markup.match(/Chưa được công bố/gu)).toHaveLength(1);
 });
 test("one unavailable policy does not suppress other published policies", async () => {
@@ -43,7 +44,7 @@ test("one unavailable policy does not suppress other published policies", async 
   readCurrent.mockImplementation(async (kind: string) => kind === "community_rules" ? { revisionNumber: 1, document: "Synthetic community policy" } : null);
   const markup = renderToStaticMarkup(await CurrentHelpPolicy());
   expect(markup).toContain("Chưa tải được chính sách. Vui lòng tải lại trang.");
-  expect(markup).toContain("Synthetic community policy"); expect(markup.match(/Chưa được công bố/gu)).toHaveLength(1);
+  expect(markup).toContain("Synthetic community policy"); expect(markup.match(/Chưa được công bố/gu)).toHaveLength(3);
 });
 test("help links locked accounts to the resend page", async () => {
   const markup = renderToStaticMarkup(await HelpPage());

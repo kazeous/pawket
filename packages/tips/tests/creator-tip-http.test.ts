@@ -31,6 +31,15 @@ describe("creator confirmation HTTP boundary", () => {
     s.authenticate.mockResolvedValueOnce(null);
     expect((await s.handlers.queue(request({ method: "GET" }))).status).toBe(401);
   });
+  test("creator confirmation is refused with payments_disabled while tips are off, and the committed history stays readable", async () => {
+    // Switch-off rehearsal. The guest receipt side (loads without instructions, claim refused) is pinned in tip-http.test.ts "kill switch preserves authorized receipts".
+    const s = setup({ paymentsMode: "disabled" });
+    const refused = await s.handlers.confirm(request(), intentId);
+    expect(refused.status).toBe(503); privateResponse(refused); expect(await refused.json()).toEqual({ code: "payments_disabled" });
+    expect(s.service.confirm).not.toHaveBeenCalled(); expect(s.throttle).not.toHaveBeenCalled();
+    const history = await s.handlers.queue(request({ method: "GET" }));
+    expect(history.status).toBe(200); expect(s.service.listQueue).toHaveBeenCalledOnce();
+  });
   test("binds commands only to the authenticated session and returns the committed creator projection", async () => {
     const s = setup(); const response = await s.handlers.confirm(request(), intentId);
     expect(response.status).toBe(200); privateResponse(response); expect(await response.json()).toEqual({ tip: completed });
