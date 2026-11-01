@@ -73,4 +73,38 @@ describe("production compose for pgBackRest backups", () => {
     expect(runbook).toContain("pawket-backup stanza-create");
     expect(runbook).toContain("pawket-restore-check");
   });
+  test("alloy mounts only /proc, /sys and / read-only, is excluded from the health check, and nothing depends on it", () => {
+    const block = service("alloy");
+    expect(block).toContain("    image: pawket-alloy:${SOURCE_COMMIT:?Enable SOURCE_COMMIT in Coolify}");
+    expect(block).toMatch(/^    build:\n      context: \.\/ops\/alloy$/mu);
+    expect(block).toContain("    restart: unless-stopped");
+    expect(block).toMatch(/^    exclude_from_hc: true$/mu);
+    expect(block).toContain("      METRICS_TOKEN: ${METRICS_TOKEN:?Set METRICS_TOKEN in Coolify}");
+    expect(block).not.toMatch(/^    depends_on:/mu);
+    expect(block.split("\n").filter((line) => /^ {6}- /u.test(line))).toEqual([
+      "      - /proc:/host/proc:ro",
+      "      - /sys:/host/sys:ro",
+      "      - /:/host/root:ro",
+      "      - alloy_data:/var/lib/alloy/data",
+    ]);
+    expect(block).not.toContain("rslave");
+    for (const other of ["postgres", "backup", "valkey", "clamd", "migrate", "web", "worker"]) expect(service(other)).not.toMatch(/^ {6}alloy:$/mu);
+    expect(compose).toMatch(/^  alloy_data:$/mu);
+  });
+  test("no Grafana setting uses required interpolation", () => {
+    expect(service("alloy").split("\n").filter((line) => line.includes("GRAFANA_CLOUD_"))).toEqual([
+      "      GRAFANA_CLOUD_PROM_URL: ${GRAFANA_CLOUD_PROM_URL:-}",
+      "      GRAFANA_CLOUD_PROM_USER: ${GRAFANA_CLOUD_PROM_USER:-}",
+      "      GRAFANA_CLOUD_PROM_TOKEN: ${GRAFANA_CLOUD_PROM_TOKEN:-}",
+    ]);
+    expect(compose.split("\n").filter((line) => line.includes("GRAFANA_CLOUD_") && line.includes(":?"))).toEqual([]);
+  });
+  test("the validator redacts the Grafana token and user", () => {
+    const validator = read("scripts/validate-coolify-compose.mjs");
+    expect(validator).toContain('"GRAFANA_CLOUD_PROM_TOKEN"');
+    expect(validator).toContain('"GRAFANA_CLOUD_PROM_USER"');
+  });
+  test("the arm64 job builds the alloy image", () => {
+    expect(read(".github/workflows/verify.yml")).toContain("run: docker buildx build --platform linux/arm64 --output type=cacheonly ops/alloy");
+  });
 });

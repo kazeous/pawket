@@ -58,6 +58,27 @@ services:
       postgres:
         condition: service_healthy
 
+  alloy:
+    # Metrics agent (ops/alloy): scrapes web, worker and the host, forwards to Grafana Cloud. Idles until the
+    # Grafana settings are set. Excluded from the Coolify health check and nothing depends on it, so its failure
+    # cannot block a deploy. The host mounts are absolute host paths, not repository files. The Grafana settings
+    # stay optional (runtime-only): Coolify passes build-time variables into every image build.
+    image: pawket-alloy:${SOURCE_COMMIT:?Enable SOURCE_COMMIT in Coolify}
+    build:
+      context: ./ops/alloy
+    restart: unless-stopped
+    exclude_from_hc: true
+    environment:
+      METRICS_TOKEN: ${METRICS_TOKEN:?Set METRICS_TOKEN in Coolify}
+      GRAFANA_CLOUD_PROM_URL: ${GRAFANA_CLOUD_PROM_URL:-}
+      GRAFANA_CLOUD_PROM_USER: ${GRAFANA_CLOUD_PROM_USER:-}
+      GRAFANA_CLOUD_PROM_TOKEN: ${GRAFANA_CLOUD_PROM_TOKEN:-}
+    volumes:
+      - /proc:/host/proc:ro
+      - /sys:/host/sys:ro
+      - /:/host/root:ro
+      - alloy_data:/var/lib/alloy/data
+
   valkey:
     image: valkey/valkey:9.1.1-alpine3.24
     restart: unless-stopped
@@ -344,6 +365,7 @@ services:
         condition: service_healthy
 
 volumes:
+  alloy_data:
   clamav_data:
   pgbackrest_spool:
   postgres_data:

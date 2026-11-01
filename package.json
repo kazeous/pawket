@@ -7,6 +7,7 @@
   },
   "scripts": {
     "alerts:validate": "node scripts/validate-prometheus-rules.mjs",
+    "alerts:sync": "node scripts/sync-alert-rules.mjs",
     "compose:validate": "node scripts/validate-coolify-compose.mjs",
     "bootstrap:owner": "tsx scripts/bootstrap-owner.ts",
     "link:owner-oidc": "tsx scripts/link-owner-oidc.ts",

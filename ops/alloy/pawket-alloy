@@ -1,0 +1,15 @@
+#!/bin/sh
+# Entrypoint of the alloy service. Without all three Grafana Cloud settings the agent idles instead of
+# crash-looping, so the stack deploys before the owner has configured Grafana. The values are never printed.
+set -eu
+
+if [ -z "${GRAFANA_CLOUD_PROM_URL:-}" ] || [ -z "${GRAFANA_CLOUD_PROM_USER:-}" ] || [ -z "${GRAFANA_CLOUD_PROM_TOKEN:-}" ]; then
+  echo "pawket-alloy: metrics forwarding not configured"
+  # As PID 1 the shell would ignore SIGTERM and every redeploy would wait for the stop timeout, so exit on it.
+  trap 'exit 0' TERM INT
+  sleep infinity &
+  wait "$!"
+  exit 0
+fi
+
+exec alloy run --server.http.listen-addr=127.0.0.1:12345 --storage.path=/var/lib/alloy/data /etc/alloy/config.alloy

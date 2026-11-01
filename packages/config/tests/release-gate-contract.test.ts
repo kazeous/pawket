@@ -103,9 +103,24 @@ describe("release-gate workflow contract", () => {
     expect(jobBlock("arm64-images")).toContain(
       "run: docker buildx build --platform linux/arm64 --output type=cacheonly ops/postgres",
     );
+    expect(jobBlock("arm64-images")).toContain("run: docker buildx build --platform linux/arm64 --output type=cacheonly ops/alloy");
     expect(jobBlock("release-gate")).toContain(
       "needs: [checks, integration, browser, arm64-images, backup-round-trip]",
     );
+  });
+
+  it("syncs alert rules only after a main push and keeps that job outside the release gate", () => {
+    // Catches running the secret-bearing sync on pull requests, or making the gate depend on an external ruler.
+    const sync = jobBlock("alerts-sync");
+    expect(sync).toContain("if: github.event_name == 'push' && github.ref == 'refs/heads/main'");
+    expect(sync).toContain("needs: checks");
+    expect(sync).toContain("fetch-depth: 2");
+    expect(sync).toContain("git diff --quiet HEAD^ HEAD -- ops/alerts");
+    expect(sync).toContain("run: corepack pnpm alerts:sync");
+    for (const name of ["GRAFANA_RULER_URL", "GRAFANA_RULER_USER", "GRAFANA_RULER_TOKEN"]) {
+      expect(sync).toContain(name + ": ${{ secrets." + name + " }}");
+    }
+    expect(jobBlock("release-gate")).not.toContain("alerts-sync");
   });
 
   it("runs the pinned advisory, license-metadata, and full-history secret gates", () => {
