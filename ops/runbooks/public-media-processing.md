@@ -10,7 +10,7 @@ Record the incident window, revision, worker readiness, bounded backlog age, clo
 
 ## Disabled-mode behavior
 
-Keep `CREATOR_PUBLISHING_MODE=disabled` and `PUBLIC_MEDIA_RETENTION_MODE=report_only`. Disabled publishing rejects fresh upload and publication commands; it is not an excuse to delete or expose private objects. Existing durable jobs may be inspected and recovered without opening the public catalog.
+`CREATOR_PUBLISHING_MODE` is `general_audience` from wave 1 (`ops/runbooks/go-live.md`) and `disabled` before it or after a rollback; `PUBLIC_MEDIA_RETENTION_MODE` stays `report_only`. Disabled publishing rejects fresh upload and publication commands; it is not an excuse to delete or expose private objects. Existing durable jobs may be inspected and recovered without opening the public catalog.
 
 ## Retry and recovery
 

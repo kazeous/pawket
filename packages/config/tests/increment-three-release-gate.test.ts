@@ -8,6 +8,7 @@ import { afterEach, beforeEach, describe, expect, test } from "vitest";
 
 import {
   INCREMENT_THREE_FAILURE_CODES,
+  composePublishingModesValid,
   validate,
 } from "../../../scripts/validate-increment-three-release.mjs";
 
@@ -249,7 +250,7 @@ describe("Increment 3 release gate", () => {
     const staticCodes = [
       "alert_runbook_missing",
       "runbook_structure_incomplete",
-      "compose_publishing_not_disabled",
+      "compose_publishing_mode_invalid",
       "compose_media_retention_not_report_only",
       "config_publishing_default_not_disabled",
       "config_media_retention_default_not_report_only",
@@ -285,11 +286,24 @@ describe("Increment 3 release gate", () => {
         "ops/runbooks/public-media-backup-restore.md",
         "ops/runbooks/public-media-processing.md",
       ]);
-      expect(result.evidence.composePublishingModes).toEqual(["disabled", "disabled"]);
+      expect(result.evidence.composePublishingModes).toEqual(["general_audience", "general_audience"]);
       expect(result.evidence.composeMediaRetentionModes).toEqual(["report_only", "report_only"]);
       expect(result.evidence.configPublishingDefault).toBe("disabled");
       expect(result.evidence.configMediaRetentionDefault).toBe("report_only");
     }
+  });
+
+  test("accepts compose publishing modes only when web and worker agree on disabled or general_audience", () => {
+    // Catches a deploy where one service publishes and the other does not, or an unknown mode in compose.
+    expect(INCREMENT_THREE_FAILURE_CODES).toContain("compose_publishing_mode_invalid");
+    expect(INCREMENT_THREE_FAILURE_CODES).not.toContain("compose_publishing_not_disabled");
+    expect(composePublishingModesValid(["general_audience", "general_audience"])).toBe(true);
+    expect(composePublishingModesValid(["disabled", "disabled"])).toBe(true);
+    expect(composePublishingModesValid(["general_audience", "disabled"])).toBe(false);
+    expect(composePublishingModesValid(["disabled", "general_audience"])).toBe(false);
+    expect(composePublishingModesValid(["beta_audience", "beta_audience"])).toBe(false);
+    expect(composePublishingModesValid(["general_audience"])).toBe(false);
+    expect(composePublishingModesValid([])).toBe(false);
   });
 
   test("requires the least-privilege storage grant and every policy row", async () => {

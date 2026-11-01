@@ -73,14 +73,15 @@ describe("Increment 4 fail-closed configuration", () => {
     }
   });
 
-  test("ships identical disabled policy in example, CI and both deployed services", () => {
+  test("ships disabled policy in example and CI, and manual-only tips in both deployed services", () => {
     const root = new URL("../../../", import.meta.url);
     const example = readFileSync(new URL(".env.example", root), "utf8");
     const ci = readFileSync(new URL(".github/workflows/verify.yml", root), "utf8");
     const compose = readFileSync(new URL("compose.prod.yaml", root), "utf8");
     expect(example).toContain("TIP_PAYMENTS_MODE=disabled");
     expect(ci).toContain("TIP_PAYMENTS_MODE: disabled");
-    expect(compose.match(/^      TIP_PAYMENTS_MODE: disabled$/gm)).toHaveLength(2);
+    // Wave 1 (Increment 10): the deployed services run manual_only; example and CI stay disabled.
+    expect(compose.match(/^      TIP_PAYMENTS_MODE: manual_only$/gm)).toHaveLength(2);
     for (const key of Object.keys(amountSettings)) {
       expect(example).not.toContain(key);
       expect(ci).not.toContain(key);

@@ -2,7 +2,8 @@
 
 ## Disabled release and contract gates
 
-Deploy with `TIP_PAYMENTS_MODE=disabled` and `SEPAY_INGRESS_MODE=disabled`.
+Deploy with `SEPAY_INGRESS_MODE=disabled`, and `TIP_PAYMENTS_MODE` `disabled` or, from wave 1, `manual_only`
+(`ops/runbooks/go-live.md`).
 The production adapter remains `contract_pending`: no environment switch can
 assert the missing SePay OAuth app, PKCE, stable tenant/account/event identity,
 bank/VA/time/reference or remote revocation proofs. Synthetic tests are not

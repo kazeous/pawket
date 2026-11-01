@@ -2,7 +2,7 @@
 
 ## Detection
 
-Investigate a web or worker readiness failure, `PawketIncrementThreeWorkerScanUnhealthy`, source/build revision mismatch, unexpected creator-route visibility, or a failed synthetic creator journey. Confirm both services report the exact intended revision and that deployment configuration still says `CREATOR_PUBLISHING_MODE=disabled`.
+Investigate a web or worker readiness failure, `PawketIncrementThreeWorkerScanUnhealthy`, source/build revision mismatch, unexpected creator-route visibility, or a failed synthetic creator journey. Confirm both services report the exact intended revision and that deployment configuration still says the approved `CREATOR_PUBLISHING_MODE`: `general_audience` from wave 1 (`ops/runbooks/go-live.md`), `disabled` before it or after a rollback.
 
 ## Safe evidence to collect
 
