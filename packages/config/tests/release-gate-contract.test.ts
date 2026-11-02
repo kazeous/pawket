@@ -117,9 +117,11 @@ describe("release-gate workflow contract", () => {
     expect(sync).toContain("fetch-depth: 2");
     expect(sync).toContain("git diff --quiet HEAD^ HEAD -- ops/alerts");
     expect(sync).toContain("run: corepack pnpm alerts:sync");
-    for (const name of ["GRAFANA_RULER_URL", "GRAFANA_RULER_USER", "GRAFANA_RULER_TOKEN"]) {
+    for (const name of ["GRAFANA_ALERTING_URL", "GRAFANA_ALERTING_TOKEN", "GRAFANA_ALERTING_DATASOURCE_UID"]) {
       expect(sync).toContain(name + ": ${{ secrets." + name + " }}");
     }
+    // The data source-managed ruler is deprecated on new Grafana Cloud stacks; its settings must not linger.
+    expect(sync).not.toContain("GRAFANA_RULER_");
     expect(jobBlock("release-gate")).not.toContain("alerts-sync");
   });
 

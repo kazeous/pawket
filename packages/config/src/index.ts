@@ -162,10 +162,18 @@ function safeIssueReason(issue: z.core.$ZodIssue): string {
   }
 }
 
-function formatValidationFailure(error: z.ZodError): string {
-  return error.issues
-    .map((issue) => `${issue.path.join(".") || "environment"} ${safeIssueReason(issue)}`)
-    .join("; ");
+function validationFailures(error: z.ZodError): Array<{ field: string; reason: string }> {
+  return error.issues.map((issue) => ({
+    field: issue.path.join(".") || "environment",
+    reason: safeIssueReason(issue),
+  }));
+}
+
+/** Setting names and fixed reasons only, never values; the config check prints one line per failure. */
+export class ServerEnvConfigError extends Error {
+  constructor(readonly failures: ReadonlyArray<{ field: string; reason: string }>) {
+    super(`Invalid server environment: ${failures.map(({ field, reason }) => `${field} ${reason}`).join("; ")}`);
+  }
 }
 
 export function parseServerEnv(
@@ -174,7 +182,7 @@ export function parseServerEnv(
   const parsed = serverEnvSchema.safeParse(input);
 
   if (!parsed.success) {
-    throw new Error(`Invalid server environment: ${formatValidationFailure(parsed.error)}`);
+    throw new ServerEnvConfigError(validationFailures(parsed.error));
   }
 
   try {
@@ -272,7 +280,7 @@ export function parseServerEnv(
     } as ServerEnv;
   } catch (error) {
     if (error instanceof IncrementTwoConfigError || error instanceof IncrementThreeConfigError || error instanceof IncrementFourConfigError || error instanceof IncrementFiveConfigError || error instanceof IncrementSixConfigError || error instanceof IncrementSevenConfigError || error instanceof IncrementEightConfigError || error instanceof IncrementNineConfigError) {
-      throw new Error(`Invalid server environment: ${error.message}`);
+      throw new ServerEnvConfigError(error.failures);
     }
     throw error;
   }

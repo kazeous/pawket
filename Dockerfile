@@ -50,6 +50,7 @@ COPY --from=build --chown=node:node /app/apps/web/.next/standalone ./
 COPY --from=build --chown=node:node /app/dist/ops/bootstrap-owner.mjs ./bootstrap-owner.mjs
 COPY --from=build --chown=node:node /app/dist/ops/link-owner-oidc.mjs ./dist/ops/link-owner-oidc.mjs
 COPY --from=build --chown=node:node /app/dist/ops/cutover-oidc.mjs ./dist/ops/cutover-oidc.mjs
+COPY --from=build --chown=node:node /app/dist/ops/config-check.mjs ./dist/ops/config-check.mjs
 
 USER node
 EXPOSE 3000
@@ -66,6 +67,7 @@ ENV APP_BUILD_REVISION=$SOURCE_COMMIT
 WORKDIR /app
 
 COPY --from=build --chown=node:node /app/apps/worker/dist/index.js ./worker.js
+COPY --from=build --chown=node:node /app/dist/ops/config-check.mjs ./dist/ops/config-check.mjs
 COPY --from=build --chown=node:node /app/node_modules/.pnpm/sharp@0.35.5_@types+node@24.13.3/node_modules/sharp ./node_modules/sharp
 COPY --from=build --chown=node:node /app/node_modules/.pnpm/@img+colour@1.1.0/node_modules/@img/colour ./node_modules/@img/colour
 COPY --from=build --chown=node:node /app/node_modules/.pnpm/detect-libc@2.1.2/node_modules/detect-libc ./node_modules/detect-libc

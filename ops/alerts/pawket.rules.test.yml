@@ -121,16 +121,16 @@ tests:
             exp_annotations:
               summary: SePay reconciliation retries require creator review
               runbook: ops/runbooks/sepay-reconciliation.md
-  - name: outbox scan starts unhealthy and clears only after success
-    interval: 1s
+  - name: outbox scan at a 60 second scrape fires after two unhealthy minutes and clears after success
+    interval: 1m
     input_series:
       - series: 'pawket_worker_scan_healthy{scan="outbox"}'
-        values: '0x5 1x2'
+        values: '0x3 1x3'
     alert_rule_test:
-      - eval_time: 2s
+      - eval_time: 1m
         alertname: PawketWorkerPollStale
         exp_alerts: []
-      - eval_time: 3s
+      - eval_time: 2m
         alertname: PawketWorkerPollStale
         exp_alerts:
           - exp_labels:
@@ -139,25 +139,57 @@ tests:
             exp_annotations:
               summary: Worker outbox poll has missed three intervals
               runbook: ops/runbooks/provider-outage.md
-      - eval_time: 6s
+      - eval_time: 5m
         alertname: PawketWorkerPollStale
         exp_alerts: []
 
-  - name: outbox last-success age detects a hung earlier phase
-    interval: 1s
+  - name: outbox scan at a 60 second scrape stays quiet through one unhealthy sample
+    interval: 1m
     input_series:
       - series: 'pawket_worker_scan_healthy{scan="outbox"}'
-        values: '1x9'
-      - series: 'pawket_worker_last_success_timestamp_seconds{scan="outbox"}'
-        values: '0x9'
+        values: '1x3 0 1x6'
     alert_rule_test:
-      - eval_time: 6s
+      - eval_time: 4m30s
+        alertname: PawketWorkerPollStale
+        exp_alerts: []
+      - eval_time: 6m
+        alertname: PawketWorkerPollStale
+        exp_alerts: []
+      - eval_time: 10m
+        alertname: PawketWorkerPollStale
+        exp_alerts: []
+
+  - name: outbox last-success age at a 60 second scrape stays quiet while healthy and fires on a real stall
+    interval: 1m
+    input_series:
+      - series: 'pawket_worker_last_success_timestamp_seconds{instance="healthy",scan="outbox"}'
+        values: '0+60x20'
+      - series: 'pawket_worker_last_success_timestamp_seconds{instance="missed-scrape",scan="outbox"}'
+        values: '0+60x5 _ 420+60x13'
+      - series: 'pawket_worker_last_success_timestamp_seconds{instance="stalled",scan="outbox"}'
+        values: '0+60x5 300x15'
+    alert_rule_test:
+      - eval_time: 6m30s
         alertname: PawketWorkerPollLastSuccessOverdue
         exp_alerts: []
-      - eval_time: 7s
+      - eval_time: 10m
+        alertname: PawketWorkerPollLastSuccessOverdue
+        exp_alerts: []
+      - eval_time: 11m
         alertname: PawketWorkerPollLastSuccessOverdue
         exp_alerts:
           - exp_labels:
+              instance: stalled
+              scan: outbox
+              severity: critical
+            exp_annotations:
+              summary: Worker outbox poll has stopped completing
+              runbook: ops/runbooks/provider-outage.md
+      - eval_time: 20m
+        alertname: PawketWorkerPollLastSuccessOverdue
+        exp_alerts:
+          - exp_labels:
+              instance: stalled
               scan: outbox
               severity: critical
             exp_annotations:
@@ -183,18 +215,35 @@ tests:
               summary: Worker refund scan has missed three intervals
               runbook: ops/runbooks/overdue-refunds.md
 
+  - name: refund last-success age at a 60 second scrape stays quiet with a lagging stamp and a missed scrape
+    interval: 1m
+    input_series:
+      # Each sample is a full 60 second scan behind its scrape, and the scrape at 6m is missing.
+      - series: 'pawket_worker_last_success_timestamp_seconds{scan="refund"}'
+        values: '-60+60x5 _ 360+60x8'
+    alert_rule_test:
+      - eval_time: 6m30s
+        alertname: PawketRefundLastSuccessOverdue
+        exp_alerts: []
+      - eval_time: 10m
+        alertname: PawketRefundLastSuccessOverdue
+        exp_alerts: []
+      - eval_time: 15m
+        alertname: PawketRefundLastSuccessOverdue
+        exp_alerts: []
+
   - name: refund last-success age detects a hung later poll
     interval: 1m
     input_series:
       - series: 'pawket_worker_scan_healthy{scan="refund"}'
-        values: '1x7'
+        values: '1x9'
       - series: 'pawket_worker_last_success_timestamp_seconds{scan="refund"}'
-        values: '0x7'
+        values: '0x9'
     alert_rule_test:
-      - eval_time: 4m
+      - eval_time: 6m
         alertname: PawketRefundLastSuccessOverdue
         exp_alerts: []
-      - eval_time: 5m
+      - eval_time: 7m
         alertname: PawketRefundLastSuccessOverdue
         exp_alerts:
           - exp_labels:
@@ -1356,10 +1405,10 @@ tests:
         alertname: PawketRestoreCheckFailed
         exp_alerts: []
 
-  - name: unreadable backup health fires after fifteen minutes
+  - name: unreadable backup health on the worker fires after fifteen minutes
     interval: 1m
     input_series:
-      - series: 'pawket_backup_health_read_ok'
+      - series: 'pawket_backup_health_read_ok{job="pawket-worker"}'
         values: '0x20'
     alert_rule_test:
       - eval_time: 14m
@@ -1369,15 +1418,32 @@ tests:
         alertname: PawketBackupHealthUnreadable
         exp_alerts:
           - exp_labels:
+              job: pawket-worker
               severity: warning
             exp_annotations:
               summary: Backup health cannot be read from the database
               runbook: ops/runbooks/database-backup-restore.md
 
+  - name: the web target's default zero backup health gauge never fires
+    interval: 1m
+    input_series:
+      # The web process shares the metrics registry and exports the unset gauge as 0.
+      - series: 'pawket_backup_health_read_ok{job="pawket-web"}'
+        values: '0x30'
+      - series: 'pawket_backup_health_read_ok{job="pawket-worker"}'
+        values: '1x30'
+    alert_rule_test:
+      - eval_time: 15m
+        alertname: PawketBackupHealthUnreadable
+        exp_alerts: []
+      - eval_time: 30m
+        alertname: PawketBackupHealthUnreadable
+        exp_alerts: []
+
   - name: readable backup health stays quiet
     interval: 1m
     input_series:
-      - series: 'pawket_backup_health_read_ok'
+      - series: 'pawket_backup_health_read_ok{job="pawket-worker"}'
         values: '1x20'
     alert_rule_test:
       - eval_time: 20m

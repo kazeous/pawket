@@ -1,5 +1,6 @@
 groups:
-  - name: pawket-task-8-operations
+  - name: pawket-operations
+    interval: 1m
     rules:
       - alert: PawketRefundDueToday
         expr: pawket_refund_liabilities_total{window="due_today"} > 0
@@ -67,15 +68,15 @@ groups:
           runbook: ops/runbooks/account-recovery.md
       - alert: PawketWorkerPollStale
         expr: pawket_worker_scan_healthy{scan="outbox"} == 0
-        for: 3s
+        for: 2m
         labels:
           severity: critical
         annotations:
           summary: Worker outbox poll has missed three intervals
           runbook: ops/runbooks/provider-outage.md
       - alert: PawketWorkerPollLastSuccessOverdue
-        expr: time() - pawket_worker_last_success_timestamp_seconds{scan="outbox"} > 3
-        for: 3s
+        expr: time() - pawket_worker_last_success_timestamp_seconds{scan="outbox"} > 180
+        for: 2m
         labels:
           severity: critical
         annotations:
@@ -90,7 +91,7 @@ groups:
           summary: Worker refund scan has missed three intervals
           runbook: ops/runbooks/overdue-refunds.md
       - alert: PawketRefundLastSuccessOverdue
-        expr: time() - pawket_worker_last_success_timestamp_seconds{scan="refund"} > 180
+        expr: time() - pawket_worker_last_success_timestamp_seconds{scan="refund"} > 300
         for: 1m
         labels:
           severity: critical
@@ -127,6 +128,9 @@ groups:
         annotations:
           summary: Runtime and embedded source revisions do not match
           runbook: ops/runbooks/release-attestation.md
+  - name: pawket-publishing
+    interval: 1m
+    rules:
       - alert: PawketPublicMediaProcessingStuck
         expr: pawket_public_media_oldest_pending_seconds > 900
         for: 5m
@@ -174,6 +178,9 @@ groups:
         annotations:
           summary: Worker public media cleanup scan has stopped completing
           runbook: ops/runbooks/creator-publication.md
+  - name: pawket-tips-and-sepay
+    interval: 1m
+    rules:
       - alert: PawketTipExpiryUnhealthy
         expr: (pawket_tip_payments_enabled == 1 and on(job, instance) pawket_worker_scan_healthy{scan="outbox"}) unless on(job, instance) (pawket_worker_scan_healthy{scan="tip_expiry"} == 1 and on(job, instance) (time() - pawket_worker_last_success_timestamp_seconds{scan="tip_expiry"} < 900))
         for: 5m
@@ -213,6 +220,9 @@ groups:
         annotations:
           summary: SePay reconciliation retries require creator review
           runbook: ops/runbooks/sepay-reconciliation.md
+  - name: pawket-commissions
+    interval: 1m
+    rules:
       - alert: PawketCommissionCleanupUnhealthy
         expr: (pawket_commission_cleanup_configured == 1) unless on(job, instance) (pawket_worker_scan_healthy{scan="commission_cleanup"} == 1 and on(job, instance) (time() - pawket_worker_last_success_timestamp_seconds{scan="commission_cleanup"} < 900))
         for: 5m
@@ -295,6 +305,9 @@ groups:
         annotations:
           summary: Commission resolution maintenance is unhealthy or stale
           runbook: ops/runbooks/commission-operations.md
+  - name: pawket-trust-and-notifications
+    interval: 1m
+    rules:
       - alert: PawketTrustEnforcementScanStale
         expr: (pawket_worker_scan_healthy{scan="trust_enforcement"} == 0) or (time() - pawket_worker_last_success_timestamp_seconds{scan="trust_enforcement"} >= 900)
         for: 15m
@@ -319,6 +332,9 @@ groups:
         annotations:
           summary: Discord delivery is unhealthy or stale
           runbook: ops/runbooks/notifications.md
+  - name: pawket-infrastructure
+    interval: 1m
+    rules:
       - alert: PawketMetricsAbsent
         expr: absent(up{job="pawket-web"} == 1) or absent(up{job="pawket-worker"} == 1)
         for: 5m
@@ -351,6 +367,9 @@ groups:
         annotations:
           summary: Host root filesystem metrics are missing
           runbook: ops/runbooks/alerting.md
+  - name: pawket-backups
+    interval: 1m
+    rules:
       - alert: PawketWalArchiveFailing
         expr: pawket_postgres_wal_archive_failed_last_timestamp_seconds > pawket_postgres_wal_archived_last_timestamp_seconds
         for: 5m
@@ -400,7 +419,7 @@ groups:
           summary: The last restore check failed
           runbook: ops/runbooks/database-backup-restore.md
       - alert: PawketBackupHealthUnreadable
-        expr: pawket_backup_health_read_ok == 0
+        expr: pawket_backup_health_read_ok{job="pawket-worker"} == 0
         for: 15m
         labels:
           severity: warning
