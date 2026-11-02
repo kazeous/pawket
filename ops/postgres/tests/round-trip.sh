@@ -193,6 +193,9 @@ quietly docker exec "$backup" pawket-backup full || fail "full backup"
 pass "stanza and full backup"
 
 # 5
+# pgBackRest picks the backup set for a time target by stop time < target in whole seconds, so T must fall
+# in a later second than the full backup's stop or no set qualifies (seen in CI on PR #52).
+sleep 2
 sql "insert into ci_round_trip (phase) values ('a')"
 target=$(sql "select to_char(now() at time zone 'UTC', 'YYYY-MM-DD\"T\"HH24:MI:SS.US\"Z\"')")
 sleep 2
