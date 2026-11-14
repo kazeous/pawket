@@ -271,6 +271,8 @@ next to VGen, Pipipen and Draw Market, the three reference sites the owner named
   existing handle-prefix lookup; home shows the four most recently first-published artists and at most two artworks per artist;
   a package with no linked showcase shows the artist's avatar; no new image derivative in I11.
 - Open with the owner: home headline, lede and navigation copy (spec section 8).
+- R1 plan `plans/2026-11-14-increment-11-r1-retheme-plan.md`: approved by the owner 2026-11-14, with the instruction not to
+  start implementation yet. The build starts only on a further owner instruction.
 
 ## Content policy direction
 

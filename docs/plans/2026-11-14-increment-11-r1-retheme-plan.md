@@ -2,7 +2,8 @@
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
-Status: **draft, awaiting owner review** (2026-11-14). No product code may be written until the owner approves it.
+Status: **approved by the owner on 2026-11-14**, with the instruction not to start implementation yet ("duyệt plan nhưng
+chưa bắt đầu triển khai"). The build starts only when the owner says so.
 
 **Goal:** Turn every existing Pawket screen to the approved dark "Đêm studio" identity (amber accent, Space Grotesk
 display font) by changing tokens and the few rules that assume a light theme, with layouts and behaviour untouched.
