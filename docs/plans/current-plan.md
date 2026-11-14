@@ -68,6 +68,26 @@ Spec: `2026-10-30-increment-10-hardening-go-live-design.md` (decisions H1–H11,
 
 SePay stays closed and retention enforcement stays `report_only` in both waves.
 
+### Increment 11 — artist-platform redesign (spec approved 2026-11-14; plan not yet written)
+
+Spec: `2026-11-14-increment-11-artist-platform-redesign-design.md` (owner decisions D1–D8, recorded in
+`../decisions/active-decisions.md`). By owner decision D4 it is built **before** the wave 1 switch-on, so wave 1 (I10 Stage A,
+A5) waits for it.
+
+- **R1:** re-theme every screen through tokens (dark "Đêm studio" tone, amber accent, Space Grotesk display font), restyled
+  shell, visual snapshots regenerated. Layouts unchanged. Deployable alone.
+- **R2:** art-first public pages: home, `/artworks` feed, artist directory rows with artwork thumbs, creator page in the
+  profile-column layout with tabs, a page per artwork, and the read models behind them. Visible only with publishing enabled.
+- **R3:** package card, two-column package page, `/packages` browse and the home commission section. Visible only with
+  commission intake enabled.
+
+Behaviour of money, dispute and trust flows does not change; no switch is enabled by this increment.
+
+### Increments 12 and 13 — social features (owner decision D2/D3, 2026-11-14; after go-live; no spec yet)
+
+- **I12:** bookmarks and follow.
+- **I13:** reviews and sold counts; must connect to the Increment 8 report, hide and appeal machinery.
+
 ### Later, not scheduled
 
 Moderator role and case assignment; tip refunds and late tip payments; detecting outgoing refunds through SePay (needs I5
@@ -93,3 +113,4 @@ the real suites, not against a handoff's claims.
 - `2026-10-25-increment-9-stage-b-discord-plan.md`: I9 Stage B plan (6 tasks, B1–B8 confirmed 2026-10-25), build approved 2026-10-25.
 - `2026-10-30-increment-10-hardening-go-live-design.md`: approved I10 spec (H1–H11, O1–O3), owner-approved 2026-10-30.
 - `2026-10-30-increment-10-stage-a-plan.md`: I10 Stage A plan (14 tasks), owner-approved 2026-10-30.
+- `2026-11-14-increment-11-artist-platform-redesign-design.md`: approved I11 spec (D1–D8), owner-approved 2026-11-14.
