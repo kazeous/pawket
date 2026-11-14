@@ -90,8 +90,8 @@ Anti-goals (the increment fails if any of these happens, even if it looks right)
   and the `:root` block after it). There is no hard-coded colour in `globals.css`, and none in TSX outside
   `components/ui`. Legacy pages rely on browser defaults; the shadcn base reset is scoped to `[data-slot]` trees.
 - **Fonts.** Self-hosted `@fontsource` Chivo and Be Vietnam Pro. Vietnamese glyph coverage is mandatory for any font.
-- **Tests bound to the look.** `ui-regression.playwright.ts` (21 full-page snapshots, `win32` only, `maxDiffPixels: 0`
-  for all but one), `resolution-ui.playwright.ts` (2 element snapshots), `ui-foundation.playwright.ts` (`toHaveCSS` on
+- **Tests bound to the look.** `ui-regression.playwright.ts` (19 full-page snapshots, `win32` only, `maxDiffPixels: 0`
+  for all but one), `resolution-ui.playwright.ts` (2 element snapshots; 21 files in total), `ui-foundation.playwright.ts` (`toHaveCSS` on
   heights, borders and outlines), axe in 39 places failing on serious or critical violations, and suites that write
   screenshots into `docs/audits/`.
 - **Public catalog** (`packages/catalog/src/public-catalog-query.ts`). `resolvePublicCreator`; `listPublicCreators`
@@ -331,6 +331,10 @@ payment instruction block keeps its layout; the QR stays black on white with its
 - Grids use the `thumb` derivative and offer `display` through `srcset` for dense or large tiles; lazy loading;
   explicit dimensions; `alt` from the stored alternative text; `object-fit: cover`.
 - Avatars use `thumb`; banners and the artwork page use `display`.
+- Derivatives are WebP with alpha, so artwork with a transparent background would vanish into a dark surface. Every
+  published image sits on a light opaque backing. (Found while planning R1, 2026-11-14.)
+- The refund QR had no quiet zone; on a dark page it needs the same four-module margin and white plate as the tip QR.
+  (Found while planning R1, 2026-11-14.)
 - No new derivative in I11. If measured page weight is a problem, a mid-size derivative is a follow-up. **(agent call)**
 
 ### 6.11 Read-model additions
@@ -363,7 +367,7 @@ Each unit is its own pull request. No unit changes a switch.
 - Switch matrix in browser tests: publishing disabled (browse routes 404, minimal home); intake disabled (no commission
   UI on any public page, `/packages` 404); tips disabled (no tip tab or button).
 - axe with no serious or critical violation and no horizontal overflow at 375 and 1440 px on every page touched.
-- The 23 snapshots regenerated on `win32` and reviewed by eye before commit; `toHaveCSS` assertions updated only where
+- The 21 snapshots regenerated on `win32` and reviewed by eye before commit; `toHaveCSS` assertions updated only where
   the design changes the asserted value. The snapshot suite (`pnpm test:ui-regression`) is not part of CI; it is run
   locally on Windows for every unit.
 - All existing browser suites pass, tip and commission journeys included.

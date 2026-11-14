@@ -27,7 +27,8 @@ state is in `D:\GitHub\pawket-docs-backup-2026-10-09.zip` (outside the repo; del
 - `plans/2026-10-25-increment-9-stage-b-discord-plan.md`: I9 Stage B (Discord DMs) implementation plan (6 tasks, decisions B1–B8 confirmed 2026-10-25), build approved 2026-10-25.
 - `plans/2026-10-30-increment-10-hardening-go-live-design.md`: approved Increment 10 spec (decisions H1–H11, O1–O3), owner-approved 2026-10-30.
 - `plans/2026-10-30-increment-10-stage-a-plan.md`: Increment 10 Stage A plan (14 tasks, release units A1–A5), awaiting owner review.
-- `plans/2026-11-14-increment-11-artist-platform-redesign-design.md`: approved Increment 11 spec (decisions D1–D8), owner-approved 2026-11-14; implementation plan not yet written.
+- `plans/2026-11-14-increment-11-artist-platform-redesign-design.md`: approved Increment 11 spec (decisions D1–D8), owner-approved 2026-11-14.
+- `plans/2026-11-14-increment-11-r1-retheme-plan.md`: Increment 11 R1 (re-theme) implementation plan, 5 tasks, awaiting owner review.
 - `audits/2026-09-23-increment-5-oauth-plan-contract-gates.md`: referenced from code (`packages/payments/src/sepay-provider.ts`).
 - `audits/scripts/increment6-production-check.sh`: read-only production host check for the final audit.
 - `audits/reference/napas-vietqr/`: NAPAS VietQR specification and bank list behind the local encoder.
