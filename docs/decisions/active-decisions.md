@@ -242,6 +242,11 @@ o1: us-east-1, o2 and o3 is fine").
   not approved; the owner requests changes and the applicant resubmits against the published revisions (a new deposit proof may
   be needed for the new application revision); (2) an acceptance of a published revision that has since been superseded still
   approves, because it was the published text when the applicant accepted it. Implemented in PR #51.
+- Audit fixes (owner approved 2026-11-15, "Yes, TRUST-1 first"): policies publish while `TRUST_ENFORCEMENT_MODE` is disabled,
+  every other trust step-up command stays suppressed (TRUST-1); a verified receiving account stays verified while a later
+  revision proves it again, and approval still needs a verified challenge for the current revision (ONB-1); one bank
+  transaction is one verification-deposit liability, identified case- and space-insensitively, and a re-entry with different
+  facts is refused rather than merged (ONB-3).
 
 ## Content policy direction
 
