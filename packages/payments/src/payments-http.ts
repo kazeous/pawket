@@ -2,7 +2,7 @@ import { randomUUID } from "node:crypto";
 
 import { ReceivingAccountPolicyError } from "./receiving-account-policy.js";
 import { ReceivingAccountServiceError } from "./receiving-account-service.js";
-import { VerificationDepositServiceError } from "./verification-deposit-service.js";
+import { VerificationDepositConflictError, VerificationDepositServiceError } from "./verification-deposit-service.js";
 
 const uuidPattern = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/u;
 const requestIdPattern = /^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$/u;
@@ -119,6 +119,7 @@ function failure(error: unknown): Response {
   if (error && typeof error === "object" && "code" in error && error.code === "OWNER_TOTP_REQUIRED") {
     return json(403, { code: "OWNER_TOTP_REQUIRED" });
   }
+  if (error instanceof VerificationDepositConflictError) return json(409, { code: "BANK_TRANSACTION_CONFLICT" });
   return error instanceof ReceivingAccountPolicyError ||
     error instanceof ReceivingAccountServiceError ||
     error instanceof VerificationDepositServiceError

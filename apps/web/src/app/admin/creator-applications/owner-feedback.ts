@@ -8,6 +8,7 @@ const ownerActionMessages: Readonly<Record<string, string>> = {
   CLAIM_UNAVAILABLE: "Hồ sơ đang được owner khác xét duyệt.",
   CLAIM_EXPIRED: "Claim đã hết hạn. Hãy claim lại hồ sơ.",
   PAYMENTS_POLICY_REJECTED: "Thao tác thanh toán không khớp chính sách hiện tại.",
+  BANK_TRANSACTION_CONFLICT: "Mã giao dịch ngân hàng này đã được ghi nhận với thông tin khác. Hãy kiểm tra lại mã giao dịch và các chi tiết; chưa có gì được ghi thêm.",
   CREATOR_REVIEW_UNAVAILABLE: "Dịch vụ xét duyệt đang tạm gián đoạn.",
   PAYMENTS_UNAVAILABLE: "Dịch vụ thanh toán đang tạm gián đoạn.",
   INVALID_DECISION: "Quyết định hoặc phần giải thích chưa hợp lệ.",
@@ -51,17 +52,23 @@ export function reconciliationNotice(payload: Record<string, unknown>): OwnerNot
     throw new Error("Reconciliation response is invalid");
   }
   const result = reconciliation as Record<string, unknown>;
+  const existing = result.existing === true;
   if (result.kind === "matched") {
     return {
       tone: "success",
-      text: "Đã đối soát khớp và tạo nghĩa vụ hoàn trả. Danh sách hoàn trả đã được làm mới.",
+      text: existing
+        ? "Giao dịch ngân hàng này đã được đối soát khớp trước đó. Không tạo thêm nghĩa vụ hoàn trả."
+        : "Đã đối soát khớp và tạo nghĩa vụ hoàn trả. Danh sách hoàn trả đã được làm mới.",
     };
   }
   if (result.kind === "unmatched") {
     const reason = typeof result.reason === "string" ? result.reason : "unknown";
+    const label = unmatchedReasons[reason] ?? reason;
     return {
       tone: "warning",
-      text: `Giao dịch được ghi nhận là chưa khớp: ${unmatchedReasons[reason] ?? reason}. Chưa tạo nghĩa vụ hoàn trả.`,
+      text: existing
+        ? `Giao dịch ngân hàng này đã được ghi nhận là chưa khớp trước đó: ${label}. Không ghi thêm bản ghi mới.`
+        : `Giao dịch được ghi nhận là chưa khớp: ${label}. Chưa tạo nghĩa vụ hoàn trả.`,
     };
   }
   throw new Error("Reconciliation response is invalid");
