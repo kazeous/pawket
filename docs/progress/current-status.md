@@ -216,7 +216,8 @@ Found in per-task and final reviews and consciously deferred (full list with cos
 ## Pre-deployment audit fixes (2026-11-15)
 
 A local read-only audit (75 findings; report kept local, not committed) was re-checked independently. The owner chose "TRUST-1
-first" on 2026-11-15. Branch `claude/audit-fixes-trust-onboarding` (from `3b49ab7`), not yet committed or merged:
+first" on 2026-11-15. Branch `claude/audit-fixes-trust-onboarding` (from `3b49ab7`; fixes `2df6332`, `6ce01ad`), local, not
+pushed or merged:
 
 - TRUST-1: policy publishing is exempt from the disabled-enforcement step-up filter (`apps/web/src/platform/trust-command-gate.ts`),
   so the owner can publish policies while `TRUST_ENFORCEMENT_MODE` is off. Unblocks OS-6 and every creator application.
