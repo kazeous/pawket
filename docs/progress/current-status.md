@@ -33,8 +33,12 @@ come from owner reports and old audits, not from a fresh check: **verify live be
 | 8 | Disputes, refunds, moderation, appeals | Stage A (PR #39) and Stage B (PR #40, `TRUST_ENFORCEMENT_MODE` disabled) merged and deployed. No production audit |
 | 9 | Email, in-app and Discord notifications | Stage A (PR #41, `NOTIFICATIONS_MODE` disabled) merged and deployed 2026-10-23. Stage B (Discord, `NOTIFICATIONS_DISCORD_MODE` disabled) merged as PR #43 (`20f4421`) 2026-10-25; deployed 2026-10-25 after one redeploy (Docker Hub 502 on the first), switch off. No production audit |
 | 10 | Hardening, restore drill, provider migration rehearsal, go-live audit | Spec `plans/2026-10-30-increment-10-hardening-go-live-design.md` approved 2026-10-30 (H1–H11; O1 `us-east-1`, O2 in-app policy versions, O3 default times). Stage A plan `plans/2026-10-30-increment-10-stage-a-plan.md` approved 2026-10-30. Spikes done. Merged and live: A1 (Tasks 2–6, PR #48, `53d4d8a`), A4 (Tasks 11–13, PR #51, `6fbdd00`), A2 (Tasks 7–8, PR #49, `40ad089`, backups off). A3 (Tasks 9–10: Alloy agent, rule sync) is PR #50. Left: A5 (Task 14, wave 1 switches, draft PR) and the final whole-branch review |
+| 11 | Artist-platform redesign: dark tone, art-first public pages, browse | Spec `plans/2026-11-14-increment-11-artist-platform-redesign-design.md` approved by the owner 2026-11-14 (D1–D8). R1 plan `plans/2026-11-14-increment-11-r1-retheme-plan.md` approved by the owner 2026-11-14. Nothing built; the owner said not to start implementation yet. By owner decision D4 it is built before the wave 1 switch-on |
 
 ## Next actions (in order)
+
+- **Increment 11 (redesign): R1 plan approved 2026-11-14 (`plans/2026-11-14-increment-11-r1-retheme-plan.md`); build on hold until the owner says to start.** Owner decision 2026-11-14:
+  wave 1 (I10 A5) is switched on only after I11. Open with the owner: home headline, lede and navigation copy.
 
 0. **Increment 10 Stage A: in build** (plan `plans/2026-10-30-increment-10-stage-a-plan.md`, approved 2026-10-30).
    Codex hit its usage limit (until 2026-11-04), so Claude subagents implement under the same rules (no git writes; Claude

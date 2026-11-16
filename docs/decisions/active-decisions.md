@@ -27,8 +27,9 @@ Code, migrations and `ops/runbooks/` carry the implementation detail. A decision
   and cannot mount repo files into containers, so config files must be baked into images.
 - Forward-compatible expand/contract migrations; rollback means a compatible image, never a down-migration. Corrections are
   append-only compensating events.
-- UI: shadcn adopted incrementally (official registry, Base UI, Nova, Tailwind v4, `@/*` alias) without redesigning the existing
-  visual identity. UI copy is Vietnamese; project docs are English.
+- UI: shadcn adopted incrementally (official registry, Base UI, Nova, Tailwind v4, `@/*` alias). The earlier rule "without
+  redesigning the existing visual identity" was replaced by the owner on 2026-11-14: the identity is redesigned in Increment 11
+  (see "Artist-platform redesign" below). UI copy is Vietnamese; project docs are English.
 - Security email goes through the worker via authenticated SMTP (`starttls` or `tls`), credentials worker-only. Delivery is
   at-least-once, so every email must be safe to receive twice. SES is a future direction only.
 
@@ -63,7 +64,9 @@ Code, migrations and `ops/runbooks/` carry the implementation detail. A decision
 - Handles are globally unique, case-insensitive, renamable only after recent auth with a 30-day cooldown; former handles are permanent
   redirecting aliases and never reassigned.
 - Discovery: canonical handle, a cursor-paginated directory of active creators with published pages, normalized handle-prefix lookup,
-  closed discipline filter, ordering by handle. No ranking, feeds, follows, likes or full-text search.
+  closed discipline filter, ordering by handle. No ranking and no full-text search. The earlier "no feeds, follows, likes" was
+  partly replaced by the owner on 2026-11-14: Increment 11 adds a newest-first artwork feed and a commission package browse,
+  and follows and bookmarks are planned for Increment 12 (see "Artist-platform redesign" below).
 - Public images: JPEG, PNG and WebP only; validated, re-encoded without metadata, bounded derivatives; nothing public until processing
   succeeds and a published revision references it.
 - Reports bind to the exact published revision, use a closed reason list, never auto-hide, and are triaged by the owner; reporter identity
@@ -247,6 +250,34 @@ o1: us-east-1, o2 and o3 is fine").
   revision proves it again, and approval still needs a verified challenge for the current revision (ONB-1); one bank
   transaction is one verification-deposit liability, identified case- and space-insensitively, and a re-entry with different
   facts is refused rather than merged (ONB-3).
+
+## Artist-platform redesign (Increment 11)
+
+Owner decisions, 2026-11-14, in conversation; spec `plans/2026-11-14-increment-11-artist-platform-redesign-design.md`
+(owner-approved the same day, "Duyệt spec"). Reason given by the owner: the interface "has nothing that says artist platform"
+next to VGen, Pipipen and Draw Market, the three reference sites the owner named.
+
+- D1 Redesign the UI/UX; replaces "without redesigning the existing visual identity".
+- D2 The effort includes the social features the references have (reviews, follow, bookmarks), not only look and layout.
+- D3 Split into increments in this order: I11 new look, art-first public pages and browse; I12 bookmarks and follow; I13 reviews
+  and sold counts. General chat stays out unless "no general direct messaging" is reversed by a new owner decision.
+- D4 I11 is built before the wave 1 switch-on; I12 and I13 after go-live. Wave 1 moves back by the time I11 takes.
+- D5 Tone A, "Đêm studio": dark surfaces, amber accent, on every screen. The site does not follow the OS colour scheme.
+- D6 Creator page uses the profile-column layout (profile, tip action and commission list pinned beside the artwork).
+- D7 Home is artworks and artists at wave 1 and gains a commission grid when commission intake is enabled; the package page is
+  two columns with a pinned price panel.
+- D8 Build approach: re-theme the whole site through tokens first, then rebuild the public pages; commission browse sits behind
+  `COMMISSION_INTAKE_MODE`.
+- Still in force: showcases are never products or payment entry points (an artwork tile carries no price or order action); no
+  ranking (ordering is by first publication or by handle); no full-text search; no fake social proof or disabled placeholders
+  for features that do not exist; payment instructions, QR payload and published bank fields are unchanged by the redesign.
+- Agent calls accepted with the spec approval (the owner may still change them): Space Grotesk as display font; routes
+  `/artworks`, `/packages` and `/creators/[handle]/works/[showcaseId]`; creator-page tabs as `?tab=`; the header lookup is the
+  existing handle-prefix lookup; home shows the four most recently first-published artists and at most two artworks per artist;
+  a package with no linked showcase shows the artist's avatar; no new image derivative in I11.
+- Open with the owner: home headline, lede and navigation copy (spec section 8).
+- R1 plan `plans/2026-11-14-increment-11-r1-retheme-plan.md`: approved by the owner 2026-11-14, with the instruction not to
+  start implementation yet. The build starts only on a further owner instruction.
 
 ## Content policy direction
 
