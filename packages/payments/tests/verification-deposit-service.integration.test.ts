@@ -967,4 +967,160 @@ describe("verification-deposit fingerprint lock order", () => {
       await Promise.all([actor.end(), blocker.end()]);
     }
   });
+
+  test("proves an already verified receiving account again for a later revision without dropping its verified state", async () => {
+    // Break caught (audit ONB-1): issuing or reporting a challenge for a revision whose account is already
+    // verified moved proof_state off 'verified' while proof_verified_at stayed set, violating
+    // payments_receiving_account_proof_state_check; every request-changes cycle then failed for good.
+    clock = new Date("2026-10-05T03:00:00.000Z");
+    const deposits = service();
+    const applicant = "reproof-applicant";
+    const application = "40000000-0000-4000-8000-000000000001";
+    const firstRevision = "40000000-0000-4000-8000-000000000002";
+    const secondRevision = "40000000-0000-4000-8000-000000000003";
+    await db.insert(identityUsers).values({
+      id: applicant, name: "Reproof Applicant", email: "reproof-applicant@example.com",
+      canonicalEmail: "reproof-applicant@example.com", emailVerified: true, emailVerifiedAt: clock,
+      emailVerificationProvenance: "password_email_challenge", createdAt: clock, updatedAt: clock,
+    });
+    const account = await api.createReceivingAccountService!({ db, keyring, lookupHmacKey, supportedBanks, now: () => clock })
+      .propose({ applicantUserId: applicant, sessionId: "reproof-session", primaryAuthenticatedAt: new Date(clock.getTime() - 60_000),
+        idempotencyKey: "reproof-account", bankBin: "970436", accountNumber: "001234567892", accountHolderLabel: "NGUYEN VAN C" });
+    const insertSubmittedRevision = (revision: string, revisionNumber: number) => client`
+      insert into creator_application_revisions (
+        id, application_id, revision_number, artist_display_name, short_introduction,
+        applicant_email, dob_envelope, portfolio_urls, primary_art_discipline,
+        practice_description, content_intent, proposed_receiving_account_id,
+        age_at_submission, age_evaluated_on, submitted_at, created_at, updated_at
+      ) values (
+        ${revision}, ${application}, ${revisionNumber}, 'Reproof Artist', 'A complete re-proof fixture.',
+        'reproof-applicant@example.com', '{"version":1}'::jsonb, '["https://portfolio.example.com/reproof-artist"]'::jsonb,
+        'illustration', 'Re-proof fixture practice.', 'general_audience_only', ${account.referenceId},
+        26, '2026-10-05', ${clock.toISOString()}, ${clock.toISOString()}, ${clock.toISOString()}
+      )`;
+    await client`
+      insert into creator_applications (id, user_id, state, version, current_revision_id, created_at, updated_at)
+      values (${application}, ${applicant}, 'submitted', 2, ${firstRevision}, ${clock.toISOString()}, ${clock.toISOString()})`;
+    await insertSubmittedRevision(firstRevision, 1);
+    const prove = async (revision: string, step: number) => {
+      const issued = await deposits.issueChallenge({ ownerUserId: "deposit-owner", ownerSessionId: "deposit-owner-session",
+        stepUpProofId: proofId(700 + step * 2), applicationId: application, revisionId: revision, accountVersionId: account.referenceId,
+        idempotencyKey: `reproof-issue-${step}`, requestId: `request.reproof.issue.${step}` });
+      await deposits.reportSent({ applicantUserId: applicant, challengeId: issued.id, reportedSentAt: clock, idempotencyKey: `reproof-report-${step}` });
+      return deposits.reconcile({ ownerUserId: "deposit-owner", ownerSessionId: "deposit-owner-session", stepUpProofId: proofId(701 + step * 2),
+        idempotencyKey: `reproof-reconcile-${step}`, requestId: `request.reproof.reconcile.${step}`, bankTransactionReference: `BANK-TXN-REPROOF-${step}`,
+        actualAmountVnd: 20_000, actualTransferReference: issued.reference!, receivedAt: clock, sourceBankBin: "970436",
+        sourceAccountNumber: "001234567892", privateNote: `Re-proof receipt ${step}` });
+    };
+    const accountProof = async () => {
+      const [row] = await client<{ proof_state: string; proof_verified_at: string | null }[]>`
+        select proof_state, proof_verified_at from payments_receiving_account_onboarding where id = ${account.referenceId}`;
+      return { proofState: row!.proof_state, verifiedAt: row!.proof_verified_at === null ? null : new Date(row!.proof_verified_at).toISOString() };
+    };
+
+    expect(await prove(firstRevision, 0)).toMatchObject({ kind: "matched" });
+    const firstProof = await accountProof();
+    expect(firstProof).toEqual({ proofState: "verified", verifiedAt: clock.toISOString() });
+
+    // The owner requests changes; the applicant resubmits revision 2 with the same, already verified account.
+    clock = new Date("2026-10-06T03:00:00.000Z");
+    await insertSubmittedRevision(secondRevision, 2);
+    await client`update creator_applications set current_revision_id = ${secondRevision}, version = 3, updated_at = ${clock.toISOString()}
+      where id = ${application}`;
+    const second = await deposits.issueChallenge({ ownerUserId: "deposit-owner", ownerSessionId: "deposit-owner-session",
+      stepUpProofId: proofId(710), applicationId: application, revisionId: secondRevision, accountVersionId: account.referenceId,
+      idempotencyKey: "reproof-issue-second", requestId: "request.reproof.issue.second" });
+    expect(second).toMatchObject({ amountVnd: 20_000, replayed: false });
+    // Payouts that already rely on this account keep working while the new proof is pending.
+    expect(await accountProof()).toEqual(firstProof);
+    await deposits.reportSent({ applicantUserId: applicant, challengeId: second.id, reportedSentAt: clock, idempotencyKey: "reproof-report-second" });
+    expect(await accountProof()).toEqual(firstProof);
+
+    const matched = await deposits.reconcile({ ownerUserId: "deposit-owner", ownerSessionId: "deposit-owner-session", stepUpProofId: proofId(711),
+      idempotencyKey: "reproof-reconcile-second", requestId: "request.reproof.reconcile.second", bankTransactionReference: "BANK-TXN-REPROOF-SECOND",
+      actualAmountVnd: 20_000, actualTransferReference: second.reference!, receivedAt: clock, sourceBankBin: "970436",
+      sourceAccountNumber: "001234567892", privateNote: "Second re-proof receipt" });
+    expect(matched).toMatchObject({ kind: "matched" });
+    expect(await accountProof()).toEqual({ proofState: "verified", verifiedAt: clock.toISOString() });
+    clock = new Date("2026-08-28T03:00:00.000Z");
+  });
+
+  test("re-entering one bank transaction never records a second liability", async () => {
+    // Break caught (audit ONB-3): the owner re-enters the same bank row (new idempotency key after a step-up
+    // redirect or timeout) and reconcile records it again as a new refund_required unmatched deposit.
+    clock = new Date("2026-10-12T03:00:00.000Z");
+    const deposits = service();
+    const applicant = "reentry-applicant";
+    const application = "50000000-0000-4000-8000-000000000001";
+    const revision = "50000000-0000-4000-8000-000000000002";
+    await db.insert(identityUsers).values({
+      id: applicant, name: "Reentry Applicant", email: "reentry-applicant@example.com",
+      canonicalEmail: "reentry-applicant@example.com", emailVerified: true, emailVerifiedAt: clock,
+      emailVerificationProvenance: "password_email_challenge", createdAt: clock, updatedAt: clock,
+    });
+    const account = await api.createReceivingAccountService!({ db, keyring, lookupHmacKey, supportedBanks, now: () => clock })
+      .propose({ applicantUserId: applicant, sessionId: "reentry-session", primaryAuthenticatedAt: new Date(clock.getTime() - 60_000),
+        idempotencyKey: "reentry-account", bankBin: "970436", accountNumber: "001234567893", accountHolderLabel: "NGUYEN VAN D" });
+    await client`
+      insert into creator_applications (id, user_id, state, version, current_revision_id, created_at, updated_at)
+      values (${application}, ${applicant}, 'submitted', 2, ${revision}, ${clock.toISOString()}, ${clock.toISOString()})`;
+    await client`
+      insert into creator_application_revisions (
+        id, application_id, revision_number, artist_display_name, short_introduction,
+        applicant_email, dob_envelope, portfolio_urls, primary_art_discipline,
+        practice_description, content_intent, proposed_receiving_account_id,
+        age_at_submission, age_evaluated_on, submitted_at, created_at, updated_at
+      ) values (
+        ${revision}, ${application}, 1, 'Reentry Artist', 'A complete re-entry fixture.',
+        'reentry-applicant@example.com', '{"version":1}'::jsonb, '["https://portfolio.example.com/reentry-artist"]'::jsonb,
+        'illustration', 'Re-entry fixture practice.', 'general_audience_only', ${account.referenceId},
+        26, '2026-10-12', ${clock.toISOString()}, ${clock.toISOString()}, ${clock.toISOString()}
+      )`;
+    const challenge = await deposits.issueChallenge({ ownerUserId: "deposit-owner", ownerSessionId: "deposit-owner-session",
+      stepUpProofId: proofId(720), applicationId: application, revisionId: revision, accountVersionId: account.referenceId,
+      idempotencyKey: "reentry-issue", requestId: "request.reentry.issue" });
+    let proofSequence = 721;
+    const enter = (key: string, actualAmountVnd: number, bankTransactionReference = "BANK-TXN-REENTRY") => deposits.reconcile({
+      ownerUserId: "deposit-owner", ownerSessionId: "deposit-owner-session", stepUpProofId: proofId(proofSequence++), idempotencyKey: key,
+      requestId: `request.${key}`, bankTransactionReference, actualAmountVnd, actualTransferReference: challenge.reference!, receivedAt: clock,
+      sourceBankBin: "970436", sourceAccountNumber: "001234567893", privateNote: `Re-entry ${key}` });
+    const unmatchedRows = async () => (await client<{ count: number }[]>`
+      select count(*)::int as count from payments_unmatched_deposits where possible_challenge_id = ${challenge.id}`)[0]!.count;
+
+    // First entry has a typo in the amount: recorded once as unmatched.
+    const first = await enter("reentry-typo-one", 19_000);
+    expect(first).toMatchObject({ kind: "unmatched", reason: "amount_mismatch" });
+    // Same bank row with identical facts, new key: the existing unmatched record is returned, not a second liability.
+    expect(await enter("reentry-typo-two", 19_000)).toEqual({ ...first, existing: true });
+    // Same bank reference with different facts is refused, never folded into the earlier record.
+    await expect(enter("reentry-typo-other", 18_000)).rejects.toThrow("Bank transaction already recorded with different details");
+    expect(await unmatchedRows()).toBe(1);
+
+    // The runbook's correction path still works: the same bank row entered correctly matches the challenge.
+    const matched = await enter("reentry-correct-one", 20_000);
+    expect(matched).toMatchObject({ kind: "matched" });
+    expect(matched).not.toHaveProperty("existing");
+    // Re-entering the matched bank row with identical facts returns the existing match instead of a "duplicate" liability.
+    expect(await enter("reentry-correct-two", 20_000)).toEqual({ ...matched, existing: true });
+    // A different deposit typed with the same bank reference (checker scenario) must not report someone else's match.
+    await expect(enter("reentry-collision", 19_500)).rejects.toThrow("Bank transaction already recorded with different details");
+    // The same bank reference typed in another case or split by spaces is still the same bank transaction.
+    expect(await enter("reentry-case", 20_000, "bank-txn-reen try")).toEqual({ ...matched, existing: true });
+    // Both short-circuits stay replayable under their own idempotency keys, still saying the record already existed.
+    expect(await enter("reentry-correct-two", 20_000)).toEqual({ ...matched, existing: true });
+    expect(await enter("reentry-typo-two", 19_000)).toEqual({ ...first, existing: true });
+    expect(await unmatchedRows()).toBe(1);
+    const reentryAudits = await client<{ subject_id: string; application_revision: string }[]>`
+      select subject_id, application_revision from admin_audit_events
+      where reason_code = 'already_reconciled' and subject_id in (${first.unmatchedId!}, ${matched.receiptId!}) order by occurred_at, subject_id`;
+    // Like the original records: a matched re-entry names the revision, an unmatched one its possible challenge.
+    expect(reentryAudits).toEqual(expect.arrayContaining([
+      { subject_id: first.unmatchedId, application_revision: challenge.id },
+      { subject_id: matched.receiptId, application_revision: revision },
+    ]));
+    expect(reentryAudits).toHaveLength(3);
+    expect((await client<{ count: number }[]>`
+      select count(*)::int as count from payments_verification_deposit_refund_obligations where challenge_id = ${challenge.id}`)[0]!.count).toBe(1);
+    clock = new Date("2026-08-28T03:00:00.000Z");
+  });
 });

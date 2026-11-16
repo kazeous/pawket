@@ -12,6 +12,7 @@ export {
 } from "./receiving-account-service.js";
 export {
   createVerificationDepositService,
+  VerificationDepositConflictError,
   VerificationDepositServiceError,
   type VerificationDepositChallengeProjection,
   type VerificationDepositReconciliationProjection,

@@ -217,6 +217,25 @@ Found in per-task and final reviews and consciously deferred (full list with cos
   N+1 reads on party warnings and public package own-package checks; restored hides count as an action; penalty events not
   version-bound by trigger; owner policy errors reuse case copy; disabled outline buttons fail contrast while loading (a11y).
 
+## Pre-deployment audit fixes (2026-11-15)
+
+A local read-only audit (75 findings; report kept local, not committed) was re-checked independently. The owner chose "TRUST-1
+first" on 2026-11-15. Branch `claude/audit-fixes-trust-onboarding` (from `3b49ab7`; fixes `2df6332`, `6ce01ad`), local, not
+pushed or merged:
+
+- TRUST-1: policy publishing is exempt from the disabled-enforcement step-up filter (`apps/web/src/platform/trust-command-gate.ts`),
+  so the owner can publish policies while `TRUST_ENFORCEMENT_MODE` is off. Unblocks OS-6 and every creator application.
+- ONB-1: issuing or reporting a challenge no longer moves a verified receiving account off `verified` (it violated the proof
+  CHECK on every request-changes cycle); the next match refreshes `proof_verified_at`.
+- ONB-3: one bank transaction is one liability. Its fingerprint ignores case and spaces; a re-entry with identical facts returns
+  the existing record (`existing: true`, audited `already_reconciled`); different facts get 409 `BANK_TRANSACTION_CONFLICT`.
+- Verified locally: typecheck, `eslint .`, unit suite (2140), payments, admin and creator-application integration suites (157)
+  on a throwaway Postgres 18, and two rounds of an independent read-only checker.
+- Next: ONB-2 plan `plans/2026-11-15-audit-onb-2-unmatched-deposit-resolution-plan.md` awaits owner approval (U1–U6).
+- Follow-ups: the owner workbench "Xác minh" value (queue and detail) shows the account's proof state, not the current revision's
+  challenge, so it reads "verified" during a re-proof (approval is still refused correctly); optional partial unique index on
+  unresolved unmatched fingerprints (the per-fingerprint advisory lock already serialises reconcile).
+
 ## Repository and tooling notes
 
 - `ops/clamav/clamd.conf` must have LF endings on Windows (`sed -i 's/\r$//' ops/clamav/clamd.conf`) or clamd crash-loops; a

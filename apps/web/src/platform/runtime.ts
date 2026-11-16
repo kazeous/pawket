@@ -100,6 +100,7 @@ import { createCaseEvidencePort } from "./case-evidence.js";
 import { missingDiscordWebSettings } from "./discord-settings.js";
 import { createOidcCommandHttp } from "./oidc-command-http.js";
 import { oidcCommand } from "./oidc-command-registry.js";
+import { suppressedWhileTrustDisabled } from "./trust-command-gate.js";
 
 export type WebPlatformRuntime = {
   notifications: ReturnType<typeof createNotificationInbox>;
@@ -209,15 +210,7 @@ export function getPlatformRuntime(): WebPlatformRuntime {
     tip: { primaryFreshMs: env.TIP_RECENT_AUTH_SECONDS * 1000, mfaFreshMs: env.TIP_TOTP_AUTH_SECONDS * 1000 },
     commission: { primaryFreshMs: env.COMMISSION_RECENT_AUTH_SECONDS * 1000, mfaFreshMs: env.COMMISSION_TOTP_AUTH_SECONDS * 1000 },
     });
-    if (env.TRUST_ENFORCEMENT_MODE !== "enabled") {
-      if (command?.policy.actionClass.startsWith("owner.trust_")) return null;
-      if (command && ["trust.report_submit", "trust.appeal_submit", "trust.warning_acknowledge"].includes(command.policy.actionClass)) return null;
-      if (command?.policy.actionClass === "owner.case_evidence") {
-        try { const section = (JSON.parse(payload.body) as { section?: unknown }).section;
-          if (["report_context", "package_revision", "brief", "appeal_source"].includes(String(section))) return null;
-        } catch { /* The HTTP adapter rejects malformed bodies. */ }
-      }
-    }
+    if (env.TRUST_ENFORCEMENT_MODE !== "enabled" && command && suppressedWhileTrustDisabled(command.policy.actionClass, payload.body)) return null;
     return command && { ...command, policy: { ...command.policy,
       primaryFreshMs: Math.min(command.policy.primaryFreshMs ?? 3_600_000, env.AUTH_PRIMARY_STEP_UP_TTL_SECONDS * 1000),
       mfaFreshMs: Math.min(command.policy.mfaFreshMs ?? 3_600_000, env.AUTH_OWNER_TOTP_STEP_UP_TTL_SECONDS * 1000),

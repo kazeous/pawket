@@ -237,6 +237,27 @@ describe("Payments HTTP boundary", () => {
     );
   });
 
+  test("maps a re-entered bank transaction with different details to a stable conflict code", async () => {
+    // Break caught (audit ONB-3 follow-up): a conflicting re-entry surfacing as a generic policy rejection.
+    const { handlers, deposits } = fixture({ owner: true });
+    const conflict = (payments as unknown as { VerificationDepositConflictError: new () => Error }).VerificationDepositConflictError;
+    deposits.reconcile.mockRejectedValueOnce(new conflict());
+    const response = await handlers.reconcileDeposit(
+      request("/admin/reconcile", {
+        body: {
+          bankTransactionReference: "BANK-TXN-123",
+          actualAmountVnd: 19_500,
+          actualTransferReference: "PV-REFERENCE",
+          receivedAt: "2026-08-25T02:00:00.000Z",
+          privateNote: "re-entered with a typo",
+        },
+        headers: { origin, "idempotency-key": "reconcile-conflict" },
+      }),
+    );
+    expect(response.status).toBe(409);
+    await expect(response.json()).resolves.toEqual({ code: "BANK_TRANSACTION_CONFLICT" });
+  });
+
   test("uses distinct fresh proofs for private destination reveal and refund recording", async () => {
     const { handlers, deposits, issueOwnerStepUpProof } = fixture({ owner: true });
     const obligationId = "10000000-0000-4000-8000-000000000020";

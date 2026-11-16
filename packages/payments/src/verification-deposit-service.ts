@@ -91,6 +91,32 @@ export class VerificationDepositServiceError extends Error {
   }
 }
 
+/** The bank transaction is already recorded with different facts; nothing is written. */
+export class VerificationDepositConflictError extends VerificationDepositServiceError {
+  readonly code = "BANK_TRANSACTION_CONFLICT";
+  constructor() {
+    super("Bank transaction already recorded with different details");
+    this.name = "VerificationDepositConflictError";
+  }
+}
+
+type DepositFacts = {
+  actualReferenceHash: string;
+  actualAmountVnd: number;
+  receivedAt: Date;
+  sourceBankBin: string | null;
+  sourceAccountFingerprint: string | null;
+};
+
+/** A re-entry only counts as the same bank transaction when every recorded fact is identical. */
+function sameDepositFacts(stored: DepositFacts, entry: DepositFacts): boolean {
+  return stored.actualReferenceHash === entry.actualReferenceHash &&
+    stored.actualAmountVnd === entry.actualAmountVnd &&
+    stored.receivedAt.getTime() === entry.receivedAt.getTime() &&
+    stored.sourceBankBin === entry.sourceBankBin &&
+    stored.sourceAccountFingerprint === entry.sourceAccountFingerprint;
+}
+
 function requireValidDate(value: Date, message: string): void {
   if (!(value instanceof Date) || Number.isNaN(value.getTime())) {
     throw new VerificationDepositServiceError(message);
@@ -120,15 +146,15 @@ function parseChallengeReplayReference(value: string): string | null {
   return match?.[1] ?? null;
 }
 
-function reconciliationReplayReference(kind: "receipt" | "unmatched", id: string): string {
-  return `payments-reconciliation-v1:${kind}:${id}`;
+function reconciliationReplayReference(kind: "receipt" | "unmatched", id: string, existing = false): string {
+  return `payments-reconciliation-v1:${kind}:${id}${existing ? ":existing" : ""}`;
 }
 
 function parseReconciliationReplayReference(
   value: string,
-): { kind: "receipt" | "unmatched"; id: string } | null {
-  const match = /^payments-reconciliation-v1:(receipt|unmatched):([0-9a-f-]{36})$/u.exec(value);
-  return match ? { kind: match[1] as "receipt" | "unmatched", id: match[2]! } : null;
+): { kind: "receipt" | "unmatched"; id: string; existing: boolean } | null {
+  const match = /^payments-reconciliation-v1:(receipt|unmatched):([0-9a-f-]{36})(:existing)?$/u.exec(value);
+  return match ? { kind: match[1] as "receipt" | "unmatched", id: match[2]!, existing: match[3] !== undefined } : null;
 }
 
 function refundReplayReference(id: string): string {
@@ -462,10 +488,12 @@ export function createVerificationDepositService(input: VerificationDepositServi
           })
           .returning();
         if (!created) throw new VerificationDepositServiceError("Challenge was not issued");
+        // A verified account stays verified while a later revision proves it again; the next match refreshes proofVerifiedAt.
         await tx
           .update(paymentsReceivingAccountOnboarding)
           .set({ proofState: "challenge_issued", updatedAt: at })
-          .where(eq(paymentsReceivingAccountOnboarding.id, command.accountVersionId));
+          .where(and(eq(paymentsReceivingAccountOnboarding.id, command.accountVersionId),
+            ne(paymentsReceivingAccountOnboarding.proofState, "verified")));
         await appendAdminAuditEvent(tx, {
           actorUserId: command.ownerUserId,
           actorSessionId: command.ownerSessionId,
@@ -601,7 +629,8 @@ export function createVerificationDepositService(input: VerificationDepositServi
         await tx
           .update(paymentsReceivingAccountOnboarding)
           .set({ proofState: "sent_reported", updatedAt: at })
-          .where(eq(paymentsReceivingAccountOnboarding.id, challenge.accountVersionId));
+          .where(and(eq(paymentsReceivingAccountOnboarding.id, challenge.accountVersionId),
+            ne(paymentsReceivingAccountOnboarding.proofState, "verified")));
         await completeCommand(tx, started.recordId, `payments-report-v1:${challenge.id}`, at);
         return { state: "sent_reported" };
       }));
@@ -663,8 +692,9 @@ export function createVerificationDepositService(input: VerificationDepositServi
       const sourceMaskedSuffix = sourceValid
         ? `•••• ${sourceAccountNumber!.slice(-4)}`
         : null;
+      // Bank transaction ids are case-insensitive and banks group them with spaces; one transfer has one fingerprint.
       const bankTransactionFingerprint = createLookupHmac({
-        value: bankTransactionReference,
+        value: bankTransactionReference.replace(/\s+/gu, "").toUpperCase(),
         context: "deposit-bank-transaction",
         key: input.lookupHmacKey,
       });
@@ -710,7 +740,8 @@ export function createVerificationDepositService(input: VerificationDepositServi
               .where(eq(paymentsUnmatchedDeposits.id, replay.id))
               .limit(1);
             if (!unmatched) throw new VerificationDepositServiceError("Reconciliation replay is invalid");
-            return { kind: "unmatched" as const, unmatchedId: unmatched.id, reason: unmatched.reason };
+            return { kind: "unmatched" as const, unmatchedId: unmatched.id, reason: unmatched.reason,
+              ...(replay.existing ? { existing: true as const } : {}) };
           }
           const [receipt] = await tx
             .select({
@@ -728,7 +759,8 @@ export function createVerificationDepositService(input: VerificationDepositServi
             .where(eq(paymentsVerificationDepositReceipts.id, replay.id))
             .limit(1);
           if (!receipt) throw new VerificationDepositServiceError("Reconciliation replay is invalid");
-          return { kind: "matched" as const, receiptId: receipt.id, obligationId: receipt.obligationId };
+          return { kind: "matched" as const, receiptId: receipt.id, obligationId: receipt.obligationId,
+            ...(replay.existing ? { existing: true as const } : {}) };
         }
         if (started.kind !== "acquired") {
           throw new VerificationDepositServiceError("Reconciliation conflicts");
@@ -772,6 +804,32 @@ export function createVerificationDepositService(input: VerificationDepositServi
           at,
         );
 
+        // One bank transaction is one transfer. The advisory lock above serialises calls per fingerprint. Re-entering
+        // an already matched row with identical facts returns that match; different facts are refused, never merged.
+        const entryFacts: DepositFacts = { actualReferenceHash, actualAmountVnd: command.actualAmountVnd, receivedAt: command.receivedAt,
+          sourceBankBin: sourceValid ? sourceBankBin! : null, sourceAccountFingerprint };
+        const reentryAudit = (subjectId: string, result: "matched" | "unmatched", applicationRevision: string) => appendAdminAuditEvent(tx, {
+          actorUserId: command.ownerUserId, actorSessionId: command.ownerSessionId, subjectType: "verification_deposit", subjectId,
+          action: "payments.deposit.reconcile", outcome: "succeeded", reasonCode: "already_reconciled", beforeState: null,
+          afterState: { result, existing: true }, assurance: { method: "mfa", proofId: command.stepUpProofId },
+          applicationRevision, requestId: command.requestId, occurredAt: at });
+        const [priorReceipt] = await tx
+          .select({ receipt: paymentsVerificationDepositReceipts, obligationId: paymentsVerificationDepositRefundObligations.id,
+            revisionId: paymentsVerificationDepositChallenges.revisionId })
+          .from(paymentsVerificationDepositReceipts)
+          .innerJoin(paymentsVerificationDepositRefundObligations,
+            eq(paymentsVerificationDepositRefundObligations.receiptId, paymentsVerificationDepositReceipts.id))
+          .innerJoin(paymentsVerificationDepositChallenges,
+            eq(paymentsVerificationDepositChallenges.id, paymentsVerificationDepositReceipts.challengeId))
+          .where(eq(paymentsVerificationDepositReceipts.bankTransactionFingerprint, bankTransactionFingerprint))
+          .limit(1);
+        if (priorReceipt) {
+          if (!sameDepositFacts(priorReceipt.receipt, entryFacts)) throw new VerificationDepositConflictError();
+          await reentryAudit(priorReceipt.receipt.id, "matched", priorReceipt.revisionId);
+          await completeCommand(tx, started.recordId, reconciliationReplayReference("receipt", priorReceipt.receipt.id, true), at);
+          return { kind: "matched" as const, receiptId: priorReceipt.receipt.id, obligationId: priorReceipt.obligationId, existing: true as const };
+        }
+
         const [account] = challenge
           ? await tx
               .select()
@@ -802,6 +860,22 @@ export function createVerificationDepositService(input: VerificationDepositServi
         }
 
         if (unmatchedReason) {
+          // An earlier unmatched record of this bank transaction stays the only liability for it: identical facts return
+          // it, different facts are refused. A later correct entry may still match (ops/runbooks/unmatched-deposits.md
+          // step 4); the earlier record then awaits manual resolution.
+          const priorUnmatched = await tx
+            .select()
+            .from(paymentsUnmatchedDeposits)
+            .where(eq(paymentsUnmatchedDeposits.bankTransactionFingerprint, bankTransactionFingerprint))
+            .orderBy(asc(paymentsUnmatchedDeposits.createdAt), asc(paymentsUnmatchedDeposits.id))
+            .limit(20);
+          if (priorUnmatched.length > 0) {
+            const same = priorUnmatched.find((row) => sameDepositFacts(row, entryFacts));
+            if (!same) throw new VerificationDepositConflictError();
+            await reentryAudit(same.id, "unmatched", same.possibleChallengeId ?? "unmatched");
+            await completeCommand(tx, started.recordId, reconciliationReplayReference("unmatched", same.id, true), at);
+            return { kind: "unmatched" as const, unmatchedId: same.id, reason: same.reason, existing: true as const };
+          }
           const unmatchedId = await insertUnmatched(tx, {
             possibleChallengeId: challenge?.id ?? null,
             bankTransactionFingerprint,
