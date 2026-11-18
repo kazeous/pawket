@@ -24,16 +24,15 @@ Users see "reyuuGAMES Account". The account-domain cutover targets authentik 202
    Use `reyuugames/reyuu-account-logo.png` and `reyuugames/favicon-64.png` for
    the brand's file-picker values. The production brand already uses these
    values. The hostname change alone requires no brand update.
-2. Deploy the Pawket image and confirm
-   `https://pawket.kazeous.com/reyuugames-account-logo.png` returns 200 with
-   `Content-Type: image/png`. Both email templates use this stable URL.
-   Save the current template files for rollback, then sync
-   `deploy/authentik/templates/reyuugames/` to `/templates/reyuugames/`
-   on both Authentik containers. In each container, the following command
-   `ak shell -c "from authentik.stages.email.models import get_template_choices as g; print(sorted(c for c, _ in g() if c.startswith('reyuugames/')))"`
-   must list `reyuugames/account_confirmation.html` and
-   `reyuugames/password_reset.html`. If they are missing, the Pawket blueprints
-   are rejected.
+2. Confirm `https://account.reiyuu.com/static/dist/assets/reyuugames/reyuu-account-logo.png`
+   returns 200 with `Content-Type: image/png`. Authentik serves this path from
+   the existing read-only mount at `/web/dist/assets/reyuugames`.
+   The live presentation bundle comes from `ops/authentik/branding` in vFurst.
+   Back up and update the logo URL in its `email/base.html` and both
+   `reyuugames/*.html` templates on the shared `/templates` mount.
+   The matching Pawket HTML templates use the same URL.
+   Render the dedicated and default emails in the server and worker using
+   the bundle's `verify.py` after applying the update.
 3. Set the sender display name on the server and worker, keeping the existing
    address: `AUTHENTIK_EMAIL__FROM=reyuuGAMES Account <existing-address>`.
    Redeploy authentik. Never put SMTP credentials in Git.

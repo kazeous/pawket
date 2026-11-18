@@ -33,7 +33,6 @@ RUN pnpm install --frozen-lockfile
 
 COPY . .
 RUN pnpm build \
-  && cp -R apps/web/public apps/web/.next/standalone/apps/web/public \
   && cp -R apps/web/.next/static apps/web/.next/standalone/apps/web/.next/static
 
 FROM node:24.16.0-bookworm-slim AS web

@@ -31,9 +31,9 @@ database and OAuth clients. vFurst staff sign-in uses the same Authentik instanc
    to determine whether it committed. Preserve the original SSO marker and all audit records.
 3. In Coolify set `OIDC_ISSUER=https://account.reiyuu.com/application/o/pawket/` for the web and worker shared configuration
    and `OIDC_ACCOUNT_PORTAL_URL=https://account.reiyuu.com/if/user/` for web. Start the matching runtime while auth remains paused.
-   Verify public `/sign-in` still returns HTTP 503. Install the new HTML templates in both authentik mounts. Check health
+   Verify public `/sign-in` still returns HTTP 503. Update the three HTML templates on the shared Authentik mount using the branding runbook. Check health
    and revision and run the owner-driven smoke through the verified private ingress path. Retire the old hostname's proxy
-   route and verify it no longer serves authentik. From the same release with the new issuer in its environment, use the
+   route in Coolify and update the separate `reyuu-account-html` Traefik router to match only the new hostname. Check the old root with `Accept: text/html` and old Pawket and vFurst discovery with `Accept: application/json` while DNS still resolves. Confirm none reach Authentik. From the same release with the new issuer in its environment, use the
    command above with a fresh operation reference and `--finalize --old-route-retired --confirm OIDC_ISSUER_FINALIZE:account.reiyuu.com:OPERATION_REF:RELEASE_SHA`.
    The finalization receipt closes the inverse operation. Disable Pawket Maintenance Mode and confirm health and revision.
    Remove obsolete DNS, Turnstile and source entries as appropriate for the integrations. Verify the configured vFurst issuer is the new one and the app serves the pinned revision before reopening its staff sign-in too.

@@ -170,13 +170,16 @@ local and production audit records.
 - The account-domain preflight added DNS, Turnstile and an HTTPS route for `account.reiyuu.com`. After the owner
   restarted Authentik, both Pawket discovery URLs published the expected issuer and the same signing key. The default
   brand already points to the migrated logo and favicon. Both email templates require an updated stable logo URL
-  because the former public `/media` path returns 404.
+  because the former public `/media` path returns 404. The existing Authentik static branding mount serves the PNG at the new hostname.
 - vFurst production revision `3fdacd7` keys staff accounts by the unchanged provider and subject. The owner added
   its issuer configuration and sign-in check to this window. Pawket production was ready at `7b2fe52`. Authentik has
-  a new local PostgreSQL backup and Pawket has a recent S3 backup. Backup recovery, restricted operator ingress and
-  real app sign-in checks remain open in the [implementation plan](../plans/2026-11-18-account-domain-cutover-plan.md).
+  a fresh local PostgreSQL backup. It and the local copy of the recent Pawket Coolify PostgreSQL volume backup
+  restored successfully in isolated containers.
+  The embedded outpost and three persisted email templates now use the new domain. Eight synthetic mail renders
+  passed in both Authentik containers. Confirm the affected vFurst staff account has a usable MFA factor,
+  then run the remaining checks in the [implementation plan](../plans/2026-11-18-account-domain-cutover-plan.md).
 - The owner approved Next.js `16.4.5`. The Pawket build, seven synthetic SSO browser cases and 45 targeted PostgreSQL
-  cases passed locally on the candidate. The standalone build served the original email brand image with HTTP 200.
+  cases passed locally on the candidate. GitHub release verification is tracked in [PR #57](https://github.com/kazeous/pawket/pull/57).
   [Next.js 16.4.5 release](https://github.com/vercel/next.js/releases/tag/v16.4.5)
 - Real email through nodemailer 10 has not been observed since cutover; the next creator-decision or
   creator-status mail will prove it.
