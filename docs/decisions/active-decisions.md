@@ -35,6 +35,9 @@ Code, migrations and `ops/runbooks/` carry the implementation detail. A decision
 
 ## Accounts and authentication
 
+- Passkey-only test account (owner, 2026-11-19). The sole account with only a passkey for the old hostname is a
+  disposable vFurst test identity. The owner accepts it may lose access after the scheduled hostname retirement.
+
 - Sign-in is authentik SSO (OIDC), branded **reyuuGAMES Account** (a studio account, not a Pawket account; users never see "authentik").
   Pawket keeps roles and capabilities in its own database; the IdP user type grants none.
 - Account domain cutover (owner, 2026-11-18). Stop serving authentik at `account.reyuugames.com` in the same cutover
