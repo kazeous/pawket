@@ -6,6 +6,7 @@ import { createOidcProtocol } from "../packages/identity/src/oidc-protocol.ts";
 import { normalizeOidcEvidence, assertOidcStepUp } from "../packages/identity/src/oidc-policy.ts";
 
 const origin = "http://127.0.0.1:8787";
+const accountOrigin = "https://account.reiyuu.com";
 const binding = randomBytes(32).toString("base64url");
 let protocol;
 let config;
@@ -16,7 +17,7 @@ let tokenRequestShape;
 const pending = new Map();
 const escape = (value) => String(value).replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll('"', "&quot;");
 const headers = { "cache-control": "no-store", "referrer-policy": "no-referrer", "x-content-type-options": "nosniff",
-  "content-security-policy": "default-src 'none'; style-src 'unsafe-inline'; form-action 'self' https://account.reyuugames.com; frame-ancestors 'none'; base-uri 'none'" };
+  "content-security-policy": `default-src 'none'; style-src 'unsafe-inline'; form-action 'self' ${accountOrigin}; frame-ancestors 'none'; base-uri 'none'` };
 function response(res, status, body, extra = {}) {
   res.writeHead(status, { ...headers, "content-type": "text/html; charset=utf-8", ...extra }); res.end(body);
 }
@@ -36,7 +37,7 @@ function page() {
   <h1>Kiểm tra authentik cho Pawket</h1><p>Chạy tại máy này. Secret chỉ giữ trong bộ nhớ cho tới khi đóng tiến trình.</p>
   <pre>${escape(lastResult)}</pre>
   ${protocol ? '<p>Đã cấu hình confidential client.</p><form method="post" action="/login"><button>Đăng nhập thử</button></form><form method="post" action="/lease"><button>Kiểm tra phiên im lặng</button></form><form method="post" action="/step-up"><button>Xác thực lại hai bước</button></form>' :
-  '<form method="post" action="/configure"><label>Issuer<input name="issuer" value="https://account.reyuugames.com/application/o/pawket-sso-test/" required></label><label>Client ID<input name="clientId" value="pawket-sso-test-v1" required></label><label>Client secret<input type="password" name="clientSecret" autocomplete="off" required></label><button>Lưu trong bộ nhớ</button></form>'}</html>`;
+  `<form method="post" action="/configure"><label>Issuer<input name="issuer" value="${accountOrigin}/application/o/pawket-sso-test/" required></label><label>Client ID<input name="clientId" value="pawket-sso-test-v1" required></label><label>Client secret<input type="password" name="clientSecret" autocomplete="off" required></label><button>Lưu trong bộ nhớ</button></form>`}</html>`;
 }
 const server = createServer(async (req, res) => {
   if (req.headers.host !== "127.0.0.1:8787") return response(res, 421, "Host rejected");
@@ -84,9 +85,9 @@ const server = createServer(async (req, res) => {
     const form = await body(req);
     if (url.pathname === "/configure" && !protocol) {
       const issuer = form.get("issuer") ?? "";
-      if (new URL(issuer).origin !== "https://account.reyuugames.com") throw new Error("issuer_not_allowed");
+      if (new URL(issuer).origin !== accountOrigin) throw new Error("issuer_not_allowed");
       config = { issuer, clientId: form.get("clientId") ?? "", clientSecret: form.get("clientSecret") ?? "",
-        redirectUri: `${origin}/callback`, providerRevision: "pawket-v1", accountPortalUrl: "https://account.reyuugames.com/if/user/" };
+        redirectUri: `${origin}/callback`, providerRevision: "pawket-v1", accountPortalUrl: `${accountOrigin}/if/user/` };
       protocol = createOidcProtocol(config, {
         onExchangeFailure: (diagnostic) => { protocolFailure = diagnostic; },
         fetch: async (input, init) => {

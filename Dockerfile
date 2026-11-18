@@ -50,6 +50,7 @@ COPY --from=build --chown=node:node /app/apps/web/.next/standalone ./
 COPY --from=build --chown=node:node /app/dist/ops/bootstrap-owner.mjs ./bootstrap-owner.mjs
 COPY --from=build --chown=node:node /app/dist/ops/link-owner-oidc.mjs ./dist/ops/link-owner-oidc.mjs
 COPY --from=build --chown=node:node /app/dist/ops/cutover-oidc.mjs ./dist/ops/cutover-oidc.mjs
+COPY --from=build --chown=node:node /app/dist/ops/change-oidc-issuer.mjs ./dist/ops/change-oidc-issuer.mjs
 COPY --from=build --chown=node:node /app/dist/ops/config-check.mjs ./dist/ops/config-check.mjs
 
 USER node

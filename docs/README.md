@@ -30,6 +30,7 @@ state is in `D:\GitHub\pawket-docs-backup-2026-10-09.zip` (outside the repo; del
 - `plans/2026-11-14-increment-11-artist-platform-redesign-design.md`: approved Increment 11 spec (decisions D1–D8), owner-approved 2026-11-14.
 - `plans/2026-11-14-increment-11-r1-retheme-plan.md`: Increment 11 R1 (re-theme) implementation plan, 5 tasks, owner-approved 2026-11-14; build not started by owner instruction.
 - `plans/2026-11-15-audit-onb-2-unmatched-deposit-resolution-plan.md`: audit ONB-2 plan (unmatched deposit resolution, U1–U6), awaiting owner approval.
+- `plans/2026-11-18-account-domain-cutover-plan.md`: Authentik account-domain cutover, PostgreSQL issuer transition and production prerequisites.
 - `audits/2026-09-23-increment-5-oauth-plan-contract-gates.md`: referenced from code (`packages/payments/src/sepay-provider.ts`).
 - `audits/scripts/increment6-production-check.sh`: read-only production host check for the final audit.
 - `audits/reference/napas-vietqr/`: NAPAS VietQR specification and bank list behind the local encoder.

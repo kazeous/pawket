@@ -1,5 +1,5 @@
 import { sql, type SQLWrapper } from "drizzle-orm";
-import { check, foreignKey, index, integer, jsonb, pgTable, text, timestamp, uniqueIndex, uuid } from "drizzle-orm/pg-core";
+import { boolean, check, foreignKey, index, integer, jsonb, pgTable, serial, text, timestamp, uniqueIndex, uuid } from "drizzle-orm/pg-core";
 // eslint-disable-next-line @typescript-eslint/ban-ts-comment -- Drizzle Kit requires extensionless schema imports.
 // @ts-ignore Drizzle Kit resolves this TypeScript schema without the emitted suffix.
 import { identityAccounts, identitySessions, identityStepUpProofs, identityUsers } from "./identity-core";
@@ -175,4 +175,20 @@ export const identityOidcCutover = pgTable("identity_oidc_cutover", {
 }, (t) => [
   check("identity_oidc_cutover_singleton_check", sql`${t.id} = 1`),
   check("identity_oidc_cutover_window_check", sql`${t.rollbackUntil} > ${t.activatedAt} and ${t.backupRetainedUntil} >= ${t.rollbackUntil}`),
+]);
+
+/** The newest receipt selects the issuer for the existing client. The first cutover stays immutable. */
+export const identityOidcIssuerChanges = pgTable("identity_oidc_issuer_changes", {
+  id: serial("id").primaryKey(),
+  operationReference: text("operation_reference").notNull(),
+  fromIssuer: text("from_issuer").notNull(),
+  toIssuer: text("to_issuer").notNull(),
+  applicationRevision: text("application_revision").notNull(),
+  operatorReference: text("operator_reference").notNull(),
+  evidenceReference: text("evidence_reference").notNull(),
+  appliedAt: instant("applied_at").notNull(),
+  finalizesCutover: boolean("finalizes_cutover").notNull().default(false),
+}, (t) => [
+  uniqueIndex("identity_oidc_issuer_changes_operation_uidx").on(t.operationReference),
+  check("identity_oidc_issuer_changes_shape_check", sql`${t.finalizesCutover} = (${t.fromIssuer} = ${t.toIssuer})`),
 ]);
