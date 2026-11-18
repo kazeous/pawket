@@ -1,8 +1,8 @@
-# Target: authentik 2025.10.3. Studio-wide branding: users see "reyuuGAMES
+# Target: authentik 2026.8.4. Studio-wide branding: users see "reyuuGAMES
 # Account", never authentik. Changes only the branding fields of the instance's
 # single default brand (its flows, domain, certificates and attributes are left
 # as they are) and the titles of authentik's default flows that say
-# "authentik". Copy deploy/authentik/media/ into the server's /media first, so
+# "authentik". Upload the brand images through Customization > Files first, so
 # the logo and favicon resolve before this is applied. authentik's own default
 # blueprints set those titles back when an upgrade changes them: reapply this
 # blueprint after every upgrade.
@@ -17,8 +17,8 @@ entries:
       - !Find [authentik_brands.brand, [default, true]]
     attrs:
       branding_title: reyuuGAMES Account
-      branding_logo: /media/public/reyuugames/reyuu-account-logo.png
-      branding_favicon: /media/public/reyuugames/favicon-64.png
+      branding_logo: reyuugames/reyuu-account-logo.png
+      branding_favicon: reyuugames/favicon-64.png
       # Plain #0f172a instead of the 916 KB default photo, which every flow page
       # prefetches. A 1x1 PNG data URL is inlined, so nothing is downloaded.
       branding_default_flow_background: "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAACXBIWXMAAAPoAAAD6AG1e1JrAAAADElEQVQI12PgF9cCAACJAFHNaLbOAAAAAElFTkSuQmCC"

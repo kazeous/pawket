@@ -3,6 +3,45 @@
 Use the exact reviewed candidate SHA and approved provider contract. This runbook
 does not assert that production acceptance, backup or recovery has already passed.
 
+## Same-instance account-domain change
+
+This section applies to the move from `account.reyuugames.com` to `account.reiyuu.com` with the existing authentik
+database and OAuth clients. vFurst staff sign-in uses the same Authentik instance and moves in the same window. The steps below this section record the original move from local credentials to SSO.
+
+1. Complete the [domain preflight and rehearsal](../../docs/plans/2026-11-18-account-domain-cutover-plan.md), including
+   a recoverable backup, confirmed owner subject continuity, MFA and pending-email access, and TLS on the new hostname.
+   Turn off automatic deploys for the controlled release. Apply the additive migration with the old OIDC settings and
+   confirm health and revision. Enable Pawket's Coolify Maintenance Mode, then verify a fresh external request to
+   `/sign-in` returns HTTP 503. Drain existing requests and stop old web and worker processes before the issuer change.
+   Coolify Maintenance Mode blocks all public requests. Rehearse a private operator ingress path that preserves the
+   production HTTPS hostname and callback before pausing public auth. Stop before applying if that path is unavailable.
+2. Run the operator CLI from a one-off copy of the verified Pawket web image on the Pawket database network. Use the source
+   `OIDC_ISSUER`, existing `OIDC_CLIENT_ID`, `OIDC_PROVIDER_REVISION`, `DATABASE_URL` and exact `APP_REVISION` in the container
+   environment. The CLI compares `APP_REVISION` to the image's embedded `APP_BUILD_REVISION` and the confirmed release SHA.
+   Use Coolify's generated compose file and env from the verified release directory. Preserve a copy of the old HTML
+   templates for the pre-retirement inverse. The evidence reference resolves to preflight, backup and same-subject rehearsal.
+
+   ```text
+   docker compose --env-file .env -f docker-compose.yml run --rm --no-deps web dist/ops/change-oidc-issuer.mjs --to-issuer https://account.reiyuu.com/application/o/pawket/ --operation OPERATION_REF --operator OPERATOR_REF --evidence EVIDENCE_REF --revision RELEASE_SHA
+   ```
+
+   Review the read-only counts. Add `--apply --runtime-stopped --confirm OIDC_ISSUER_CHANGE:account.reiyuu.com:OPERATION_REF:RELEASE_SHA`
+   after confirming the drain. The operation moves the exact source issuer mappings, invalidates prior sessions and
+   unfinished auth work, and records the active issuer atomically. On an ambiguous failure, dry-run with the same reference
+   to determine whether it committed. Preserve the original SSO marker and all audit records.
+3. In Coolify set `OIDC_ISSUER=https://account.reiyuu.com/application/o/pawket/` for the web and worker shared configuration
+   and `OIDC_ACCOUNT_PORTAL_URL=https://account.reiyuu.com/if/user/` for web. Start the matching runtime while auth remains paused.
+   Verify public `/sign-in` still returns HTTP 503. Install the new HTML templates in both authentik mounts. Check health
+   and revision and run the owner-driven smoke through the verified private ingress path. Retire the old hostname's proxy
+   route and verify it no longer serves authentik. From the same release with the new issuer in its environment, use the
+   command above with a fresh operation reference and `--finalize --old-route-retired --confirm OIDC_ISSUER_FINALIZE:account.reiyuu.com:OPERATION_REF:RELEASE_SHA`.
+   The finalization receipt closes the inverse operation. Disable Pawket Maintenance Mode and confirm health and revision.
+   Remove obsolete DNS, Turnstile and source entries as appropriate for the integrations. Verify the configured vFurst issuer is the new one and the app serves the pinned revision before reopening its staff sign-in too.
+4. If the smoke fails before removing the old route, keep auth paused, drain the candidate and use the same CLI with the new
+   issuer as the source and `https://account.reyuugames.com/application/o/pawket/` as the target. Use a fresh operation reference
+   and the `account.reyuugames.com` confirmation host, then restore the original env and templates and recheck owner access.
+   Once the old route is removed, recover from further failures on the new hostname with a compatible deploy or forward fix.
+
 ## Preconditions
 
 - Verify actual email inbox/signed callback, primary/TOTP, silent checks,

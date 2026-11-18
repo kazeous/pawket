@@ -33,6 +33,7 @@ RUN pnpm install --frozen-lockfile
 
 COPY . .
 RUN pnpm build \
+  && cp -R apps/web/public apps/web/.next/standalone/apps/web/public \
   && cp -R apps/web/.next/static apps/web/.next/standalone/apps/web/.next/static
 
 FROM node:24.16.0-bookworm-slim AS web
@@ -50,6 +51,7 @@ COPY --from=build --chown=node:node /app/apps/web/.next/standalone ./
 COPY --from=build --chown=node:node /app/dist/ops/bootstrap-owner.mjs ./bootstrap-owner.mjs
 COPY --from=build --chown=node:node /app/dist/ops/link-owner-oidc.mjs ./dist/ops/link-owner-oidc.mjs
 COPY --from=build --chown=node:node /app/dist/ops/cutover-oidc.mjs ./dist/ops/cutover-oidc.mjs
+COPY --from=build --chown=node:node /app/dist/ops/change-oidc-issuer.mjs ./dist/ops/change-oidc-issuer.mjs
 COPY --from=build --chown=node:node /app/dist/ops/config-check.mjs ./dist/ops/config-check.mjs
 
 USER node

@@ -12,7 +12,7 @@ come from owner reports and old audits, not from a fresh check: **verify live be
 | --- | --- |
 | `main` / `origin/main` | `40ad089` (PR #49: Increment 10 A2, `pawket-postgres` image with pgBackRest and the backup service, backups off), merged by the owner 2026-10-31 20:44 UTC, on top of `6fbdd00` (PR #51: A4, wave 1 gates and in-app policies), `53d4d8a` (PR #48: A1, backup records, metrics and alerts) and `76f5751` (PR #47: unreachable Discord link shown as an alert in its card), merged by the owner 2026-10-26 16:24 UTC, on top of `dbab171` (PR #46: readiness answers 503 with `discordConfiguration: "incomplete"` when a web Discord setting is missing), `22fa83a` (PR #45: Discord 50278 treated as DMs blocked), `4f1fcaa` (PR #44: notification switches on) and `20f4421` (PR #43: Increment 9 Stage B) |
 | Production | `40ad089` with `NOTIFICATIONS_MODE` and `NOTIFICATIONS_DISCORD_MODE` enabled, `PAWKET_BACKUP_MODE` unset (backups off); every commerce switch off. Checked 2026-11-01 after the PR #49 deploy: health `ready`, `revisionMatch: true`; the database archive settings check (runbook `ops/runbooks/database-backup-restore.md`) is the owner's to run. Checked 2026-10-26 after the PR #47 deploy: health `ready`, `revisionMatch: true`, no `discordConfiguration` field (the PR #46 check reports all four Discord settings present); `/` and `/sign-in` 200; `/settings/notifications` redirects signed-out visitors to sign-in; `/api/v1/notifications/summary` 401; the Discord callback 303s to `?discord=expired` without a session. **Resolved incident (2026-10-25 ~16:44 UTC until the owner's redeploy):** `NOTIFICATIONS_DISCORD_GUILD_ID` was missing in Coolify, so every page that builds the web runtime answered 500/503 while health stayed `ready`; PR #46 now makes readiness fail in that case. Next.js 16.4.1 is live (critical advisories GHSA-2464-fhr4-w9xw and GHSA-673q-mjm6-r5xr patched). Host: Oracle ARM64 VM under Coolify. App `https://pawket.kazeous.com` |
-| Account system | authentik 2025.10.3 at `https://account.reyuugames.com`, branded "reyuuGAMES Account", live since 2026-09-30 |
+| Account system | The new `https://account.reiyuu.com` route is live on authentik 2026.8.4, and the owner signed in to the portal with TOTP on 2026-11-18. Pawket and vFurst still use their respective issuers on `account.reyuugames.com`. |
 | Open PRs | #50 (Increment 10 A3: Alloy metrics agent and alert rule sync) |
 | Production switches (`compose.prod.yaml`, verified 2026-10-24) | `CREATOR_PUBLISHING_MODE`, `TIP_PAYMENTS_MODE`, `COMMISSION_INTAKE_MODE`, `COMMISSION_PAYMENTS_MODE`, `COMMISSION_FILES_MODE`, `COMMISSION_FULFILLMENT_MODE`, `COMMISSION_RESOLUTION_MODE`, `TRUST_ENFORCEMENT_MODE`, `NOTIFICATIONS_MODE`, `SEPAY_INGRESS_MODE` are all `disabled`; `PUBLIC_MEDIA_RETENTION_MODE`, `COMMISSION_FILE_RETENTION_MODE`, `RETENTION_MODE` are `report_only`. No real money can move; no creator page can publish. Turning a switch on needs a code change plus a recorded owner approval |
 | Pushes | A push to `main` auto-deploys through Coolify (go-live). Follow the AGENTS.md push rules |
@@ -167,6 +167,17 @@ local and production audit records.
 
 ## authentik and account follow-ups
 
+- The account-domain preflight added DNS, Turnstile and an HTTPS route for `account.reiyuu.com`. After the owner
+  restarted Authentik, both Pawket discovery URLs published the expected issuer and the same signing key. The default
+  brand already points to the migrated logo and favicon. Both email templates require an updated stable logo URL
+  because the former public `/media` path returns 404.
+- vFurst production revision `3fdacd7` keys staff accounts by the unchanged provider and subject. The owner added
+  its issuer configuration and sign-in check to this window. Pawket production was ready at `7b2fe52`. Authentik has
+  a new local PostgreSQL backup and Pawket has a recent S3 backup. Backup recovery, restricted operator ingress and
+  real app sign-in checks remain open in the [implementation plan](../plans/2026-11-18-account-domain-cutover-plan.md).
+- The owner approved Next.js `16.4.5`. The Pawket build, seven synthetic SSO browser cases and 45 targeted PostgreSQL
+  cases passed locally on the candidate. The standalone build served the original email brand image with HTTP 200.
+  [Next.js 16.4.5 release](https://github.com/vercel/next.js/releases/tag/v16.4.5)
 - Real email through nodemailer 10 has not been observed since cutover; the next creator-decision or
   creator-status mail will prove it.
 - Not exercised yet: admin-assisted account recovery; first brand-new buyer sign-up through the Pawket flow.
