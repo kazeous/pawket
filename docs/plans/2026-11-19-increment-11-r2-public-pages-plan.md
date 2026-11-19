@@ -96,7 +96,8 @@ merged (PR #59). R3 (package card, package page, `/packages`, home commission se
   and the `meta/_journal.json` entry
 - Modify: `packages/database/tests/creator-migrator.integration.test.ts` (five `65` → `66`),
   `payments-migrator.integration.test.ts` (one `65` → `66`),
-  `public-media-schema.integration.test.ts` (length `66`; last entry `{ idx: 65, tag: "0065_increment_11_artwork_feed_index" }`)
+  `public-media-schema.integration.test.ts` (length `66`; last entry `{ idx: 65, tag: "0065_increment_11_artwork_feed_index" }`;
+  and the "applies the complete current migration journal" test: title `id/count 66`, both `toBe(65)` → `66`)
 - Modify: `packages/catalog/src/public-catalog-query.ts`
 - Create: `packages/catalog/tests/public-artwork-feed.integration.test.ts`
 
