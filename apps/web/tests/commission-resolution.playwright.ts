@@ -216,7 +216,7 @@ for (const width of [375, 1440]) {
         await service.enterDestination({ actor: { userId: commissionBuyerId(buyer), sessionId: `${commissionBuyerId(buyer)}-session` }, obligationId,
           expectedVersion: 1, bankBin: "970436", accountNumber: "000000004321", accountHolder: "SYNTHETIC BUYER", ...ids() });
         expect((await scanAt(new Date())).overdueCases).toBeGreaterThanOrEqual(1);
-        await signIn(page, commissionBuyerToken(buyer)); await page.goto(`/creators/${tipBrowserHandle}`);
+        await signIn(page, commissionBuyerToken(buyer)); await page.goto(`/creators/${tipBrowserHandle}?tab=commissions`);
         await expect(page.getByText("Tạm ngưng nhận đơn", { exact: true }).first()).toBeVisible();
         await expect(page.getByText(/hoàn tiền quá hạn/u)).toHaveCount(0); await accessible(page);
         await signIn(page, tipBrowserSessionToken); await page.goto("/creator/commissions/packages");
@@ -226,7 +226,7 @@ for (const width of [375, 1440]) {
         const [resolved] = await fixture.db.select({ state: trustCases.state, resolutionKind: trustCases.resolutionKind }).from(trustCases)
           .where(and(eq(trustCases.sourceId, obligationId), eq(trustCases.kind, "refund_overdue")));
         expect(resolved?.state).toBe("resolved"); expect(resolved?.resolutionKind).toBe("send_recorded");
-        await signIn(page, commissionBuyerToken(buyer)); await page.goto(`/creators/${tipBrowserHandle}`);
+        await signIn(page, commissionBuyerToken(buyer)); await page.goto(`/creators/${tipBrowserHandle}?tab=commissions`);
         await expect(page.getByText("Tạm ngưng nhận đơn", { exact: true })).toHaveCount(0);
         const response = await page.request.get(`/api/v1/public/creators/${tipBrowserHandle}/commissions`); expect(response.status()).toBe(200);
         const packages = (await response.json()).packages;

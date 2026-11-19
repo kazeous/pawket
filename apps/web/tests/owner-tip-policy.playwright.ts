@@ -216,7 +216,7 @@ test("creator sees fallback, resolves stale policy and explicitly selects three 
 for (const failRefresh of [false, true]) test(`stale buyer amount refresh preserves entered content${failRefresh ? " after a failed refresh" : ""}`, async ({ page, browser }) => {
   const owner = await ownerPage(browser);
   try {
-    await page.goto(`/creators/${tipBrowserHandle}`);
+    await page.goto(`/creators/${tipBrowserHandle}?tab=tip`);
     await page.getByLabel("Số tiền (VND)", { exact: true }).fill("20000");
     await page.getByLabel("Tên hiển thị (không bắt buộc)").fill("Keep buyer name");
     await page.getByLabel("Lời nhắn (không bắt buộc)").fill("Keep buyer message <script>literal</script>");

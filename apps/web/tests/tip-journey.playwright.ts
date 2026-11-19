@@ -12,7 +12,7 @@ import { tipBrowserAccount, tipBrowserHandle, tipBrowserUserId, tipBrowserSessio
 import { completeSyntheticPendingAuthentication, restoreBrowserSessionToken, refreshBrowserSession } from "./oidc-browser-fixture";
 import { syntheticOidcProvider } from "./oidc-test-support";
 
-const creatorPath = `/creators/${tipBrowserHandle}`;
+const creatorPath = `/creators/${tipBrowserHandle}?tab=tip`;
 const creationPath = `/api/v1/public/creators/${tipBrowserHandle}/tips`;
 async function signInTipCreator(page: Page) {
   await refreshBrowserSession(tipBrowserSessionToken);
@@ -119,7 +119,7 @@ for (const width of [375, 1440]) {
     await page.evaluate(() => { document.documentElement.style.zoom = "2"; });
     const bounds = await page.getByRole("button", { name: "Sao chép nội dung chuyển khoản" }).boundingBox();
     expect(bounds!.x).toBeGreaterThanOrEqual(0); expect(bounds!.x + bounds!.width).toBeLessThanOrEqual(width + 1);
-    const layout = await page.locator('.site-frame, .site-header, .page-shell, .creator-publication, .creator-publication__header, .creator-publication__header > *, [data-tip-surface], [data-tip-surface] [data-slot="card"]').evaluateAll((elements) => elements.map((element) => {
+    const layout = await page.locator('.site-frame, .site-header, .page-shell, .creator-profile, .creator-profile__column, .creator-profile__main, [data-tip-surface], [data-tip-surface] [data-slot="card"]').evaluateAll((elements) => elements.map((element) => {
       const r = element.getBoundingClientRect(); const css = getComputedStyle(element); return { element: element.className, slot: element.getAttribute("data-slot"), left: r.left, right: r.right, width: css.width, minWidth: css.minWidth, gridColumns: css.gridTemplateColumns, containerType: css.containerType };
     }));
     for (const box of layout) {

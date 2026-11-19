@@ -92,8 +92,10 @@ test("creator authors disciplines, profile media, and showcase media through the
   await expect(page.locator("img")).toHaveCount(3);
   await expect(page.getByAltText("Ảnh đại diện của Draft name")).toBeVisible();
   await expect(page.getByAltText("Ô vuông xanh do creator mô tả")).toBeVisible();
-  await expect(page.getByText("drawing")).toBeVisible();
-  await expect(page.getByText("painting")).toBeVisible();
+  await expect(page.getByText("Vẽ tay", { exact: true })).toBeVisible();
+  await page.getByRole("link", { name: "Browser showcase", exact: true }).click();
+  await expect(page.getByRole("heading", { name: "Browser showcase", level: 1 })).toBeVisible();
+  await expect(page.getByText("Hội hoạ", { exact: true })).toBeVisible();
   await expect(page.getByRole("link", { name: "Mở tác phẩm ngoài Pawket" })).toHaveAttribute("href", "https://example.com/browser-showcase");
 });
 
