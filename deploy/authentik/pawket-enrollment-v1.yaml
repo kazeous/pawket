@@ -17,7 +17,7 @@ entries:
     identifiers: {name: pawket-turnstile-v1}
     state: created
     attrs:
-      public_key: "0x4AAAAAAFI0Rbl7XMveNL4N"
+      public_key: "0x4AAAAAAGJWaPuHbstZ2P5Q"
       private_key: SET-IN-AUTHENTIK-UI
       js_url: https://challenges.cloudflare.com/turnstile/v0/api.js
       api_url: https://challenges.cloudflare.com/turnstile/v0/siteverify

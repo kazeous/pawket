@@ -36,7 +36,8 @@ Code, migrations and `ops/runbooks/` carry the implementation detail. A decision
 ## Accounts and authentication
 
 - Astralyth Account (owner, 2026-11-20). The shared account hostname is moving to `account.astralyth.org` and the
-  account wording becomes **Astralyth Account**. [Cutover design and checklist](../plans/current-plan.md#astralyth-account-cutover)
+  account wording becomes **Astralyth Account**. The owner chose the Astralyth Studios Cloudflare account for the
+  Turnstile widget. [Cutover design and checklist](../plans/current-plan.md#astralyth-account-cutover)
 
 - Passkey-only test account (owner, 2026-11-19). The sole account with only a passkey for the old hostname is a
   disposable vFurst test identity. The owner accepts it may lose access after the scheduled hostname retirement.

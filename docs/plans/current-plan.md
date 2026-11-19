@@ -209,14 +209,17 @@ invalidation and the receipt.
   Verify the Pawket build, OIDC browser tests, PostgreSQL integration tests, and shared proxy and template checks.
 - [ ] Before pausing sign-in, confirm the current live Coolify issuer and pinned candidate revisions, restore fresh
   Pawket and Authentik backups off production, and check exact provider subjects, audiences, redirects and logout
-  callbacks for both apps. Verify the Astralyth route, Turnstile, external-source callbacks, sender and logo URL.
+  callbacks for both apps. Verify the Astralyth route, the new Turnstile widget in Astralyth Studios, external-source
+  callbacks, sender and wordmark URL.
   Check usable MFA for active accounts and reissue or complete pending verification where needed. Rehearse the
   owner smoke path and inverse. Confirm vFurst's live issuer and staff login on Astralyth.
 - [ ] Deploy the compatible Pawket release with its current issuer. Pause sign-in, drain and stop Pawket web and
   worker, dry-run the packaged CLI, and apply using the attested release and approved evidence reference. Set
   `OIDC_ISSUER=https://account.astralyth.org/application/o/pawket/` on web and worker and
-  `OIDC_ACCOUNT_PORTAL_URL=https://account.astralyth.org/if/user/` on web. Install the Authentik branding bundle
-  on both runtimes. Verify both app revisions and fresh owner/staff login, roles, account management, and logout.
+  `OIDC_ACCOUNT_PORTAL_URL=https://account.astralyth.org/if/user/` on web. Switch both keys of the existing
+  Authentik CAPTCHA stage to the managed Astralyth Studios widget. Keep the previous values in restricted backup
+  storage for rollback. Install the Authentik branding bundle on both runtimes. Verify both app revisions and
+  fresh owner/staff login, roles, account management, and logout.
   Restore the old values and run the recorded inverse if validation fails before route retirement.
 - [ ] After successful smoke, remove the `account.reiyuu.com` account route and obsolete account DNS, Turnstile
   and upstream references for the retired host. Verify public HTML and discovery on both hosts, finalize the

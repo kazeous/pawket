@@ -28,12 +28,14 @@ for preflight and production evidence.
    After an ambiguous response, check the same operation reference before starting another attempt.
 3. Set `OIDC_ISSUER=https://account.astralyth.org/application/o/pawket/` for web and worker and
    `OIDC_ACCOUNT_PORTAL_URL=https://account.astralyth.org/if/user/` for web. Start both with public
-   auth still paused and confirm readiness, the pinned revision and the environment. Install the
+   auth still paused and confirm readiness, the pinned revision and the environment. Switch the
+   existing Authentik CAPTCHA stage to the managed Astralyth Studios widget using the new key pair.
+   Keep the previous keys in restricted backup storage, then install the
    [Astralyth branding bundle](authentik-branding.md) on both Authentik runtimes. Check the new
    title, wordmark and sender before the owner verifies fresh sign-in, role, account link and logout
    in both apps. Before route retirement, stop both Pawket processes and run the inverse with
    Astralyth as source, Reiyuu as target, a new operation reference and the corresponding confirmation
-   hostname. Restore the previous runtime config and saved presentation if the cutover is reversed.
+   hostname. Restore the previous runtime config, CAPTCHA keys and saved presentation if the cutover is reversed.
 4. After validation, retire the Reiyuu HTML and OIDC routes and stale account-host references.
    Confirm old-host HTML and discovery stop reaching Authentik with cached DNS and the new-host
    issuer remains exact. Run the same CLI from the Astralyth runtime to Astralyth with a fresh
