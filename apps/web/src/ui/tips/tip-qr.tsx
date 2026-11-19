@@ -1,8 +1,7 @@
 "use client";
 
-import { QRCodeSVG } from "qrcode.react";
+import { TransferQr } from "@/ui/payments/transfer-qr";
 
 export default function TipQr({ payload }: Readonly<{ payload: string }>) {
-  return <QRCodeSVG value={payload} size={240} level="M" marginSize={4}
-    title="VietQR chuyển khoản trực tiếp cho nghệ sĩ" role="img" className="h-auto max-w-full" />;
+  return <TransferQr payload={payload} title="VietQR chuyển khoản trực tiếp cho nghệ sĩ" size={240} className="h-auto max-w-full" />;
 }
