@@ -272,7 +272,8 @@ browse?: boolean; // default false. true renders the public nav, the lookup form
 
 The header becomes `wordmark [/ context] · nav (browse only) · lookup (browse only) · account control`. The lookup is
 `<form role="search" action="/creators" method="get">` with a visually hidden label, `name="handle"` and
-`pattern="[a-z0-9-]{1,30}"`. At 375 px the nav and lookup wrap below the wordmark without horizontal overflow.
+`pattern="[a-z0-9\-]{1,30}"` (browsers compile `pattern` with the `v` flag, where an unescaped `-` at the end of a class
+is a syntax error and the pattern is silently ignored). At 375 px the nav and lookup wrap below the wordmark without horizontal overflow.
 
 - [ ] **Step 1: Write the failing unit tests**
 
@@ -331,7 +332,8 @@ do not pass `browse`.
   "Xem thêm tác phẩm" link carrying `discipline` and the next cursor. Metadata: title "Tác phẩm · Pawket", canonical
   `/artworks`, `robots: { index: false }` when publishing is off.
 - [ ] **Step 3: `/creators`.** `browse`; keep the heading, the filter form and its labels exactly (tests rely on them);
-  option text uses `DISCIPLINE_LABELS` with unchanged values; render `CreatorRow`s; keep "Xem thêm nhà sáng tạo".
+  option text uses `DISCIPLINE_LABELS` with unchanged values; render `CreatorRow`s; keep "Xem thêm nhà sáng tạo". Fix the
+  handle input's existing `pattern="[a-z0-9-]{0,30}"` to `[a-z0-9\-]{0,30}` (same `v`-flag issue as the header lookup).
 - [ ] **Step 4: `corepack pnpm test`, `lint`, `typecheck`, `corepack pnpm --filter @pawket/web build`.** Expected: PASS.
 - [ ] **Step 5: Commit** — `feat(web): art-first home, artwork feed and directory rows`
 
