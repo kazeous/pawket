@@ -71,7 +71,7 @@ Stop and drain the old credential issuers before activating SSO. Preserve user
 IDs, roles, domain references and historical credentials during that window;
 purging old credential material is a separate authorized cleanup afterward.
 Use `cutover:oidc` for the read-only preflight and audited transition described in
-[`ops/runbooks/authentik-cutover.md`](ops/runbooks/authentik-cutover.md). The shared
+[Reiyuu Account cutover runbook](ops/runbooks/reiyuu-account-cutover.md). The shared
 database marker prevents legacy session issuance after cutover; it does not
 replace stopping and draining old web/delivery processes.
 
