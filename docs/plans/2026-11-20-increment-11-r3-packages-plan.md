@@ -2,7 +2,8 @@
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
-Status: **draft, awaiting owner review** (2026-11-20). No product code may be written until the owner approves it.
+Status: **approved by the owner as written, 2026-11-20** ("Duyệt plan R3"), including the nine agent calls, the copy
+table and the visual-pass list below.
 
 **Goal:** Give commission packages the art-first treatment: a package card (creator page, home, `/packages`), a two-column
 package page with a pinned price panel, a cross-creator `/packages` browse, a home "Gói commission đang nhận" section and a
