@@ -1,40 +1,39 @@
-/* Hallmark · pre-emit critique: P5 H5 E5 S5 R5 V5 · macrostructure: Workbench · genre: editorial
- * theme: custom · vibe: "warm paper, studio ink, creator utility" · paper: oklch(95% 0.018 82) · accent: oklch(49% 0.18 258)
- * display: Chivo · body: Be Vietnam Pro · axes: light / geometric-sans / cool
- * enrichment: none · nav: N9 · footer: Ft2 · contrast: pass (40–41) · slop: pass (42–45)
- * honest: pass (46) · chrome: pass (47) · tokens: pass (48) · responsive: pass (49) · mobile: pass (34, 49–57) · icons: pass (30) · studied: no · context: explicit · v1.1.0
+/* Đêm studio pairs dark surfaces with an amber accent.
+ * Page: #0f1015. Accent: #ffc94a.
+ * The theme uses Space Grotesk for display and Be Vietnam Pro for body text.
  */
 
 :root {
-  color-scheme: light;
+  color-scheme: dark;
 
-  --color-paper: oklch(95% 0.018 82);
-  --color-paper-2: oklch(92% 0.02 82);
-  --color-paper-3: oklch(88% 0.022 82);
-  --color-surface: oklch(98% 0.01 82);
-  --color-surface-strong: oklch(99% 0.008 82);
-  --color-ink: oklch(22% 0.018 65);
-  --color-ink-2: oklch(31% 0.016 65);
-  --color-neutral: oklch(38% 0.014 70);
-  --color-muted: oklch(46% 0.014 72);
-  --color-rule: oklch(76% 0.018 80);
-  --color-rule-2: oklch(85% 0.018 82);
-  --color-accent: oklch(49% 0.18 258);
-  --color-accent-soft: oklch(91% 0.045 258);
-  --color-accent-ink: oklch(98% 0.01 82);
-  --color-warm: oklch(75% 0.15 78);
-  --color-warm-soft: oklch(93% 0.055 78);
-  --color-success: oklch(47% 0.11 157);
-  --color-success-soft: oklch(92% 0.035 157);
-  --color-warning: oklch(47% 0.12 72);
-  --color-warning-soft: oklch(93% 0.05 78);
-  --color-error: oklch(47% 0.15 25);
-  --color-error-soft: oklch(94% 0.035 25);
-  --color-focus: oklch(51% 0.22 258);
-  --color-overlay: oklch(18% 0.014 65 / 0.58);
-  --color-shadow: oklch(20% 0.012 65 / 0.09);
+  --color-paper: #0f1015;
+  --color-paper-2: #242733;
+  --color-paper-3: #2c303b;
+  --color-surface: #191b23;
+  --color-surface-strong: #20232d;
+  --color-ink: #f3f4f8;
+  --color-ink-2: #e1e4ec;
+  --color-neutral: #c3c8d8;
+  --color-muted: #9ba1b3;
+  --color-rule: #343947;
+  --color-rule-2: #2a2e3a;
+  --color-control-rule: #737a90;
+  --color-accent: #ffc94a;
+  --color-accent-strong: #ffd978;
+  --color-accent-soft: #3a3212;
+  --color-accent-ink: #1a1505;
+  --color-success: #6fd08c;
+  --color-success-soft: #15301f;
+  --color-warning: #ff9d57;
+  --color-warning-soft: #3a2413;
+  --color-error: #ff7b7b;
+  --color-error-soft: #3b1a1d;
+  --color-focus: #9cc2ff;
+  --color-art-backing: #f3f4f8;
+  --color-overlay: rgb(5 6 10 / 0.72);
+  --color-shadow: rgb(0 0 0 / 0.45);
 
-  --font-display: "Chivo", "Arial Narrow", sans-serif;
+  --font-display: "Space Grotesk", "Be Vietnam Pro", sans-serif;
   --font-body: "Be Vietnam Pro", "Segoe UI", sans-serif;
   --font-mono: "Cascadia Mono", "SFMono-Regular", monospace;
 
@@ -59,8 +58,8 @@
   --space-3xl: 6rem;
   --space-4xl: 9rem;
 
-  --radius-control: 0.5rem;
-  --radius-surface: 0.75rem;
+  --radius-control: 0.625rem;
+  --radius-surface: 0.875rem;
   --radius-pill: 999px;
   --rule-thin: 1px;
   --control-height: 2.75rem;

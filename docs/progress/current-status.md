@@ -33,11 +33,12 @@ come from owner reports and old audits, not from a fresh check: **verify live be
 | 8 | Disputes, refunds, moderation, appeals | Stage A (PR #39) and Stage B (PR #40, `TRUST_ENFORCEMENT_MODE` disabled) merged and deployed. No production audit |
 | 9 | Email, in-app and Discord notifications | Stage A (PR #41, `NOTIFICATIONS_MODE` disabled) merged and deployed 2026-10-23. Stage B (Discord, `NOTIFICATIONS_DISCORD_MODE` disabled) merged as PR #43 (`20f4421`) 2026-10-25; deployed 2026-10-25 after one redeploy (Docker Hub 502 on the first), switch off. No production audit |
 | 10 | Hardening, restore drill, provider migration rehearsal, go-live audit | Spec `plans/2026-10-30-increment-10-hardening-go-live-design.md` approved 2026-10-30 (H1–H11; O1 `us-east-1`, O2 in-app policy versions, O3 default times). Stage A plan `plans/2026-10-30-increment-10-stage-a-plan.md` approved 2026-10-30. Spikes done. Merged and live: A1 (Tasks 2–6, PR #48, `53d4d8a`), A4 (Tasks 11–13, PR #51, `6fbdd00`), A2 (Tasks 7–8, PR #49, `40ad089`, backups off). A3 (Tasks 9–10: Alloy agent, rule sync) is PR #50. Left: A5 (Task 14, wave 1 switches, draft PR) and the final whole-branch review |
-| 11 | Artist-platform redesign: dark tone, art-first public pages, browse | Spec `plans/2026-11-14-increment-11-artist-platform-redesign-design.md` approved by the owner 2026-11-14 (D1–D8). R1 plan `plans/2026-11-14-increment-11-r1-retheme-plan.md` approved by the owner 2026-11-14. Nothing built; the owner said not to start implementation yet. By owner decision D4 it is built before the wave 1 switch-on |
+| 11 | Artist-platform redesign: dark tone, art-first public pages, browse | Spec `plans/2026-11-14-increment-11-artist-platform-redesign-design.md` approved by the owner 2026-11-14 (D1–D8). R1 plan `plans/2026-11-14-increment-11-r1-retheme-plan.md` approved by the owner 2026-11-14. **R1 (re-theme) built 2026-11-19** on `claude/i11-r1-retheme`: Tasks 1–4 implemented by Codex, reviewed, verified and committed by Claude; Task 5 (snapshots, browser suites, and a fix for Next's built-in 404 staying white for light-scheme visitors) by Claude. Pull request open, not merged; owner visual pass pending. R2 and R3 plans not yet written. By owner decision D4 it is built before the wave 1 switch-on |
 
 ## Next actions (in order)
 
-- **Increment 11 (redesign): R1 plan approved 2026-11-14 (`plans/2026-11-14-increment-11-r1-retheme-plan.md`); build on hold until the owner says to start.** Owner decision 2026-11-14:
+- **Increment 11 (redesign): R1 pull request open (branch `claude/i11-r1-retheme`). Owner: visual pass on the list in the pull
+  request (including scanning the tip and refund QR codes, without transferring) and merge. Then the R2 plan.** Owner decision 2026-11-14:
   wave 1 (I10 A5) is switched on only after I11. Open with the owner: home headline, lede and navigation copy.
 
 0. **Increment 10 Stage A: in build** (plan `plans/2026-10-30-increment-10-stage-a-plan.md`, approved 2026-10-30).
@@ -269,3 +270,12 @@ pushed or merged:
 - Browser suites stall inside Codex's sandbox; run them outside it (see `.github/workflows/verify.yml` for the environment).
 - `.superpowers/sdd/` (about 13 MB of subagent working files) is local and outside `docs/`; delete when no longer needed.
 - Some tracked tests write screenshots to `docs/audits/`; keep that directory.
+- Browser suites locally (as CI does, 2026-11-19): disposable PostgreSQL on 127.0.0.1:15437 (role `pawket`, password
+  `pawket_task17_only`, database `pawket_task17`), Valkey on 6379, S3Mock on 9090 with the two media and two commission buckets,
+  ClamAV on 3310 from an LF copy of `clamd.conf`; `TEST_VALKEY_URL=redis://127.0.0.1:6379`; for Increment 4, SSO and 5
+  `PAWKET_BROWSER_DATABASE_URL=…/pawket_increment4_tips_browser`, for Increment 6 `…/pawket_increment6_commissions_browser` plus
+  `TRUST_ENFORCEMENT_MODE=enabled NOTIFICATIONS_MODE=enabled`. Stopping a runner script leaves Playwright's servers running;
+  free their ports before a rerun.
+- pnpm 11 `add --save-exact` still writes a caret range: pin by hand and check with `pnpm install --frozen-lockfile`. `pnpm add`
+  also adds unrelated `deprecated:` notes to the lockfile; keep them out of focused commits. One of them says `@smithy/core@3.33.3`
+  (AWS SDK) has a custom-logger redaction bug; no Pawket S3 client passes a custom logger, but upgrade the AWS SDK separately.

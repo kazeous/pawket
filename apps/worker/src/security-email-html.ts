@@ -16,7 +16,7 @@ export function renderSecurityEmailText(content: SecurityEmailContent): string {
   return blocks.join("\n\n");
 }
 
-// Hex approximations of the oklch tokens in tokens.css; mail clients ignore oklch.
+// Security emails intentionally keep the earlier light palette through Increment 11.
 const palette = {
   paper: "#f5eee1",
   surface: "#fefbf6",

@@ -73,6 +73,17 @@ body {
   line-height: 1.6;
 }
 
+/* Next's built-in error pages inject `body { background: #fff; color: #000 }`
+ * for light-scheme visitors. The site is always dark, so outrank that rule. */
+html body {
+  background: var(--color-paper);
+  color: var(--color-ink);
+}
+
+html .next-error-h1 {
+  border-right-color: var(--color-rule);
+}
+
 ::selection {
   background: var(--color-accent-soft);
   color: var(--color-ink);
@@ -96,7 +107,7 @@ h3:where(:not([data-slot], [data-slot] *)) {
   font-family: var(--font-display);
   font-weight: 700;
   letter-spacing: -0.035em;
-  line-height: 1.05;
+  line-height: 1.12;
 }
 
 h1:where(:not([data-slot], [data-slot] *)) {
@@ -125,10 +136,10 @@ textarea:where(:not([data-slot], [data-slot] *)) {
 button:where(:not([data-slot], [data-slot] *)),
 .button-link {
   min-height: var(--control-height);
-  border: var(--rule-thin) solid var(--color-ink);
+  border: var(--rule-thin) solid var(--color-accent);
   border-radius: var(--radius-control);
-  background: var(--color-ink);
-  color: var(--color-surface-strong);
+  background: var(--color-accent);
+  color: var(--color-accent-ink);
   cursor: pointer;
   display: inline-flex;
   align-items: center;
@@ -152,6 +163,7 @@ button:where(:not([data-slot], [data-slot] *)):active:not(:disabled),
 
 button:where(:not([data-slot], [data-slot] *)).secondary,
 .button-link.secondary {
+  border-color: var(--color-control-rule);
   background: transparent;
   color: var(--color-ink);
 }
@@ -168,6 +180,7 @@ button:where(:not([data-slot], [data-slot] *)).quiet,
 button:where(:not([data-slot], [data-slot] *)).danger {
   border-color: var(--color-error);
   background: var(--color-error);
+  color: var(--color-paper);
 }
 
 button:where(:not([data-slot], [data-slot] *)):disabled,
@@ -184,7 +197,7 @@ input:where(:not([data-slot], [data-slot] *)),
 select:where(:not([data-slot], [data-slot] *)),
 textarea:where(:not([data-slot], [data-slot] *)) {
   width: 100%;
-  border: var(--rule-thin) solid var(--color-rule);
+  border: var(--rule-thin) solid var(--color-control-rule);
   border-radius: var(--radius-control);
   background: var(--color-surface-strong);
   color: var(--color-ink);
@@ -244,6 +257,13 @@ textarea:where(:not([data-slot], [data-slot] *)):disabled {
   box-shadow: 0 0 0 2px var(--color-error-soft);
 }
 
+input:-webkit-autofill,
+textarea:-webkit-autofill,
+select:-webkit-autofill {
+  -webkit-text-fill-color: var(--color-ink);
+  box-shadow: 0 0 0 100vmax var(--color-surface-strong) inset;
+}
+
 .site-frame {
   min-height: 100dvh;
   display: grid;
@@ -264,7 +284,7 @@ textarea:where(:not([data-slot], [data-slot] *)):disabled {
   justify-self: start;
   font-family: var(--font-display);
   font-size: var(--text-md);
-  font-weight: 800;
+  font-weight: 700;
   letter-spacing: -0.04em;
   line-height: 1;
   text-decoration: none;
@@ -430,7 +450,7 @@ textarea:where(:not([data-slot], [data-slot] *)):disabled {
 }
 
 .work-surface {
-  border-top: 3px solid var(--color-ink);
+  border-top: var(--rule-thin) solid var(--color-rule);
 }
 
 .eyebrow {
@@ -599,7 +619,7 @@ textarea:where(:not([data-slot], [data-slot] *)):disabled {
 }
 
 .status-banner > span:first-child {
-  font-weight: 800;
+  font-weight: 700;
 }
 
 .status-banner p:where(:not([data-slot], [data-slot] *)):last-child,
@@ -813,7 +833,7 @@ textarea:where(:not([data-slot], [data-slot] *)):disabled {
   top: var(--space-lg);
   display: grid;
   gap: var(--space-2xs);
-  border-top: 3px solid var(--color-ink);
+  border-top: var(--rule-thin) solid var(--color-rule);
   padding-top: var(--space-sm);
 }
 
@@ -1033,7 +1053,7 @@ textarea:where(:not([data-slot], [data-slot] *)):disabled {
 
 .step-up-dialog {
   width: min(calc(100% - 2rem), 30rem);
-  border: var(--rule-thin) solid var(--color-ink);
+  border: var(--rule-thin) solid var(--color-rule);
   border-top: 4px solid var(--color-accent);
   border-radius: var(--radius-surface);
   background: var(--color-surface-strong);
@@ -1141,8 +1161,8 @@ textarea:where(:not([data-slot], [data-slot] *)):disabled {
 @media (hover: hover) and (pointer: fine) {
   button:where(:not([data-slot], [data-slot] *)):hover:not(:disabled),
   .button-link:hover:not([aria-disabled="true"]) {
-    border-color: var(--color-accent);
-    background: var(--color-accent);
+    border-color: var(--color-accent-strong);
+    background: var(--color-accent-strong);
     color: var(--color-accent-ink);
   }
 
@@ -1462,6 +1482,12 @@ textarea:where(:not([data-slot], [data-slot] *)):disabled {
 }
 
 .creator-cover,
+.creator-avatar,
+.creator-showcase__media img {
+  background: var(--color-art-backing);
+}
+
+.creator-cover,
 .creator-showcase__media img {
   display: block;
   max-width: 100%;
@@ -1634,8 +1660,8 @@ textarea:where(:not([data-slot], [data-slot] *)):disabled {
   --card-foreground: var(--color-ink);
   --popover: var(--color-surface-strong);
   --popover-foreground: var(--color-ink);
-  --primary: var(--color-ink);
-  --primary-foreground: var(--color-surface-strong);
+  --primary: var(--color-accent);
+  --primary-foreground: var(--color-accent-ink);
   --secondary: var(--color-paper-2);
   --secondary-foreground: var(--color-ink);
   --muted: var(--color-paper-2);
@@ -1644,7 +1670,7 @@ textarea:where(:not([data-slot], [data-slot] *)):disabled {
   --accent-foreground: var(--color-ink);
   --destructive: var(--color-error);
   --border: var(--color-rule);
-  --input: var(--color-rule);
+  --input: var(--color-control-rule);
   --ring: var(--color-focus);
   --radius: var(--radius-control);
 }

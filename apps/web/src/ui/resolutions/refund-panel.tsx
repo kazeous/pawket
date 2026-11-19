@@ -2,7 +2,6 @@
 
 import { useEffect, useId, useState, type FormEvent } from "react";
 import { z } from "zod";
-import { QRCodeSVG } from "qrcode.react";
 import { Button } from "@/components/ui/button";
 import { FieldGroup, FieldSet } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
@@ -10,6 +9,7 @@ import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select"
 import { Textarea } from "@/components/ui/textarea";
 import { ActionBar } from "@/ui/action-bar";
 import { Field } from "@/ui/field";
+import { TransferQr } from "@/ui/payments/transfer-qr";
 import { StatusBanner } from "@/ui/status-banner";
 import { SummaryList } from "@/ui/summary-list";
 import { formatTipTime, formatVnd } from "@/ui/tips/tip-client";
@@ -54,7 +54,7 @@ export function RefundPanel({ order, refund, banks = {}, disabled, onRefresh }: 
         setRevealed(result); setChanged(false);
       }); }}>Xem thông tin chuyển hoàn tiền</Button>
       {revealed && command.code !== "version_conflict" ? <section className="flex min-w-0 flex-col gap-4" aria-label="Thông tin chuyển hoàn tiền">
-        <QRCodeSVG value={revealed.qrPayload} title="Mã QR chuyển hoàn tiền" size={224} />
+        <TransferQr payload={revealed.qrPayload} title="Mã QR chuyển hoàn tiền" size={224} />
         <SummaryList items={[{ label: "Ngân hàng", value: revealed.bankName }, { label: "Số tài khoản", value: revealed.accountNumber }, { label: "Chủ tài khoản", value: revealed.accountHolder }, { label: "Số tiền", value: formatVnd(revealed.amountVnd) }, { label: "Nội dung chuyển khoản", value: revealed.reference }]} />
         <p>Pawket không tự chuyển tiền. Đối chiếu thông tin trên trước khi chuyển qua ngân hàng.</p>
         <SendForm key={refund.version} order={order} disabled={locked} createdAt={refund.createdAt} onSubmit={(payload) => command.execute(path("recordSend"), { expectedVersion: refund.version, ...payload }, updated)} />

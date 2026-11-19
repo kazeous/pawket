@@ -70,6 +70,9 @@ for (const width of [375, 1440]) {
       await page.goto("/");
       await expect(page.getByRole("link", { name: "Đăng nhập", exact: true })).toBeVisible();
       await assertAccessible(page);
+      const legacyPrimary = page.getByRole("link", { name: "Mở hồ sơ creator" });
+      await expect(legacyPrimary).toHaveCSS("background-color", "rgb(255, 201, 74)");
+      await expect(legacyPrimary).toHaveCSS("color", "rgb(26, 21, 5)");
       await snapshot(page, `home-${width}`);
       await page.goto("/sign-in");
       const email = page.getByRole("button", { name: "Đăng nhập với reyuuGAMES" });
@@ -114,6 +117,9 @@ for (const width of [375, 1440]) {
       await page.unroute("**/api/v1/me");
       expect((await page.goto("/creators"))?.status()).toBe(404);
       await expect(page.getByRole("heading", { name: "404" })).toBeVisible();
+      // Next's built-in 404 injects a white body for light-scheme visitors.
+      await expect(page.locator("body")).toHaveCSS("background-color", "rgb(15, 16, 21)");
+      await expect(page.locator("body")).toHaveCSS("color", "rgb(243, 244, 248)");
       await assertAccessible(page);
       await snapshot(page, `public-disabled-${width}`);
     });

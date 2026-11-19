@@ -45,6 +45,11 @@ for (const width of [375, 1440]) {
     await page.goto("/__tests/foundation");
     const name = page.getByLabel("Tên hiển thị");
     await expect(name).toBeVisible();
+    await expect(page.locator("body")).toHaveCSS("background-color", "rgb(15, 16, 21)");
+    await expect(name).toHaveCSS("border-top-color", "rgb(115, 122, 144)");
+    const primary = page.getByRole("button", { name: "Xem hộp thoại" });
+    await expect(primary).toHaveCSS("background-color", "rgb(255, 201, 74)");
+    await expect(primary).toHaveCSS("color", "rgb(26, 21, 5)");
     // Default Nova control dimensions must come from utilities, not the old
     // unlayered button/input element styles. Focus remains Pawket's solid ring.
     await expect(name).toHaveCSS("height", "32px");
@@ -66,6 +71,8 @@ for (const width of [375, 1440]) {
     await expect(page.getByRole("button", { name: "Đang xử lý" })).toBeDisabled();
     const trigger = page.getByRole("button", { name: "Xem hộp thoại" });
     await trigger.focus();
+    await expect(trigger).toHaveCSS("outline-style", "solid");
+    await expect(trigger).toHaveCSS("outline-color", "rgb(156, 194, 255)");
     await page.keyboard.press("Enter");
     const dialog = page.getByRole("alertdialog", { name: "Kiểm tra bằng bàn phím" });
     await expect(dialog).toBeVisible();

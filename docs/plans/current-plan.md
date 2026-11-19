@@ -68,7 +68,7 @@ Spec: `2026-10-30-increment-10-hardening-go-live-design.md` (decisions H1–H11,
 
 SePay stays closed and retention enforcement stays `report_only` in both waves.
 
-### Increment 11 — artist-platform redesign (spec and R1 plan approved 2026-11-14; build on hold until the owner says to start)
+### Increment 11 — artist-platform redesign (spec and R1 plan approved 2026-11-14; R1 built 2026-11-19, pull request open)
 
 Spec: `2026-11-14-increment-11-artist-platform-redesign-design.md` (owner decisions D1–D8, recorded in
 `../decisions/active-decisions.md`). By owner decision D4 it is built **before** the wave 1 switch-on, so wave 1 (I10 Stage A,
@@ -202,4 +202,4 @@ the real suites, not against a handoff's claims.
 - `2026-10-30-increment-10-hardening-go-live-design.md`: approved I10 spec (H1–H11, O1–O3), owner-approved 2026-10-30.
 - `2026-10-30-increment-10-stage-a-plan.md`: I10 Stage A plan (14 tasks), owner-approved 2026-10-30.
 - `2026-11-14-increment-11-artist-platform-redesign-design.md`: approved I11 spec (D1–D8), owner-approved 2026-11-14.
-- `2026-11-14-increment-11-r1-retheme-plan.md`: I11 R1 plan (5 tasks: tokens, font, legacy rules, QR plate, snapshots and verification), owner-approved 2026-11-14; build not started by owner instruction.
+- `2026-11-14-increment-11-r1-retheme-plan.md`: I11 R1 plan (5 tasks: tokens, font, legacy rules, QR plate, snapshots and verification), owner-approved 2026-11-14; built 2026-11-19 on `claude/i11-r1-retheme`.
