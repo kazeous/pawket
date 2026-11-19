@@ -70,6 +70,9 @@ for (const width of [375, 1440]) {
       await page.goto("/");
       await expect(page.getByRole("link", { name: "Đăng nhập", exact: true })).toBeVisible();
       await assertAccessible(page);
+      const legacyPrimary = page.getByRole("link", { name: "Mở hồ sơ creator" });
+      await expect(legacyPrimary).toHaveCSS("background-color", "rgb(255, 201, 74)");
+      await expect(legacyPrimary).toHaveCSS("color", "rgb(26, 21, 5)");
       await snapshot(page, `home-${width}`);
       await page.goto("/sign-in");
       const email = page.getByRole("button", { name: "Đăng nhập với reyuuGAMES" });
