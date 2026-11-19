@@ -1133,6 +1133,11 @@ select:-webkit-autofill {
   padding-bottom: var(--space-2xl);
 }
 
+/* With nothing below the hero, its rule would only double the footer's. */
+.home-intro:last-child {
+  border-bottom: 0;
+}
+
 .home-intro h1:where(:not([data-slot], [data-slot] *)) {
   max-width: 11ch;
   margin-bottom: var(--space-lg);
@@ -1543,8 +1548,9 @@ select:-webkit-autofill {
   position: absolute;
   inset: auto 0 0;
   margin: 0;
-  padding: var(--space-sm);
-  background: linear-gradient(var(--color-overlay), var(--color-paper));
+  padding: var(--space-xl) var(--space-sm) var(--space-sm);
+  /* Fades in from the artwork, so the title sits on at least the overlay's darkness. */
+  background: linear-gradient(transparent, var(--color-overlay) var(--space-lg), var(--color-paper));
   font-size: var(--text-base);
 }
 
@@ -1809,6 +1815,18 @@ select:-webkit-autofill {
   display: grid;
   gap: var(--space-md);
   grid-template-columns: repeat(auto-fit, minmax(min(100%, 16rem), 1fr));
+}
+
+/* The artwork page stacks its images and keeps a tall one within the viewport at its own aspect ratio. */
+.artwork-media {
+  grid-template-columns: minmax(0, 1fr);
+  justify-items: center;
+}
+
+.artwork-media img {
+  width: auto;
+  height: auto;
+  max-height: 85vh;
 }
 
 .report-form form {

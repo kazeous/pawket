@@ -56,7 +56,7 @@ export default async function PublicArtworkPage({ params }: ArtworkPageProps) {
           {artwork.description ? <p className="lede">{artwork.description}</p> : null}
         </header>
         {artwork.media.length > 0 ? (
-          <div className="creator-showcase__media">
+          <div className="creator-showcase__media artwork-media">
             {artwork.media.map(({ assetId, dimensions, alternativeText }, position) => {
               const src = publicMediaSrc(assetId, "display");
               return (
