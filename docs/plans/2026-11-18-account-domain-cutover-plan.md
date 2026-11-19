@@ -1,4 +1,4 @@
-# reyuuGAMES Account domain cutover implementation plan
+# Reiyuu Account domain cutover implementation plan
 
 **Goal**
 
@@ -6,7 +6,7 @@ Move Pawket and vFurst staff sign-in and the Authentik portal to `account.reiyuu
 
 **Design**
 
-[Account domain migration](current-plan.md#reyuugames-account-domain-migration--proposal-for-owner-review-2026-11-18). The owner directed implementation after deciding on immediate cutoff. The implementation uses the same authentik instance and keeps the Pawket callback host, OAuth client, assurance policy and signing key. Baseline revision `7b2fe52` was ready and matched the last successful Coolify production deployment when checked on 2026-11-18. Coolify reports authentik `2026.8.4`, with the old host routed to Authentik Server port `9000`. Initial DNS lookups found no record. Cloudflare now routes the new host to the Authentik origin. After the owner restarted the service, both hosts presented the expected Pawket discovery metadata and the same public signing key. The owner signed in to the new portal with TOTP. [Authentik 2026.8 proxy requirements](https://docs.goauthentik.io/releases/2026.8/#forwarded-headers-are-now-restricted-to-trusted-proxies)
+[Account domain migration](current-plan.md#reiyuu-account-domain-migration). The owner directed implementation after deciding on immediate cutoff. The implementation uses the same authentik instance and keeps the Pawket callback host, OAuth client, assurance policy and signing key. Baseline revision `7b2fe52` was ready and matched the last successful Coolify production deployment when checked on 2026-11-18. Coolify reports authentik `2026.8.4`, with the old host routed to Authentik Server port `9000`. Initial DNS lookups found no record. Cloudflare now routes the new host to the Authentik origin. After the owner restarted the service, both hosts presented the expected Pawket discovery metadata and the same public signing key. The owner signed in to the new portal with TOTP. [Authentik 2026.8 proxy requirements](https://docs.goauthentik.io/releases/2026.8/#forwarded-headers-are-now-restricted-to-trusted-proxies)
 
 | Setting | Current | At cutoff |
 | --- | --- | --- |
@@ -25,7 +25,7 @@ Move Pawket and vFurst staff sign-in and the Authentik portal to `account.reiyuu
 ## 2. Update account links and rehearse deployment
 
 - [x] Update `scripts/probe-authentik.mjs` for the exact new origin and existing test-client path. Keep loopback and exact-origin protections. Update the `img src` in `deploy/authentik/templates/reyuugames/account_confirmation.html` and `password_reset.html`. Keep the public logo on the existing Authentik static branding mount. Update both Pawket HTML files and all three live templates in the shared vFurst presentation bundle, including its base email template. Verify the new account hostname serves the public PNG and render the templates in both containers.
-- [x] Document the operator flags, evidence, maintenance and cancellation sequence in `ops/runbooks/authentik-cutover.md`. Update the branding runbook for the new host and retain the old host as the historical identity issuer in the original cutover record.
+- [x] Document the operator flags, evidence, maintenance and cancellation sequence in the [Reiyuu Account cutover runbook](../../ops/runbooks/reiyuu-account-cutover.md#same-instance-account-domain-change). Update the branding runbook for the new host and retain the old host as the historical identity issuer in the original cutover record.
 - [ ] Confirm live provider, brand, source, relying-party and outpost settings in Authentik, trusted proxy settings on `2026.8.4`, independent owner and service access, and recoverable backups of both databases. Confirm DNS zone and Turnstile access. Prepare the new route and TLS ahead of traffic switch. Verify both hosts' signed subjects for controlled existing identities, expected audience, discovery/JWKS, real test-email paths, TOTP, new passkey and backchannel logout. Resolve any existing passkey-only users or pending inactive enrollments through an approved pre-cutoff path. Keep fixtures, tokens and private account details out of Git.
 
 The owner approved Next.js 16.4.5 for release verification and confirmed vFurst in this window.
@@ -39,11 +39,31 @@ Local verification on 2026-11-18 covered 2,140 unit tests, 45 targeted PostgreSQ
 SSO browser tests. The Next.js 16.4.5 build and CLI bundle passed. The existing Authentik static logo
 returned HTTP 200 with the original PNG bytes on the new domain. Isolated restores of both live
 backups passed. The embedded outpost and three persisted email templates use the new domain. Both containers
-rendered eight synthetic emails. A staff account linked to vFurst needs
-a usable factor on the new hostname before route retirement. Both apps' real sign-in and backchannel
-checks and operator smoke access remain open.
+rendered eight synthetic emails. On 2026-11-19 ICT the owner identified the account with only an old-domain
+passkey as a disposable vFurst test identity and accepted that it may lose access. The release gate passed and
+Pawket additive release `fb94991` deployed. Temporary Cloudflare rules permitted the operator to reach both
+production sign-ins while an independent client was blocked. The forward change moved two Pawket mappings and
+revoked two sessions. The operator opened Pawket security with an owner session on the new issuer. vFurst
+revision `3fdacd7` reached the new Authentik host for fresh staff MFA. Pending operator TOTP, the pre-retirement
+inverse restored both issuers and reopened public sign-ins before route retirement.
+
+The retry completed on 2026-11-19 ICT. Start with vFurst staff verification so Pawket can stay public while the
+owner completes TOTP. vFurst `3fdacd7` opened its platform console and Pawket `fb94991` opened its security page
+with a new owner session. The forward receipt moved two Pawket mappings under `reyuu-domain-20261119-retry-1-forward`.
+The old HTML and both old discoveries returned 503 while their DNS record still resolved. Both new discoveries
+returned 200 with exact issuers. The finalized receipt `reyuu-domain-20261119-retry-1-final` was written at 02:05 ICT.
+Cloudflare removed the old A record and the old Turnstile hostname. Independent public checks returned 200 for both
+sign-in pages, health matched both revisions and automatic deployment settings were restored. The overlay source
+merged as vFurst `887b263`. Live delivery of a test email, enrollment of a new passkey and live backchannel logout
+were outside the observed production smoke. The release verification included synthetic SSO, and the server and
+worker rendered template previews.
+
+A follow-up check confirmed the old hostname returned NXDOMAIN and its Coolify and Traefik routes were gone.
+The Pawket worker was recreated on `fb94991` to clear a stale portal URL inherited by the old container.
+The new worker was healthy and no environment values referenced the old hostname.
+
 ## 3. Switch production in the approved window
 
-- [ ] Pin the checked production base and verified release. Set Coolify to manual deployments and deploy the additive migration with the old env. Verify readiness and revision. Confirm proxy and OAuth source callbacks are ready for the new host. Drain authenticated writes and stop web/worker. Use the verified one-off release image on the Pawket database network to dry-run the CLI, check counts and owner continuity, and apply the forward change.
-- [ ] Configure the new issuer and portal in Coolify, sync Pawket web/worker and provision revised Authentik email templates. Set the vFurst issuer and redeploy its currently running revision in the same window. Keep public sign-in paused while Pawket and vFurst health/revision and owner-driven controlled sign-ins run. On failure while the old route is still installed, drain the candidate and apply the rehearsed inverse under a new operation reference, restore the previous settings for both apps and the Authentik templates, then verify owner access.
-- [ ] Move the branded HTML Traefik router to the new host and remove the old Coolify domain before reopening public sign-in, then retire the old DNS and old upstream/Turnstile references as applicable. Check the old hostname with a browser HTML request and an OIDC discovery request while its DNS still resolves. Confirm the new one presents the expected TLS and issuer. Write the finalization receipt and reopen public sign-in. Handle subsequent failures on the new domain with a compatible release or forward fix. Update the live account-system row in `docs/progress/current-status.md` after the switch. The repo's normal health/revision checks and owner-driven smoke apply to this rollout. Full production audit coverage follows the increment schedule.
+- [x] Pin the checked production base and verified release. Set Coolify to manual deployments and deploy the additive migration with the old env. Verify readiness and revision. Confirm proxy and OAuth source callbacks are ready for the new host. Drain authenticated writes and stop web/worker. Use the verified one-off release image on the Pawket database network to dry-run the CLI, check counts and owner continuity, and apply the forward change.
+- [x] Configure the new issuer and portal in Coolify, sync Pawket web/worker and provision revised Authentik email templates. Set the vFurst issuer and redeploy its currently running revision in the same window. Keep public sign-in paused while Pawket and vFurst health/revision and owner-driven controlled sign-ins run. On failure while the old route is still installed, drain the candidate and apply the rehearsed inverse under a new operation reference, restore the previous settings for both apps and the Authentik templates, then verify owner access.
+- [x] Move the branded HTML Traefik router to the new host and remove the old Coolify domain before reopening public sign-in, then retire the old DNS and old upstream/Turnstile references as applicable. Check the old hostname with a browser HTML request and an OIDC discovery request while its DNS still resolves. Confirm the new one presents the expected TLS and issuer. Write the finalization receipt and reopen public sign-in. Handle subsequent failures on the new domain with a compatible release or forward fix. Update the live account-system row in `docs/progress/current-status.md` after the switch. The repo's normal health/revision checks and owner-driven smoke apply to this rollout. Full production audit coverage follows the increment schedule.

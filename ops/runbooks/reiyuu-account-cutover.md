@@ -1,5 +1,6 @@
-# Authentik cutover
+# Reiyuu Account cutover
 
+This runbook records the original Pawket migration from local credentials to Reiyuu Account SSO on Authentik.
 Use the exact reviewed candidate SHA and approved provider contract. This runbook
 does not assert that production acceptance, backup or recovery has already passed.
 
