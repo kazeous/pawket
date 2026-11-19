@@ -283,9 +283,12 @@ next to VGen, Pipipen and Draw Market, the three reference sites the owner named
   `/artworks`, `/packages` and `/creators/[handle]/works/[showcaseId]`; creator-page tabs as `?tab=`; the header lookup is the
   existing handle-prefix lookup; home shows the four most recently first-published artists and at most two artworks per artist;
   a package with no linked showcase shows the artist's avatar; no new image derivative in I11.
-- Open with the owner: home headline, lede and navigation copy (spec section 8).
-- R1 plan `plans/2026-11-14-increment-11-r1-retheme-plan.md`: approved by the owner 2026-11-14, with the instruction not to
-  start implementation yet. The build starts only on a further owner instruction.
+- R2 plan `plans/2026-11-19-increment-11-r2-public-pages-plan.md`: approved by the owner as written on 2026-11-19
+  ("Duyệt plan R2"). The approval covers the plan's copy table (home headline "Tìm nghệ sĩ cho ý tưởng của bạn.", lede,
+  navigation and Vietnamese discipline labels) and its seven agent calls: the browse header (nav, handle lookup,
+  "Tôi là nghệ sĩ") only on public pages; the header's page label as a breadcrumb after the wordmark; the Commission tab
+  keeps today's package list until R3; artwork pages stay out of the sitemap in R2; Vietnamese discipline labels on public
+  pages only; preview tiles are not links; home with publishing off keeps today's headline and lede.
 
 ## Content policy direction
 

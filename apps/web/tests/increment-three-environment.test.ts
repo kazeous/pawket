@@ -68,6 +68,7 @@ describe("Increment 3 browser environment isolation", () => {
       "creator-page-management.playwright.ts",
       "public-creator-discovery.playwright.ts",
       "public-content-reporting.playwright.ts",
+      "public-art-pages.playwright.ts",
     ]);
     expect(disabled).toBe("increment-three-disabled.playwright.ts");
     expect(enabled).not.toContain(disabled);

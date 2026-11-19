@@ -9,6 +9,7 @@ export const INCREMENT_THREE_ENABLED_TESTS = [
   "creator-page-management.playwright.ts",
   "public-creator-discovery.playwright.ts",
   "public-content-reporting.playwright.ts",
+  "public-art-pages.playwright.ts",
 ] as const;
 
 export type IncrementThreeStorageFixture = Readonly<{

@@ -2,7 +2,7 @@ import { attachSyntheticOidcSession } from "./oidc-test-support";
 import { randomUUID } from "node:crypto";
 
 import { createCatalogMediaOwnershipPort, createCatalogService } from "@pawket/catalog";
-import { createDatabase, creatorApplications, creatorApplicationRevisions, creatorPages, identityCreatorCapabilities, identityRoleGrants, identitySessions, identityUsers } from "@pawket/database";
+import { createDatabase, creatorApplications, creatorApplicationRevisions, creatorPages, identityCreatorCapabilities, identityRoleGrants, identitySessions, identityUsers, type PawketDatabase } from "@pawket/database";
 import { createIdentityCreatorSeedPort, hashSessionToken } from "@pawket/identity";
 import { createPublicMediaService, createS3ObjectStorage, processPublicMediaAsset } from "@pawket/public-media";
 import { connectQueueProducer, createQueueConnection } from "@pawket/queue";
@@ -19,6 +19,9 @@ import {
   acceptanceCreatorSessionId,
   acceptanceCreatorUserId,
   creatorSessionToken,
+  feedArtistHandle,
+  feedArtistName,
+  feedArtworks,
   ownerSessionToken,
   seededAvatarAssetId,
   syntheticPng,
@@ -78,6 +81,106 @@ async function resetWorkerHealth() {
   }
 }
 
+async function seedFeedArtist(db: PawketDatabase, now: Date) {
+  const userId = "increment-11-feed-artist";
+  const sessionId = "increment-11-feed-artist-session";
+  const approvalId = "11000000-0000-4000-8000-000000000001";
+  const approvedRevisionId = "11000000-0000-4000-8000-000000000002";
+  const introduction = "Synthetic creator for the artwork feed browser tests.";
+  const email = "increment-11-feed-artist@example.test";
+  await db.insert(identityUsers).values({
+    id: userId, name: feedArtistName, email, canonicalEmail: email, emailVerified: true, emailVerifiedAt: now,
+    emailVerificationProvenance: "password_email_challenge", accessStatus: "active", authorizationVersion: 1, createdAt: now, updatedAt: now,
+  });
+  await db.insert(creatorApplications).values({
+    id: approvalId, userId, state: "approved", version: 1, currentRevisionId: null, createdAt: now, updatedAt: now,
+  });
+  await db.insert(creatorApplicationRevisions).values({
+    id: approvedRevisionId, applicationId: approvalId, revisionNumber: 1,
+    artistDisplayName: feedArtistName, shortIntroduction: introduction, createdAt: now, updatedAt: now,
+  });
+  await db.update(creatorApplications).set({ currentRevisionId: approvedRevisionId, updatedAt: now }).where(eq(creatorApplications.id, approvalId));
+  await db.insert(identityCreatorCapabilities).values({
+    id: "11000000-0000-4000-8000-000000000003", userId, state: "active", version: 1,
+    approvedApplicationId: approvalId, approvedRevisionId, suspendedAt: null, createdAt: now, updatedAt: now,
+  });
+  const idleExpiresAt = new Date(now.getTime() + 60 * 60_000);
+  await db.insert(identitySessions).values({
+    id: sessionId, token: hashSessionToken(randomUUID()), userId, expiresAt: idleExpiresAt, createdAt: now, updatedAt: now,
+    assuranceState: "active", primaryAuthenticatedAt: now, mfaVerifiedAt: null, lastUsedAt: now,
+    absoluteExpiresAt: new Date(now.getTime() + 24 * 60 * 60_000), idleExpiresAt, authorizationVersion: 1,
+  });
+  await attachSyntheticOidcSession(db, { userId, sessionId, now });
+
+  let clock = new Date(now.getTime() + 1_000);
+  const fixedNow = () => clock;
+  const commandFingerprintKey = new Uint8Array(32).fill(11);
+  const storage = createS3ObjectStorage({ ...storageFixture, now: fixedNow });
+  const mediaService = createPublicMediaService({
+    db, storage, catalog: createCatalogMediaOwnershipPort(), publishingMode: "general_audience", commandFingerprintKey, now: fixedNow,
+    creator: { async getCreatorCapability(_database, id) { return id === userId ? { userId, state: "active" as const } : null; } },
+  });
+  let nextShowcaseId: string | undefined;
+  const catalog = createCatalogService({
+    db, creatorSeeds: createIdentityCreatorSeedPort(), mediaCatalog: mediaService, publishingMode: "general_audience",
+    commandFingerprintKey, now: fixedNow,
+    visibility: {
+      async readHolds() { return { pageHeld: false, heldShowcaseIds: new Set<string>() }; },
+      async readHoldsBatch(_database, requests) {
+        return new Map(requests.map(({ pageId }) => [pageId, { pageHeld: false, heldShowcaseIds: new Set<string>() }]));
+      },
+    },
+    idFactory() {
+      const id = nextShowcaseId ?? randomUUID();
+      nextShowcaseId = undefined;
+      return id;
+    },
+  });
+  const actor = { userId, sessionId, primaryAuthenticatedAt: now };
+  const { pageId, draftVersion } = await catalog.initialize({ userId, requestId: "feed-initialize" });
+  let version = draftVersion;
+  const command = (requestId: string) => ({ actor, pageId, expectedVersion: version, idempotencyKey: randomUUID(), requestId });
+
+  function pngIntent(purpose: "avatar" | "showcase", requestId: string) {
+    return mediaService.createUploadIntent({
+      actor: { userId }, purpose, declaredSourceFormat: "png", contentType: "image/png", declaredBytes: syntheticPng.byteLength,
+      idempotencyKey: randomUUID(), requestId,
+    });
+  }
+  async function uploadAttachedPng(intent: Awaited<ReturnType<typeof pngIntent>>, requestId: string) {
+    const uploaded = await fetch(intent.url, { method: "PUT", headers: intent.requiredHeaders, body: syntheticPng });
+    if (!uploaded.ok) throw new Error(`Feed Artist S3 fixture upload failed: ${uploaded.status}`);
+    await mediaService.completeUpload({
+      actor: { userId }, assetId: intent.assetId, intentId: intent.intentId, idempotencyKey: randomUUID(), requestId,
+    });
+    const processed = await processPublicMediaAsset(db, storage, intent.assetId, { workerId: "increment-11-feed-fixture", now: fixedNow });
+    if (processed.state !== "ready") throw new Error(`Feed Artist media fixture did not become ready: ${processed.state}`);
+  }
+
+  version = (await catalog.claimHandle({ ...command("feed-claim"), handle: feedArtistHandle })).draftVersion;
+  const avatar = await pngIntent("avatar", "feed-avatar-intent");
+  version = (await catalog.saveDraft({
+    ...command("feed-draft"),
+    draft: { displayName: feedArtistName, introduction, primaryDiscipline: "illustration", secondaryDisciplines: [], avatarAssetId: avatar.assetId, coverAssetId: null },
+  })).draftVersion;
+  await uploadAttachedPng(avatar, "feed-avatar-complete");
+
+  for (const [position, work] of feedArtworks.entries()) {
+    const intent = await pngIntent("showcase", `feed-work-${position}-intent`);
+    nextShowcaseId = work.id;
+    version = (await catalog.upsertShowcase({
+      ...command(`feed-work-${position}-draft`),
+      showcase: {
+        position, title: work.title, description: introduction, discipline: work.discipline, contentLabel: "general_audience",
+        externalUrl: null, media: [{ assetId: intent.assetId, alternativeText: work.alt }],
+      },
+    })).draftVersion;
+    await uploadAttachedPng(intent, `feed-work-${position}-complete`);
+    const published = await catalog.publish(command(`feed-publish-${position}`));
+    clock = new Date(published.publishedAt.getTime() + 1_000);
+  }
+}
+
 export async function resetIncrementThreeState() {
   await resetWorkerHealth();
   await prepareMediaBuckets();
@@ -125,6 +228,8 @@ export async function resetIncrementThreeState() {
       await service.publish({ actor, pageId: workspace.pageId, expectedVersion: version, idempotencyKey: randomUUID(), requestId: randomUUID() });
     }
     await service.saveDraft({ actor, pageId: workspace.pageId, expectedVersion: version, idempotencyKey: randomUUID(), requestId: randomUUID(), draft: { displayName: "Draft name", introduction: "Private draft introduction.", primaryDiscipline: "illustration", secondaryDisciplines: [], avatarAssetId: seededAvatarAssetId, coverAssetId: null } });
+
+    await seedFeedArtist(db, now);
 
     const acceptanceApplicationId = "17000000-0000-4000-8000-000000000001";
     await db.insert(identityUsers).values({ id: acceptanceCreatorUserId, name: "Task 17 Creator", email: "task17-creator@example.test", canonicalEmail: "task17-creator@example.test", emailVerified: true, emailVerifiedAt: now, emailVerificationProvenance: "password_email_challenge", accessStatus: "active", authorizationVersion: 1, createdAt: now, updatedAt: now });

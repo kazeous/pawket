@@ -1,0 +1,1 @@
+CREATE INDEX "creator_publication_showcases_source_idx" ON "creator_publication_showcases" USING btree ("source_showcase_id","revision_id");

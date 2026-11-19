@@ -62,28 +62,37 @@ export async function CommissionPackagesPage() {
     {initial ? <PackageWorkbench initial={initial} disciplines={DISCIPLINES} /> : <PageFailure code={code} href="/creator/commissions/packages" />}
   </CommissionSession></section></AppShell>;
 }
-export async function PublicCommissionPackages({ handle }: Readonly<{ handle: string }>) {
+type PublicCommissionPackagesResult = z.infer<typeof publicPackagesSchema> | "unavailable" | null;
+
+export async function readPublicCommissionPackages(handle: string): Promise<PublicCommissionPackagesResult> {
   if (loadServerEnv().COMMISSION_INTAKE_MODE !== "enabled") return null;
-  const ctx = await pageContext(); let result;
-  try { result = await read(await ctx.platform.commissionHandlers.publicPackages(ctx.request(`/api/v1/public/creators/${encodeURIComponent(handle)}/commissions`), handle), publicPackagesSchema); }
-  catch { return <Alert><AlertTitle>Chưa tải được gói commission</AlertTitle><AlertDescription>Vui lòng quay lại sau để xem các gói nhận việc.</AlertDescription></Alert>; }
-  if (!result.packages.length) return null;
-  let reportActor: Awaited<ReturnType<typeof ctx.platform.authenticate>> = null;
-  if (ctx.env.TRUST_ENFORCEMENT_MODE === "enabled") {
+  const ctx = await pageContext();
+  try { return await read(await ctx.platform.commissionHandlers.publicPackages(ctx.request(`/api/v1/public/creators/${encodeURIComponent(handle)}/commissions`), handle), publicPackagesSchema); }
+  catch { return "unavailable"; }
+}
+
+export async function PublicCommissionPackages({ handle, result }: Readonly<{ handle: string; result?: PublicCommissionPackagesResult }>) {
+  const current = result === undefined ? await readPublicCommissionPackages(handle) : result;
+  if (current === "unavailable") return <Alert><AlertTitle>Chưa tải được gói commission</AlertTitle><AlertDescription>Vui lòng quay lại sau để xem các gói nhận việc.</AlertDescription></Alert>;
+  if (!current?.packages.length) return null;
+  let reportActor: Awaited<ReturnType<ReturnType<typeof getPlatformRuntime>["authenticate"]>> = null;
+  if (loadServerEnv().TRUST_ENFORCEMENT_MODE === "enabled") {
+    const ctx = await pageContext();
     try { reportActor = await ctx.platform.authenticate(ctx.incoming); }
     catch { /* Public packages remain available during an identity outage. */ }
   }
-  return <section data-commission-surface className="flex min-w-0 flex-col gap-4" aria-label="Gói commission"><h2>Commission</h2><div className="grid min-w-0 gap-4 md:grid-cols-2">{result.packages.map((p) => <Card key={p.id}><CardHeader><CardTitle role="heading" aria-level={3} className="wrap-anywhere"><a href={`/creators/${handle}/commissions/${p.id}`} className="underline underline-offset-4">{p.title}</a></CardTitle><CardDescription>{routeLabels[p.route]}</CardDescription></CardHeader><CardContent className="flex flex-col gap-2"><p>{p.terms ? formatVnd(p.terms.amountVnd) : "Giá theo brief"}</p><p className="text-sm text-muted-foreground">{!p.accepting ? "Tạm ngưng nhận đơn" : p.capacityAvailable ? "Đang nhận yêu cầu" : p.route === "fixed_immediate" ? "Đã hết suất" : "Nhận yêu cầu · chưa giữ suất"}</p><PublicPackageReport packageId={p.id} revisionId={p.revisionId} actorUserId={reportActor?.userId ?? null} /></CardContent></Card>)}</div></section>;
+  return <section data-commission-surface className="flex min-w-0 flex-col gap-4" aria-label="Gói commission"><h2>Commission</h2><div className="grid min-w-0 gap-4 md:grid-cols-2">{current.packages.map((p) => <Card key={p.id}><CardHeader><CardTitle role="heading" aria-level={3} className="wrap-anywhere"><a href={`/creators/${handle}/commissions/${p.id}`} className="underline underline-offset-4">{p.title}</a></CardTitle><CardDescription>{routeLabels[p.route]}</CardDescription></CardHeader><CardContent className="flex flex-col gap-2"><p>{p.terms ? formatVnd(p.terms.amountVnd) : "Giá theo brief"}</p><p className="text-sm text-muted-foreground">{!p.accepting ? "Tạm ngưng nhận đơn" : p.capacityAvailable ? "Đang nhận yêu cầu" : p.route === "fixed_immediate" ? "Đã hết suất" : "Nhận yêu cầu · chưa giữ suất"}</p><PublicPackageReport packageId={p.id} revisionId={p.revisionId} actorUserId={reportActor?.userId ?? null} /></CardContent></Card>)}</div></section>;
 }
 export async function PublicCommissionPackagePage({ handle, packageId }: Readonly<{ handle: string; packageId: string }>) {
   const ctx = await pageContext(); let result;
+  const browse = ctx.env.CREATOR_PUBLISHING_MODE === "general_audience";
   try { result = await read(await ctx.platform.commissionHandlers.publicPackages(ctx.request(`/api/v1/public/creators/${encodeURIComponent(handle)}/commissions`), handle), publicPackagesSchema); }
-  catch { return <AppShell context="Commission"><h1>Gói commission</h1><PageFailure code="dependency_unavailable" href={`/creators/${encodeURIComponent(handle)}/commissions/${encodeURIComponent(packageId)}`} /></AppShell>; }
+  catch { return <AppShell browse={browse} context="Commission"><h1>Gói commission</h1><PageFailure code="dependency_unavailable" href={`/creators/${encodeURIComponent(handle)}/commissions/${encodeURIComponent(packageId)}`} /></AppShell>; }
   const offering = result.packages.find((p) => p.id === packageId); if (!offering) notFound();
   const actor = await ctx.platform.authenticate(ctx.incoming);
-  return <AppShell context={`@${handle}`} action={{ href: `/creators/${handle}`, label: "Trang nghệ sĩ" }}><article data-commission-surface className="flex min-w-0 flex-col gap-6"><header className="flex min-w-0 flex-col gap-3"><p className="eyebrow">{routeLabels[offering.route]}</p><h1 className="wrap-anywhere">{offering.title}</h1><p className="lede whitespace-pre-wrap wrap-anywhere">{offering.description}</p></header>
+  return <AppShell browse={browse} context={`@${handle}`} action={{ href: `/creators/${handle}`, label: "Trang nghệ sĩ" }}><article data-commission-surface className="flex min-w-0 flex-col gap-6"><header className="flex min-w-0 flex-col gap-3"><p className="eyebrow">{routeLabels[offering.route]}</p><h1 className="wrap-anywhere">{offering.title}</h1><p className="lede whitespace-pre-wrap wrap-anywhere">{offering.description}</p></header>
     <Card><CardHeader><CardTitle role="heading" aria-level={2}>Nội dung và điều khoản</CardTitle><CardDescription>Đọc kỹ nội dung trước khi gửi brief.</CardDescription></CardHeader><CardContent><CommissionTerms terms={offering.terms} policy={offering.policy?.document} /></CardContent></Card>
-    {offering.showcaseId ? <a href={`/creators/${handle}#showcase-${offering.showcaseId}`} className="underline">Xem tác phẩm tham khảo</a> : null}
+    {offering.showcaseId ? <a href={`/creators/${handle}/works/${offering.showcaseId}`} className="underline">Xem tác phẩm tham khảo</a> : null}
     <PublicPackageReport packageId={offering.id} revisionId={offering.revisionId} actorUserId={actor?.userId ?? null} />
     {!offering.accepting ? <Alert><AlertTitle>Tạm ngưng nhận đơn</AlertTitle><AlertDescription>Gói này hiện chưa nhận yêu cầu mới.</AlertDescription></Alert> : null}
     {actor ? <CommissionSession key={`${actor.userId}:${offering.revisionId}`} actorUserId={actor.userId}><CommissionRequest offering={offering} /></CommissionSession> : <Alert><AlertTitle>Đăng nhập để đặt commission</AlertTitle><AlertDescription><p>Dùng tài khoản đã xác minh email để gửi brief và theo dõi đơn riêng tư.</p><a href="/sign-in" className={buttonVariants({ variant: "outline" })}>Đăng nhập</a></AlertDescription></Alert>}

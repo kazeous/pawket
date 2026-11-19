@@ -299,14 +299,14 @@ async function buildPreviewPublishAndDiscover(
 
   const previewMediaResponse = page.waitForResponse((response) => {
     const url = new URL(response.url());
-    return url.pathname === `/media/${assetId}/display` && url.search === "?preview=1";
+    return url.pathname === `/media/${assetId}/thumb` && url.search === "?preview=1";
   });
   await page.goto("/creator/preview");
   await expect(page.getByText("Bản nháp riêng tư")).toBeVisible();
   await expect(
     page.getByRole("heading", { name: "Task 17 Journey Artist" }),
   ).toBeVisible();
-  await expect(page.locator("section.creator-showcase h2")).toHaveText([
+  await expect(page.locator("[data-artwork-tile] h2")).toHaveText([
     leadingShowcaseTitle,
     primaryShowcaseTitle,
   ]);
@@ -336,7 +336,7 @@ async function buildPreviewPublishAndDiscover(
     "href",
     `/creators/${canonicalHandle}`,
   );
-  await expect(page.locator("section.creator-showcase h2")).toHaveText([
+  await expect(page.locator("[data-artwork-tile] h2")).toHaveText([
     leadingShowcaseTitle,
     primaryShowcaseTitle,
   ]);

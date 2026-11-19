@@ -141,6 +141,7 @@ export const creatorPublicationShowcases = pgTable("creator_publication_showcase
   externalUrl: text("external_url"),
 }, (table) => [
   uniqueIndex("creator_publication_showcases_position_uidx").on(table.revisionId, table.position),
+  index("creator_publication_showcases_source_idx").on(table.sourceShowcaseId, table.revisionId),
   check("creator_publication_showcases_position_check", sql`${table.position} between 0 and 11`),
   check("creator_publication_showcases_title_check", sql`char_length(${table.title}) between 1 and 100`),
   check("creator_publication_showcases_description_check", sql`char_length(${table.description}) between 0 and 1000`),

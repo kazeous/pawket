@@ -4,6 +4,7 @@ import { notFound } from "next/navigation";
 
 import { getPlatformRuntime } from "../../platform/runtime";
 import { AppShell } from "../../ui/app-shell";
+import { DISCIPLINE_LABELS } from "../../ui/public/discipline-labels";
 import { CreatorDirectory } from "./creator-directory";
 
 export const dynamic = "force-dynamic";
@@ -21,9 +22,18 @@ export default async function CreatorsPage({ searchParams }: Readonly<{ searchPa
   try { directory = await getPlatformRuntime().publicCatalog.listPublicCreators({ discipline: (discipline || null) as Discipline | null, handlePrefix: handle, cursor: cursor || null, limit: 24 }); }
   catch (error) { if (error instanceof PublicCatalogQueryError) notFound(); throw error; }
 
-  return <AppShell context="Khám phá" action={{ href: "/sign-in", label: "Đăng nhập" }}>
+  return <AppShell browse context="Khám phá" action={{ href: "/sign-in", label: "Đăng nhập" }}>
     <header className="workspace-header reveal"><div><p className="eyebrow">Danh bạ công khai</p><h1>Khám phá nhà sáng tạo</h1><p className="lede">Tìm các trang đang xuất bản theo chuyên ngành hoặc tiền tố handle.</p></div></header>
-    <form className="directory-filter work-surface" action="/creators" method="get"><label htmlFor="directory-discipline">Chuyên ngành</label><select id="directory-discipline" name="discipline" defaultValue={discipline}><option value="">Tất cả</option>{DISCIPLINES.map((item) => <option key={item} value={item}>{item}</option>)}</select><label htmlFor="directory-handle">Handle bắt đầu bằng</label><input id="directory-handle" name="handle" defaultValue={handle} pattern="[a-z0-9-]{0,30}" /><button>Tìm kiếm</button></form>
+    <form className="directory-filter work-surface" action="/creators" method="get">
+      <label htmlFor="directory-discipline">Chuyên ngành</label>
+      <select id="directory-discipline" name="discipline" defaultValue={discipline}>
+        <option value="">Tất cả</option>
+        {DISCIPLINES.map((item) => <option key={item} value={item}>{DISCIPLINE_LABELS[item]}</option>)}
+      </select>
+      <label htmlFor="directory-handle">Handle bắt đầu bằng</label>
+      <input id="directory-handle" name="handle" defaultValue={handle} pattern="[a-z0-9\-]{0,30}" />
+      <button>Tìm kiếm</button>
+    </form>
     <CreatorDirectory items={directory.items} nextCursor={directory.nextCursor} query={{ discipline, handle }} />
   </AppShell>;
 }
