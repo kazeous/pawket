@@ -415,7 +415,8 @@ test("the creator profile renders tabs only when given and the works grid otherw
 
 **Files:**
 - Modify: `apps/web/tests/increment-three-global-setup.ts`, `apps/web/tests/increment-three-fixture.ts`
-- Modify: `apps/web/tests/increment-three-environment.ts` (add the new file to `INCREMENT_THREE_ENABLED_TESTS`)
+- Modify: `apps/web/tests/increment-three-environment.ts` (add the new file to `INCREMENT_THREE_ENABLED_TESTS`) and
+  `apps/web/tests/increment-three-environment.test.ts` (its exact-list assertion at line 66 gains the new file)
 - Create: `apps/web/tests/public-art-pages.playwright.ts`
 - Modify: `apps/web/tests/increment-three-disabled.playwright.ts`, `increment-three-acceptance.playwright.ts`,
   `tip-journey.playwright.ts`, `commission-resolution.playwright.ts`, `creator-page-management.playwright.ts`,
