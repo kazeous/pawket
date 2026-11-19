@@ -42,7 +42,7 @@ Code, migrations and `ops/runbooks/` carry the implementation detail. A decision
   Pawket keeps roles and capabilities in its own database; the IdP user type grants none.
 - Account domain cutover (owner, 2026-11-18). Stop serving authentik at `account.reyuugames.com` in the same cutover
   that moves public sign-in to `account.reiyuu.com`, so the new hostname is the sole public account domain at reopening.
-  [Cutover proposal](../plans/current-plan.md#reyuugames-account-domain-migration--proposal-for-owner-review-2026-11-18)
+  [Domain cutover design and outcome](../plans/current-plan.md#reiyuu-account-domain-migration)
 - Shared account-domain dependencies (owner, 2026-11-18). Include the vFurst issuer configuration and sign-in check in
   the same cutover. The owner also approved the Next.js `16.4.1` to `16.4.5` patch for Pawket release verification.
 - Pawket users are authentik **Internal** users with no admin rights (D5). The IdP is not reconfigured to External.

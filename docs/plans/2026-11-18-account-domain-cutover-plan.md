@@ -1,4 +1,4 @@
-# reyuuGAMES Account domain cutover implementation plan
+# Reiyuu Account domain cutover implementation plan
 
 **Goal**
 
@@ -6,7 +6,7 @@ Move Pawket and vFurst staff sign-in and the Authentik portal to `account.reiyuu
 
 **Design**
 
-[Account domain migration](current-plan.md#reyuugames-account-domain-migration--proposal-for-owner-review-2026-11-18). The owner directed implementation after deciding on immediate cutoff. The implementation uses the same authentik instance and keeps the Pawket callback host, OAuth client, assurance policy and signing key. Baseline revision `7b2fe52` was ready and matched the last successful Coolify production deployment when checked on 2026-11-18. Coolify reports authentik `2026.8.4`, with the old host routed to Authentik Server port `9000`. Initial DNS lookups found no record. Cloudflare now routes the new host to the Authentik origin. After the owner restarted the service, both hosts presented the expected Pawket discovery metadata and the same public signing key. The owner signed in to the new portal with TOTP. [Authentik 2026.8 proxy requirements](https://docs.goauthentik.io/releases/2026.8/#forwarded-headers-are-now-restricted-to-trusted-proxies)
+[Account domain migration](current-plan.md#reiyuu-account-domain-migration). The owner directed implementation after deciding on immediate cutoff. The implementation uses the same authentik instance and keeps the Pawket callback host, OAuth client, assurance policy and signing key. Baseline revision `7b2fe52` was ready and matched the last successful Coolify production deployment when checked on 2026-11-18. Coolify reports authentik `2026.8.4`, with the old host routed to Authentik Server port `9000`. Initial DNS lookups found no record. Cloudflare now routes the new host to the Authentik origin. After the owner restarted the service, both hosts presented the expected Pawket discovery metadata and the same public signing key. The owner signed in to the new portal with TOTP. [Authentik 2026.8 proxy requirements](https://docs.goauthentik.io/releases/2026.8/#forwarded-headers-are-now-restricted-to-trusted-proxies)
 
 | Setting | Current | At cutoff |
 | --- | --- | --- |
@@ -25,7 +25,7 @@ Move Pawket and vFurst staff sign-in and the Authentik portal to `account.reiyuu
 ## 2. Update account links and rehearse deployment
 
 - [x] Update `scripts/probe-authentik.mjs` for the exact new origin and existing test-client path. Keep loopback and exact-origin protections. Update the `img src` in `deploy/authentik/templates/reyuugames/account_confirmation.html` and `password_reset.html`. Keep the public logo on the existing Authentik static branding mount. Update both Pawket HTML files and all three live templates in the shared vFurst presentation bundle, including its base email template. Verify the new account hostname serves the public PNG and render the templates in both containers.
-- [x] Document the operator flags, evidence, maintenance and cancellation sequence in `ops/runbooks/authentik-cutover.md`. Update the branding runbook for the new host and retain the old host as the historical identity issuer in the original cutover record.
+- [x] Document the operator flags, evidence, maintenance and cancellation sequence in the [Reiyuu Account cutover runbook](../../ops/runbooks/reiyuu-account-cutover.md#same-instance-account-domain-change). Update the branding runbook for the new host and retain the old host as the historical identity issuer in the original cutover record.
 - [ ] Confirm live provider, brand, source, relying-party and outpost settings in Authentik, trusted proxy settings on `2026.8.4`, independent owner and service access, and recoverable backups of both databases. Confirm DNS zone and Turnstile access. Prepare the new route and TLS ahead of traffic switch. Verify both hosts' signed subjects for controlled existing identities, expected audience, discovery/JWKS, real test-email paths, TOTP, new passkey and backchannel logout. Resolve any existing passkey-only users or pending inactive enrollments through an approved pre-cutoff path. Keep fixtures, tokens and private account details out of Git.
 
 The owner approved Next.js 16.4.5 for release verification and confirmed vFurst in this window.
@@ -57,6 +57,11 @@ sign-in pages, health matched both revisions and automatic deployment settings w
 merged as vFurst `887b263`. Live delivery of a test email, enrollment of a new passkey and live backchannel logout
 were outside the observed production smoke. The release verification included synthetic SSO, and the server and
 worker rendered template previews.
+
+A follow-up check confirmed the old hostname returned NXDOMAIN and its Coolify and Traefik routes were gone.
+The Pawket worker was recreated on `fb94991` to clear a stale portal URL inherited by the old container.
+The new worker was healthy and no environment values referenced the old hostname.
+
 ## 3. Switch production in the approved window
 
 - [x] Pin the checked production base and verified release. Set Coolify to manual deployments and deploy the additive migration with the old env. Verify readiness and revision. Confirm proxy and OAuth source callbacks are ready for the new host. Drain authenticated writes and stop web/worker. Use the verified one-off release image on the Pawket database network to dry-run the CLI, check counts and owner continuity, and apply the forward change.

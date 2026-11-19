@@ -184,6 +184,8 @@ local and production audit records.
   Pawket finalized the change at 02:05 ICT. Public sign-in pages returned 200, the temporary rules were switched off,
   and webhook deploys were restored. Pawket is at `fb94991` and vFurst at `3fdacd7`.
   The shared branding source is retained in [vFurst PR #57](https://github.com/kazeous/vFurst/pull/57).
+  The old hostname returned NXDOMAIN. A follow-up worker recreation cleared a stale portal URL from the old container,
+  and the worker remained healthy on the same revision.
   [Account-domain implementation and verification](../plans/2026-11-18-account-domain-cutover-plan.md)
 - The owner approved Next.js `16.4.5`. The Pawket build, seven synthetic SSO browser cases and 45 targeted PostgreSQL
   cases passed locally on the candidate. GitHub release verification is tracked in [PR #57](https://github.com/kazeous/pawket/pull/57).

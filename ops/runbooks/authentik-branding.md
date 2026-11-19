@@ -1,7 +1,7 @@
 # reyuuGAMES Account branding
 
 Users see "reyuuGAMES Account". The account-domain cutover targets authentik 2026.8.4 at
-`https://account.reiyuu.com`. Use the issuer-transition section in `authentik-cutover.md` for the Pawket database and OIDC steps.
+`https://account.reiyuu.com`. Use the [account-domain section of the Reiyuu Account cutover runbook](reiyuu-account-cutover.md#same-instance-account-domain-change) for the Pawket database and OIDC steps.
 
 ## Preconditions
 
