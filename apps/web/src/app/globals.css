@@ -96,7 +96,7 @@ h3:where(:not([data-slot], [data-slot] *)) {
   font-family: var(--font-display);
   font-weight: 700;
   letter-spacing: -0.035em;
-  line-height: 1.05;
+  line-height: 1.12;
 }
 
 h1:where(:not([data-slot], [data-slot] *)) {
@@ -264,7 +264,7 @@ textarea:where(:not([data-slot], [data-slot] *)):disabled {
   justify-self: start;
   font-family: var(--font-display);
   font-size: var(--text-md);
-  font-weight: 800;
+  font-weight: 700;
   letter-spacing: -0.04em;
   line-height: 1;
   text-decoration: none;
@@ -599,7 +599,7 @@ textarea:where(:not([data-slot], [data-slot] *)):disabled {
 }
 
 .status-banner > span:first-child {
-  font-weight: 800;
+  font-weight: 700;
 }
 
 .status-banner p:where(:not([data-slot], [data-slot] *)):last-child,

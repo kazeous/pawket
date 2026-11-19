@@ -1,4 +1,5 @@
-import { readFileSync } from "node:fs";
+import { readdirSync, readFileSync } from "node:fs";
+import path from "node:path";
 import { describe, expect, it } from "vitest";
 
 const css = readFileSync(new URL("../../../tokens.css", import.meta.url), "utf8");
@@ -67,5 +68,30 @@ describe("Đêm studio tokens", () => {
     expect(token("radius-control")).toBe("0.625rem");
     expect(token("radius-surface")).toBe("0.875rem");
     expect(css).not.toMatch(/--color-warm/u);
+  });
+});
+
+describe("display font", () => {
+  it("is Space Grotesk with the body font as fallback", () => {
+    expect(token("font-display")).toBe('"Space Grotesk", "Be Vietnam Pro", sans-serif');
+  });
+
+  it("ships Vietnamese glyph files for both weights", () => {
+    const files = readdirSync(path.resolve(import.meta.dirname, "../node_modules/@fontsource/space-grotesk/files"));
+    for (const weight of [500, 700]) {
+      expect(files.some((file) => file.includes(`vietnamese-${weight}-normal`))).toBe(true);
+    }
+  });
+
+  it("is the only display font the root layout loads", () => {
+    const layout = readFileSync(path.resolve(import.meta.dirname, "../src/app/layout.tsx"), "utf8");
+    expect(layout).toContain('import "@fontsource/space-grotesk/500.css";');
+    expect(layout).toContain('import "@fontsource/space-grotesk/700.css";');
+    expect(layout).not.toContain("@fontsource/chivo");
+  });
+
+  it("asks for no weight the font does not have", () => {
+    const sheet = readFileSync(path.resolve(import.meta.dirname, "../src/app/globals.css"), "utf8");
+    expect(sheet).not.toMatch(/font-weight:\s*(800|900)/u);
   });
 });
