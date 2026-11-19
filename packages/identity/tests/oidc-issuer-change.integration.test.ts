@@ -13,6 +13,7 @@ const database = oidcTestDatabase();
 const { db } = database;
 const oldProvider = { issuer: "https://account.reyuugames.com/application/o/pawket/", clientId: "synthetic", providerRevision: "pawket-v1" };
 const newProvider = { ...oldProvider, issuer: "https://account.reiyuu.com/application/o/pawket/" };
+const astralythProvider = { ...oldProvider, issuer: "https://account.astralyth.org/application/o/pawket/" };
 const keyring = createEncryptionKeyring({ activeKeyId: "test", keys: { test: new Uint8Array(32).fill(9) } });
 const ownerId = randomUUID();
 const ownerSubject = randomUUID();
@@ -64,7 +65,7 @@ beforeAll(async () => {
 
 afterAll(() => database.close());
 
-test("moves existing identities to the new issuer and safely aborts before public reopen", async () => {
+test("moves identities through two issuer cutovers with independent rollback boundaries", async () => {
   const oldLogin = await beginLogin(oldProvider);
   await oldLogin.claim();
   expect(await oldLogin.complete(buyerSubject, buyerEmail)).toMatchObject({ ok: true });
@@ -164,10 +165,64 @@ test("moves existing identities to the new issuer and safely aborts before publi
   const finalize = { ...abort, targetIssuer: newProvider.issuer, operationReference: "retire-old-route", now: new Date(),
     mode: "finalize" as const, oldRouteRetired: true as const };
   const finalizeInput = { ...finalize, confirmation: identity.oidcIssuerChangeConfirmation(finalize, "finalize") };
+  const astralythChange = { ...change, source: newProvider, targetIssuer: astralythProvider.issuer,
+    operationReference: "astralyth-cutover-test", now: new Date() };
+  await expect(identity.performOidcIssuerChange(db, { ...astralythChange, mode: "dry_run" }))
+    .rejects.toMatchObject({ code: "ISSUER_CHANGE_CONFLICT" });
   expect(await identity.performOidcIssuerChange(db, finalizeInput)).toMatchObject({ alreadyApplied: false });
   expect(await identity.performOidcIssuerChange(db, finalizeInput)).toMatchObject({ alreadyApplied: true });
   const forbiddenAbort = { ...abort, operationReference: "abort-after-retirement", now: new Date() };
   await expect(identity.performOidcIssuerChange(db, { ...forbiddenAbort, mode: "apply", runtimeStopped: true,
     confirmation: identity.oidcIssuerChangeConfirmation(forbiddenAbort) })).rejects.toMatchObject({ code: "ISSUER_CHANGE_CONFLICT" });
   expect(await identity.createOidcSessionResolver({ db, provider: newProvider })({ token: stagedLogin.token, now: new Date() })).not.toBeNull();
-});
+
+  const pendingReiyuu = await beginLogin(newProvider);
+  await pendingReiyuu.claim();
+  expect(await identity.performOidcIssuerChange(db, { ...astralythChange, mode: "dry_run" })).toMatchObject({
+    alreadyApplied: false, totals: { accounts: 2, activeSessions: 1, openTransactions: 1, revocations: 1 },
+  });
+  const applyAstralyth = { ...astralythChange, now: new Date(), mode: "apply" as const, runtimeStopped: true as const,
+    confirmation: identity.oidcIssuerChangeConfirmation(astralythChange) };
+  expect(await identity.performOidcIssuerChange(db, applyAstralyth)).toMatchObject({ alreadyApplied: false });
+  expect(await identity.performOidcIssuerChange(db, applyAstralyth)).toMatchObject({ alreadyApplied: true });
+  expect((await db.select().from(identityAccounts).where(eq(identityAccounts.id, ownerMappingId)))[0]).toMatchObject({
+    userId: ownerId, accountId: ownerSubject, issuer: astralythProvider.issuer,
+  });
+  expect((await db.select().from(identityAccounts).where(eq(identityAccounts.id, buyerMapping!.id)))[0]).toMatchObject({
+    userId: buyerMapping!.userId, accountId: buyerSubject, issuer: astralythProvider.issuer,
+  });
+  expect((await db.select().from(identityRoleGrants).where(eq(identityRoleGrants.userId, ownerId)))[0])
+    .toMatchObject({ role: "owner", state: "active" });
+  expect(await identity.createOidcSessionResolver({ db, provider: astralythProvider })({ token: stagedLogin.token, now: new Date() })).toBeNull();
+  await expect(pendingReiyuu.complete(buyerSubject, buyerEmail)).rejects.toMatchObject({ code: "transaction_expired" });
+  const astralythLogin = await beginLogin(astralythProvider);
+  await astralythLogin.claim();
+  expect(await astralythLogin.complete(ownerSubject, ownerEmail)).toMatchObject({ ok: true, userId: ownerId });
+
+  const rollbackAstralyth = { ...applyAstralyth, source: astralythProvider, targetIssuer: newProvider.issuer,
+    operationReference: "astralyth-rollback-test", now: new Date() };
+  const undo = { ...rollbackAstralyth, confirmation: identity.oidcIssuerChangeConfirmation(rollbackAstralyth) };
+  expect(await identity.performOidcIssuerChange(db, undo)).toMatchObject({ alreadyApplied: false });
+  expect(await identity.createOidcSessionResolver({ db, provider: newProvider })({ token: astralythLogin.token, now: new Date() })).toBeNull();
+  await expect(identity.performOidcIssuerChange(db, { ...forbiddenAbort, mode: "apply", runtimeStopped: true,
+    confirmation: identity.oidcIssuerChangeConfirmation(forbiddenAbort) })).rejects.toMatchObject({ code: "ISSUER_CHANGE_CONFLICT" });
+  await expect(identity.performOidcIssuerChange(db, { ...applyAstralyth, targetIssuer: "https://invalid.example/application/o/pawket/" }))
+    .rejects.toMatchObject({ code: "INVALID_INPUT" });
+
+  const refinalizeReiyuu = { ...finalize, operationReference: "refinalize-reiyuu", now: new Date() };
+  await expect(identity.performOidcIssuerChange(db, {
+    ...refinalizeReiyuu, confirmation: identity.oidcIssuerChangeConfirmation(refinalizeReiyuu, "finalize"),
+  })).rejects.toMatchObject({ code: "ISSUER_CHANGE_CONFLICT" });
+
+  const retryAstralyth = { ...applyAstralyth, operationReference: "astralyth-retry-test", now: new Date() };
+  expect(await identity.performOidcIssuerChange(db, { ...retryAstralyth, confirmation: identity.oidcIssuerChangeConfirmation(retryAstralyth) }))
+    .toMatchObject({ alreadyApplied: false });
+  const finishAstralyth = { ...finalize, source: astralythProvider, targetIssuer: astralythProvider.issuer,
+    operationReference: "astralyth-retire-reiyuu-test", now: new Date() };
+  const finish = { ...finishAstralyth, confirmation: identity.oidcIssuerChangeConfirmation(finishAstralyth, "finalize") };
+  expect(await identity.performOidcIssuerChange(db, finish)).toMatchObject({ alreadyApplied: false });
+  expect(await identity.performOidcIssuerChange(db, finish)).toMatchObject({ alreadyApplied: true });
+  const lateRollback = { ...undo, operationReference: "astralyth-rollback-after-retirement-test", now: new Date() };
+  await expect(identity.performOidcIssuerChange(db, { ...lateRollback, confirmation: identity.oidcIssuerChangeConfirmation(lateRollback) }))
+    .rejects.toMatchObject({ code: "ISSUER_CHANGE_CONFLICT" });
+}, 30_000);

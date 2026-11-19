@@ -36,8 +36,8 @@ export function SignInPanel({ accountPortalUrl, mode = "start", initialMessage =
     return () => { cancelled = true; };
   }, [begin, mode, initialMessage]);
   return <Card>
-    <CardHeader><CardTitle>Tài khoản reyuuGAMES</CardTitle><CardDescription>Đăng nhập và xác thực hai bước tại trang tài khoản chung.</CardDescription></CardHeader>
-    <CardContent>{message ? <Alert variant="destructive"><AlertDescription>{message}</AlertDescription></Alert> : <p>Pawket dùng tài khoản reyuuGAMES. Mật khẩu và mã xác thực chỉ được nhập tại trang tài khoản reyuuGAMES.</p>}</CardContent>
-    <CardFooter><Button type="button" disabled={working} onClick={() => void begin()}>{working ? "Đang chuyển đến trang tài khoản…" : mode === "lease" ? "Tiếp tục phiên đăng nhập" : forceLogin ? "Đăng nhập lại với reyuuGAMES" : "Đăng nhập với reyuuGAMES"}</Button></CardFooter>
+    <CardHeader><CardTitle>Astralyth Account</CardTitle><CardDescription>Đăng nhập và xác thực hai bước tại trang tài khoản chung.</CardDescription></CardHeader>
+    <CardContent>{message ? <Alert variant="destructive"><AlertDescription>{message}</AlertDescription></Alert> : <p>Pawket dùng Astralyth Account. Mật khẩu và mã xác thực chỉ được nhập tại trang Astralyth Account.</p>}</CardContent>
+    <CardFooter><Button type="button" disabled={working} onClick={() => void begin()}>{working ? "Đang chuyển đến trang tài khoản…" : mode === "lease" ? "Tiếp tục phiên đăng nhập" : forceLogin ? "Đăng nhập lại với Astralyth Account" : "Đăng nhập với Astralyth Account"}</Button></CardFooter>
   </Card>;
 }

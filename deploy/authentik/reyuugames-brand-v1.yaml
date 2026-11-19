@@ -1,4 +1,4 @@
-# Target: authentik 2026.8.4. Studio-wide branding: users see "reyuuGAMES
+# Target: authentik 2026.8.4. Studio-wide branding: users see "Astralyth
 # Account", never authentik. Changes only the branding fields of the instance's
 # single default brand (its flows, domain, certificates and attributes are left
 # as they are) and the titles of authentik's default flows that say
@@ -16,9 +16,9 @@ entries:
     conditions:
       - !Find [authentik_brands.brand, [default, true]]
     attrs:
-      branding_title: reyuuGAMES Account
-      branding_logo: reyuugames/reyuu-account-logo.png
-      branding_favicon: reyuugames/favicon-64.png
+      branding_title: Astralyth Account
+      branding_logo: /static/dist/assets/reyuugames/astralyth-account-wordmark.svg
+      branding_favicon: /static/dist/assets/reyuugames/astralyth-account-icon.svg
       # Plain #0f172a instead of the 916 KB default photo, which every flow page
       # prefetches. A 1x1 PNG data URL is inlined, so nothing is downloaded.
       branding_default_flow_background: "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAACXBIWXMAAAPoAAAD6AG1e1JrAAAADElEQVQI12PgF9cCAACJAFHNaLbOAAAAAElFTkSuQmCC"

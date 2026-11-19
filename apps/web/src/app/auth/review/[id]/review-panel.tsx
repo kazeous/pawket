@@ -126,7 +126,7 @@ export function CommandReview({ id, accountPortalUrl }: { id: string; accountPor
         <Button variant="outline" onClick={() => setResult(null)}>Ẩn bằng chứng</Button></section> : null}
     </CardContent>
     <CardFooter className="flex flex-wrap gap-2">
-      {review && !done ? <><Button variant={review.ready ? "outline" : "default"} disabled={busy} onClick={() => void perform("authenticate")}>Xác thực lại với reyuuGAMES</Button>
+      {review && !done ? <><Button variant={review.ready ? "outline" : "default"} disabled={busy} onClick={() => void perform("authenticate")}>Xác thực lại với Astralyth Account</Button>
         {review.ready ? <Button disabled={busy} onClick={() => void perform("confirm")}>Xác nhận thực hiện</Button> : null}
         <Button variant="ghost" disabled={busy} onClick={() => void perform("cancel")}>Hủy thao tác</Button></> : null}
       {done && review ? <Button onClick={() => window.location.replace(review.returnPath)}>Quay lại xem kết quả</Button> : null}

@@ -56,14 +56,14 @@ test("retired challenge links discard tokens without submitting credentials", as
   });
   await page.goto(`/verify-email?token=${token}`);
   await expect(page).toHaveURL(/\/sign-in\?notice=auth_moved$/);
-  await expect(page.getByRole("button", { name: "Đăng nhập với reyuuGAMES" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Đăng nhập với Astralyth Account" })).toBeVisible();
   expect(submittedToken).toBeUndefined();
   await expect(page.locator("body")).not.toContainText(token);
 });
 
 test("registration sends new buyers to the Pawket sign-up flow on the account origin", async ({ page }) => {
   await page.goto("/register");
-  await expect(page.getByRole("link", { name: "Tạo tài khoản với reyuuGAMES" }))
+  await expect(page.getByRole("link", { name: "Tạo tài khoản với Astralyth Account" }))
     .toHaveAttribute("href", "https://idp.example.invalid/if/flow/pawket-enrollment-v1/");
   await expect(page.getByRole("link", { name: "Đã có tài khoản? Đăng nhập" })).toHaveAttribute("href", "/sign-in");
 });
@@ -77,7 +77,7 @@ test("SSO outage is actionable and public pages remain available", async ({ page
     });
   });
   await page.goto("/sign-in");
-  await page.getByRole("button", { name: "Đăng nhập với reyuuGAMES" }).click();
+  await page.getByRole("button", { name: "Đăng nhập với Astralyth Account" }).click();
 
   await expect(page.getByText("Chưa thể kết nối dịch vụ tài khoản.", { exact: false })).toBeVisible();
   await expect(page.locator("body")).not.toContainText(/HIBP|SHA-1|provider|IDENTITY_/iu);
