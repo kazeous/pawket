@@ -68,7 +68,7 @@ Spec: `2026-10-30-increment-10-hardening-go-live-design.md` (decisions H1–H11,
 
 SePay stays closed and retention enforcement stays `report_only` in both waves.
 
-### Increment 11 — artist-platform redesign (spec and R1 plan approved 2026-11-14; R1 merged as PR #59 and deployed 2026-11-19; R2 plan approved and R2 built 2026-11-19, pull request open)
+### Increment 11 — artist-platform redesign (spec and R1 plan approved 2026-11-14; R1 merged as PR #59 and deployed 2026-11-19; R2 merged as PR #60 and deployed 2026-11-19)
 
 Spec: `2026-11-14-increment-11-artist-platform-redesign-design.md` (owner decisions D1–D8, recorded in
 `../decisions/active-decisions.md`). By owner decision D4 it is built **before** the wave 1 switch-on, so wave 1 (I10 Stage A,
@@ -204,3 +204,4 @@ the real suites, not against a handoff's claims.
 - `2026-11-14-increment-11-artist-platform-redesign-design.md`: approved I11 spec (D1–D8), owner-approved 2026-11-14.
 - `2026-11-14-increment-11-r1-retheme-plan.md`: I11 R1 plan (5 tasks: tokens, font, legacy rules, QR plate, snapshots and verification), owner-approved 2026-11-14; built 2026-11-19, merged as PR #59 (`ac0a2b9`).
 - `2026-11-19-increment-11-r2-public-pages-plan.md`: I11 R2 plan (7 tasks: artwork feed query and index, home and directory read models, shared public UI and header, home/feed/directory pages, creator and artwork pages with the shared preview, browser tests, verification), approved by the owner 2026-11-19.
+- `2026-11-20-increment-11-r3-packages-plan.md`: I11 R3 plan (6 tasks: cross-creator package listing and batch page reader, package card and Commission header link, `/packages` with the home and creator-page commission surfaces, two-column package page, browser tests, verification), drafted 2026-11-20, awaiting owner review.
