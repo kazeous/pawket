@@ -8,6 +8,7 @@ import { AppShell } from "../src/ui/app-shell";
 import { ArtworkTile } from "../src/ui/public/artwork-tile";
 import { CreatorRow } from "../src/ui/public/creator-row";
 import { DISCIPLINE_LABELS } from "../src/ui/public/discipline-labels";
+import { publicTileImage } from "../src/ui/public/public-media";
 import { parseArtworkSearch, parseCreatorTab } from "../src/ui/public/public-search";
 
 function markup(element: ReactElement): HTMLDivElement {
@@ -34,6 +35,21 @@ test("parseCreatorTab falls back to works", () => {
   for (const value of [undefined, "bogus", ["tip", "tip"], "commissions"]) {
     expect(parseCreatorTab(value, ["works", "tip"])).toBe("works");
   }
+});
+
+test("publicTileImage uses thumb dimensions and density descriptors for both variants", () => {
+  const image = {
+    assetId: "sample-asset", alternativeText: "Sample artwork",
+    thumb: { width: 384, height: 300 }, display: { width: 1280, height: 1000 },
+  };
+  expect(publicTileImage(image)).toEqual({
+    src: "/media/sample-asset/thumb", srcSet: "/media/sample-asset/thumb 1x, /media/sample-asset/display 2x",
+    width: 384, height: 300, alt: "Sample artwork",
+  });
+  expect(publicTileImage(image, true)).toEqual({
+    src: "/media/sample-asset/thumb?preview=1", srcSet: "/media/sample-asset/thumb?preview=1 1x, /media/sample-asset/display?preview=1 2x",
+    width: 384, height: 300, alt: "Sample artwork",
+  });
 });
 
 test("an artwork tile links its image and title, and never shows a price", () => {

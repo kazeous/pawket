@@ -1152,27 +1152,6 @@ select:-webkit-autofill {
   gap: var(--space-md);
 }
 
-.availability-strip {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: var(--space-xl);
-  padding-top: var(--space-xl);
-}
-
-.availability-strip p:where(:not([data-slot], [data-slot] *)) {
-  display: grid;
-  gap: var(--space-xs);
-  margin: 0;
-}
-
-.availability-strip strong {
-  font-size: var(--text-sm);
-}
-
-.availability-strip span {
-  color: var(--color-muted);
-}
-
 .muted {
   color: var(--color-muted);
 }
@@ -1265,7 +1244,6 @@ select:-webkit-autofill {
 
   .auth-layout,
   .home-intro,
-  .availability-strip,
   .security-workspace,
   .creator-workspace,
   .review-layout,
@@ -1488,20 +1466,26 @@ select:-webkit-autofill {
 .creator-directory {
   display: grid;
   gap: var(--space-lg);
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, 18rem), 1fr));
+  grid-template-columns: minmax(0, 1fr);
+  margin: 0;
 }
 
-.creator-directory__card {
-  height: 100%;
-  padding: var(--space-lg);
-  border: var(--rule-thin) solid var(--color-rule);
-  border-radius: var(--radius-surface);
-  background: var(--color-surface);
+.home-creators {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 29rem), 1fr));
 }
 
-.creator-directory__card a {
-  text-decoration-thickness: 0.08em;
-  text-underline-offset: 0.18em;
+.public-intro h1,
+.public-intro .lede,
+.public-section__header h2 {
+  margin: 0;
+}
+
+.public-section__header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--space-sm);
 }
 
 .tag-list {
