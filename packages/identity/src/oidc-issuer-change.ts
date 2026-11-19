@@ -9,7 +9,12 @@ import {
 import type { OidcSessionProvider } from "./oidc-session.js";
 
 const originalIssuer = "https://account.reyuugames.com/application/o/pawket/";
-const newIssuer = "https://account.reiyuu.com/application/o/pawket/";
+const reiyuuIssuer = "https://account.reiyuu.com/application/o/pawket/";
+const astralythIssuer = "https://account.astralyth.org/application/o/pawket/";
+const approvedTransitions = [
+  { from: originalIssuer, to: reiyuuIssuer },
+  { from: reiyuuIssuer, to: astralythIssuer },
+] as const;
 const reference = /^[A-Za-z0-9][A-Za-z0-9._:-]{0,159}$/u;
 
 export class OidcIssuerChangeError extends Error {
@@ -57,11 +62,11 @@ async function recordIssuerChange(tx: PawketTransaction, input: OidcIssuerChange
 /** Offline change for the same authentik application, client, signing policy and subjects. */
 export async function performOidcIssuerChange(db: PawketDatabase, input: OidcIssuerChangeInput) {
   const { source, targetIssuer, operationReference, operatorReference, evidenceReference, applicationRevision, now } = input;
-  const forward = source.issuer === originalIssuer && targetIssuer === newIssuer;
-  const inverse = source.issuer === newIssuer && targetIssuer === originalIssuer;
   const finalizesCutover = input.mode === "finalize";
-  const approvedOperation = finalizesCutover ? source.issuer === newIssuer && targetIssuer === newIssuer : forward || inverse;
-  if (!approvedOperation || !Number.isFinite(now.getTime()) ||
+  const transition = approvedTransitions.find(({ from, to }) => finalizesCutover
+    ? source.issuer === to && targetIssuer === to
+    : (source.issuer === from && targetIssuer === to) || (source.issuer === to && targetIssuer === from));
+  if (!transition || !Number.isFinite(now.getTime()) ||
     ![operationReference, operatorReference, evidenceReference, applicationRevision, input.confirmedRevision].every((value) => reference.test(value))) {
     throw new OidcIssuerChangeError("INVALID_INPUT");
   }
@@ -97,9 +102,20 @@ export async function performOidcIssuerChange(db: PawketDatabase, input: OidcIss
       }
       return { mode: input.mode, alreadyApplied: true, appliedAt: previous.appliedAt.toISOString() };
     }
-    if (latest?.finalizesCutover || (latest?.toIssuer ?? marker.issuer) !== source.issuer) {
+    if ((latest?.toIssuer ?? marker.issuer) !== source.issuer) {
       throw new OidcIssuerChangeError("ISSUER_CHANGE_CONFLICT");
     }
+
+    // Finalization closes its own rollback window. The next pair may start from that receipt.
+    const justMovedForward = latest?.fromIssuer === transition.from && latest.toIssuer === transition.to && !latest.finalizesCutover;
+    const justRolledBack = latest?.fromIssuer === transition.to && latest.toIssuer === transition.from && !latest.finalizesCutover;
+    const readyForFirstAttempt = transition.from === originalIssuer
+      ? !latest
+      : latest?.finalizesCutover === true && latest.fromIssuer === transition.from;
+    const mayProceed = finalizesCutover || source.issuer === transition.to
+      ? justMovedForward
+      : readyForFirstAttempt || justRolledBack;
+    if (!mayProceed) throw new OidcIssuerChangeError("ISSUER_CHANGE_CONFLICT");
     if (input.mode === "finalize") return recordIssuerChange(tx, input, marker.ownerUserId);
 
     const sourceAccounts = and(eq(identityAccounts.providerId, "authentik"), eq(identityAccounts.issuer, source.issuer));

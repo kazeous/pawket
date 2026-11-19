@@ -40,9 +40,9 @@ export function SecurityPanel({ accountPortalUrl, mfaStatus }: { accountPortalUr
   }
   return <div className="flex flex-col gap-6">
     {message ? <Alert variant="destructive"><AlertDescription>{message} <Link href="/sign-in?returnTo=/settings/security">Đăng nhập</Link></AlertDescription></Alert> : null}
-    <Card><CardHeader><CardTitle>Tài khoản chung</CardTitle><CardDescription>Quản lý email, mật khẩu và xác thực hai bước tại reyuuGAMES.</CardDescription></CardHeader>
-      <CardContent><p>{mfaStatus === "enrolled" ? "Xác thực hai bước đang được bật trong tài khoản reyuuGAMES." : mfaStatus === "not_enrolled" ? "Bạn chưa bật xác thực hai bước (ứng dụng xác thực hoặc khóa truy cập) trong tài khoản reyuuGAMES." : "Chưa xác nhận được trạng thái xác thực hai bước."}</p><p>Để đăng xuất các ứng dụng dùng chung tài khoản, hãy quản lý phiên tại trang tài khoản reyuuGAMES.</p></CardContent>
-      <CardFooter><a className={buttonVariants({ variant: "outline" })} href={accountPortalUrl}>Quản lý tài khoản chung</a></CardFooter>
+    <Card><CardHeader><CardTitle>Astralyth Account</CardTitle><CardDescription>Quản lý email, mật khẩu và xác thực hai bước tại Astralyth Account.</CardDescription></CardHeader>
+      <CardContent><p>{mfaStatus === "enrolled" ? "Xác thực hai bước đang được bật trong Astralyth Account." : mfaStatus === "not_enrolled" ? "Bạn chưa bật xác thực hai bước (ứng dụng xác thực hoặc khóa truy cập) trong Astralyth Account." : "Chưa xác nhận được trạng thái xác thực hai bước."}</p><p>Để đăng xuất các ứng dụng dùng chung tài khoản, hãy quản lý phiên tại trang Astralyth Account.</p></CardContent>
+      <CardFooter><a className={buttonVariants({ variant: "outline" })} href={accountPortalUrl}>Quản lý Astralyth Account</a></CardFooter>
     </Card>
     <Card><CardHeader><CardTitle>Phiên Pawket</CardTitle><CardDescription>Thu hồi tại đây chỉ kết thúc quyền truy cập Pawket trên thiết bị đó.</CardDescription></CardHeader>
       <CardContent><div className="flex flex-col gap-4">{sessions === null ? <p role="status">Đang tải các phiên…</p> : sessions.length === 0 ? <p>Không có phiên đang hoạt động.</p> : sessions.map((session) => <div className="flex flex-wrap items-center justify-between gap-3" key={session.id}>

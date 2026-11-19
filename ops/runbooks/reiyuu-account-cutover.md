@@ -4,6 +4,43 @@ This runbook records the original Pawket migration from local credentials to Rei
 Use the exact reviewed candidate SHA and approved provider contract. This runbook
 does not assert that production acceptance, backup or recovery has already passed.
 
+## Astralyth Account domain change
+
+This move takes Pawket from `account.reiyuu.com` to `account.astralyth.org` on the shared
+Authentik instance. The previous finalization remains in the receipt history. Use the
+[approved cutover checklist](../../docs/plans/current-plan.md#astralyth-account-cutover)
+for preflight and production evidence.
+
+1. Rehearse recovery and test the owner's exact subject and MFA on the new origin with the same
+   OAuth clients. Verify the new Authentik route, Turnstile and source endpoints, and vFurst's
+   active issuer and staff login. Confirm usable MFA and any outstanding enrollment recovery before
+   retiring the old origin. Stage the shared [Astralyth branding](authentik-branding.md).
+2. Turn off deploy webhooks and deploy the verified candidate with the current issuer. Pause
+   public auth, confirm the controlled smoke path works, drain traffic and stop Pawket web and
+   worker. From the exact release, use the generated Compose and env with Reiyuu as source:
+
+   ```text
+   docker compose --env-file .env -f docker-compose.yml run --rm --no-deps web dist/ops/change-oidc-issuer.mjs --to-issuer https://account.astralyth.org/application/o/pawket/ --operation OPERATION_REF --operator OPERATOR_REF --evidence EVIDENCE_REF --revision RELEASE_SHA
+   ```
+
+   Inspect the read-only result. After confirming the drain, add
+   `--apply --runtime-stopped --confirm OIDC_ISSUER_CHANGE:account.astralyth.org:OPERATION_REF:RELEASE_SHA`.
+   After an ambiguous response, check the same operation reference before starting another attempt.
+3. Set `OIDC_ISSUER=https://account.astralyth.org/application/o/pawket/` for web and worker and
+   `OIDC_ACCOUNT_PORTAL_URL=https://account.astralyth.org/if/user/` for web. Start both with public
+   auth still paused and confirm readiness, the pinned revision and the environment. Install the
+   [Astralyth branding bundle](authentik-branding.md) on both Authentik runtimes. Check the new
+   title, wordmark and sender before the owner verifies fresh sign-in, role, account link and logout
+   in both apps. Before route retirement, stop both Pawket processes and run the inverse with
+   Astralyth as source, Reiyuu as target, a new operation reference and the corresponding confirmation
+   hostname. Restore the previous runtime config and saved presentation if the cutover is reversed.
+4. After validation, retire the Reiyuu HTML and OIDC routes and stale account-host references.
+   Confirm old-host HTML and discovery stop reaching Authentik with cached DNS and the new-host
+   issuer remains exact. Run the same CLI from the Astralyth runtime to Astralyth with a fresh
+   reference and `--finalize --old-route-retired --confirm OIDC_ISSUER_FINALIZE:account.astralyth.org:OPERATION_REF:RELEASE_SHA`.
+   Reopen sign-in, confirm health and revision, restore automatic deploys and record the results.
+
+
 ## Same-instance account-domain change
 
 This section applies to the move from `account.reyuugames.com` to `account.reiyuu.com` with the existing authentik

@@ -176,6 +176,53 @@ both URLs satisfies the domain change with one active issuer for Pawket. [Authen
 Use the [implementation plan](2026-11-18-account-domain-cutover-plan.md) for the exact issuer pair, verification steps
 and production prerequisites.
 
+### Astralyth Account cutover
+
+**Owner approval (2026-11-20 ICT).** Move the shared account service to `account.astralyth.org` and use
+**Astralyth Account** on account surfaces. Discovery and the public RSA signing key were verified for Pawket and
+vFurst on both hostnames. Pawket `8d0fc02` is ready and still links to `account.reiyuu.com`. vFurst `03a7542` is
+healthy at `vfurst.astralyth.org` and its login page already uses Astralyth Account. The new Authentik portal
+still serves the old title and wordmark. [vFurst domain release](https://github.com/kazeous/vFurst/pull/58)
+
+**Design.** Use the existing Authentik database, OAuth clients, signing policy and subjects. Preserve Pawket user
+and mapping IDs, roles and business history. Authorize the exact second transition from
+`https://account.reiyuu.com/application/o/pawket/` to `https://account.astralyth.org/application/o/pawket/`
+through the existing offline CLI. Give each transition its own finalization boundary. The first forward move must
+start at the existing finalized Reiyuu receipt. A retry after rollback must start at the recorded inverse of the
+Astralyth move. The inverse is available only immediately after the second forward move and before finalization.
+The original move stays closed. Reuse the append-only receipt table, active-issuer session guard, lock, owner and
+destination checks, revision attestation and confirmation strings. This requires no schema migration. A Coolify
+env-only move fails issuer-bound identity lookup. Updating account rows outside the CLI would bypass session
+invalidation and the receipt.
+
+**Release and cutover checklist**
+
+- [x] In `packages/identity/src/oidc-issuer-change.ts`, add the exact second pair and check the preceding receipt
+  under the existing lock. Extend the PostgreSQL issuer tests from a finalized first cutover through the second
+  forward, retry, inverse and finalization. Verify stale callbacks and sessions fail, account IDs and roles persist,
+  a retired inverse and other issuers are rejected, and repeat confirmations are idempotent.
+- [ ] Update Pawket sign-in, register, security, owner link, reauthentication and account error copy in `apps/web`.
+  Update the controlled probe origin, the Authentik email templates and blueprints, and the operational runbooks.
+  Use the vFurst repository's current shared branding bundle for the live install. Update visible text, title,
+  mail sender and subjects, the new TOTP enrollment label, and HTML startup/error pages. Use a text wordmark
+  while studio artwork is pending. Keep the stable mounted template paths and the existing provider and stage IDs.
+  Verify the Pawket build, OIDC browser tests, PostgreSQL integration tests, and shared proxy and template checks.
+- [ ] Before pausing sign-in, confirm the current live Coolify issuer and pinned candidate revisions, restore fresh
+  Pawket and Authentik backups off production, and check exact provider subjects, audiences, redirects and logout
+  callbacks for both apps. Verify the Astralyth route, Turnstile, external-source callbacks, sender and logo URL.
+  Check usable MFA for active accounts and reissue or complete pending verification where needed. Rehearse the
+  owner smoke path and inverse. Confirm vFurst's live issuer and staff login on Astralyth.
+- [ ] Deploy the compatible Pawket release with its current issuer. Pause sign-in, drain and stop Pawket web and
+  worker, dry-run the packaged CLI, and apply using the attested release and approved evidence reference. Set
+  `OIDC_ISSUER=https://account.astralyth.org/application/o/pawket/` on web and worker and
+  `OIDC_ACCOUNT_PORTAL_URL=https://account.astralyth.org/if/user/` on web. Install the Authentik branding bundle
+  on both runtimes. Verify both app revisions and fresh owner/staff login, roles, account management, and logout.
+  Restore the old values and run the recorded inverse if validation fails before route retirement.
+- [ ] After successful smoke, remove the `account.reiyuu.com` account route and obsolete account DNS, Turnstile
+  and upstream references for the retired host. Verify public HTML and discovery on both hosts, finalize the
+  second receipt, reopen public login and restore automatic deploys. Record production evidence and any owner
+  follow-ups in [current status](../progress/current-status.md).
+
 ### Later, not scheduled
 
 Moderator role and case assignment; tip refunds and late tip payments; detecting outgoing refunds through SePay (needs I5
