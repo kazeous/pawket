@@ -179,10 +179,10 @@ and production prerequisites.
 ### Astralyth Account cutover
 
 **Owner approval (2026-11-20 ICT).** Move the shared account service to `account.astralyth.org` and use
-**Astralyth Account** on account surfaces. Discovery and the public RSA signing key were verified for Pawket and
-vFurst on both hostnames. Pawket `8d0fc02` is ready and still links to `account.reiyuu.com`. vFurst `03a7542` is
+**Astralyth Account** on account surfaces. At preflight, discovery and the public RSA signing key matched for Pawket and
+vFurst on both hostnames. Pawket `8d0fc02` was ready and still linked to `account.reiyuu.com`. vFurst `03a7542` was
 healthy at `vfurst.astralyth.org` and its login page already uses Astralyth Account. The new Authentik portal
-still serves the old title and wordmark. [vFurst domain release](https://github.com/kazeous/vFurst/pull/58)
+still served the old title and wordmark. [vFurst domain release](https://github.com/kazeous/vFurst/pull/58)
 
 **Design.** Use the existing Authentik database, OAuth clients, signing policy and subjects. Preserve Pawket user
 and mapping IDs, roles and business history. Authorize the exact second transition from
@@ -201,30 +201,41 @@ invalidation and the receipt.
   under the existing lock. Extend the PostgreSQL issuer tests from a finalized first cutover through the second
   forward, retry, inverse and finalization. Verify stale callbacks and sessions fail, account IDs and roles persist,
   a retired inverse and other issuers are rejected, and repeat confirmations are idempotent.
-- [ ] Update Pawket sign-in, register, security, owner link, reauthentication and account error copy in `apps/web`.
+- [x] Update Pawket sign-in, register, security, owner link, reauthentication and account error copy in `apps/web`.
   Update the controlled probe origin, the Authentik email templates and blueprints, and the operational runbooks.
   Use the vFurst repository's current shared branding bundle for the live install. Update visible text, title,
   mail sender and subjects, the new TOTP enrollment label, and HTML startup/error pages. Use a text wordmark
   while studio artwork is pending. Keep the stable mounted template paths and the existing provider and stage IDs.
   Verify the Pawket build, OIDC browser tests, PostgreSQL integration tests, and shared proxy and template checks.
-- [ ] Before pausing sign-in, confirm the current live Coolify issuer and pinned candidate revisions, restore fresh
+- [x] Before pausing sign-in, confirm the current live Coolify issuer and pinned candidate revisions, restore fresh
   Pawket and Authentik backups off production, and check exact provider subjects, audiences, redirects and logout
   callbacks for both apps. Verify the Astralyth route, the new Turnstile widget in Astralyth Studios, external-source
   callbacks, sender and wordmark URL.
   Check usable MFA for active accounts and reissue or complete pending verification where needed. Rehearse the
   owner smoke path and inverse. Confirm vFurst's live issuer and staff login on Astralyth.
-- [ ] Deploy the compatible Pawket release with its current issuer. Pause sign-in, drain and stop Pawket web and
+- [x] Deploy the compatible Pawket release with its current issuer. Pause sign-in, drain and stop Pawket web and
   worker, dry-run the packaged CLI, and apply using the attested release and approved evidence reference. Set
   `OIDC_ISSUER=https://account.astralyth.org/application/o/pawket/` on web and worker and
   `OIDC_ACCOUNT_PORTAL_URL=https://account.astralyth.org/if/user/` on web. Switch both keys of the existing
   Authentik CAPTCHA stage to the managed Astralyth Studios widget. Keep the previous values in restricted backup
   storage for rollback. Install the Authentik branding bundle on both runtimes. Verify both app revisions and
-  fresh owner/staff login, roles, account management, and logout.
+  fresh owner/staff login, roles and account management.
   Restore the old values and run the recorded inverse if validation fails before route retirement.
-- [ ] After successful smoke, remove the `account.reiyuu.com` account route and obsolete account DNS, Turnstile
+- [x] After successful smoke, remove the `account.reiyuu.com` account route and obsolete account DNS, Turnstile
   and upstream references for the retired host. Verify public HTML and discovery on both hosts, finalize the
   second receipt, reopen public login and restore automatic deploys. Record production evidence and any owner
   follow-ups in [current status](../progress/current-status.md).
+
+**Production outcome (2026-11-20 ICT).** Pawket `5b1780a` and vFurst `5e18380` passed health and revision checks.
+The owner verified both sign-ins. The Pawket issuer transaction moved two account mappings and revoked two
+sessions. An isolated restore passed for each database. Authentik 2026.8.5 served the Astralyth title and wordmark,
+rendered eight email variants per runtime, and served the Astralyth Studios Turnstile site key to anonymous
+registration and recovery. The old route returned 503 while DNS still resolved. The finalization receipt was written at
+06:01 ICT, then the temporary ingress rule was disabled and webhook deploys were restored. Both authoritative
+nameservers now return NXDOMAIN for the old hostname.
+
+Live email delivery, completion of a real Turnstile challenge, passkey enrollment and logout delivery remain
+unexercised in production. See the [account follow-ups](../progress/current-status.md#authentik-and-account-follow-ups).
 
 ### Later, not scheduled
 
