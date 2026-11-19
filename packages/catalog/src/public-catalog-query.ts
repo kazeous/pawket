@@ -16,7 +16,16 @@ export type PublicCreatorShowcase = Readonly<{ sourceShowcaseId: string; positio
 export type PublicCreatorPage = Readonly<{ pageId: string; revisionId: string; revisionNumber: number; canonicalHandle: string; displayName: string; introduction: string; primaryDiscipline: Discipline; secondaryDisciplines: readonly Discipline[]; avatar: Readonly<{ assetId: string; thumb: PublicDerivative; display: PublicDerivative }> | null; cover: Readonly<{ assetId: string; display: PublicDerivative }> | null; showcases: readonly PublicCreatorShowcase[]; publishedAt: Date }>;
 export type PublicCreatorResolution = { kind: "not_found" } | { kind: "redirect"; canonicalHandle: string } | { kind: "visible"; page: PublicCreatorPage };
 export type DirectoryQuery = Readonly<{ discipline: Discipline | null; handlePrefix: string; cursor: string | null; limit: 24 }>;
-export type PublicCreatorDirectoryItem = Readonly<{ pageId: string; canonicalHandle: string; displayName: string; introduction: string; disciplines: readonly Discipline[]; avatarThumbDerivativeId: string | null }>;
+export type PublicCreatorDirectoryItem = Readonly<{
+  pageId: string;
+  canonicalHandle: string;
+  displayName: string;
+  introduction: string;
+  disciplines: readonly Discipline[];
+  avatarThumbDerivativeId: string | null;
+  avatar: PublicCreatorSummary["avatar"];
+  artworkThumbs: readonly PublicImage[];
+}>;
 export type PublicCreatorDirectoryPage = Readonly<{ items: readonly PublicCreatorDirectoryItem[]; nextCursor: string | null }>;
 export type PublicCreatorSitemapEntry = Readonly<{ canonicalHandle: string; publishedAt: Date }>;
 export type PublicImage = Readonly<{
@@ -50,9 +59,14 @@ type Variant = "thumb" | "display" | "large";
 type Candidate = { pageId: string; canonicalHandle: string };
 type ArtworkCursor = { firstPublishedAt: Date; sourceShowcaseId: string };
 type ArtworkCandidate = ArtworkCursor & { pageId: string };
+type NewestCreatorCandidate = { firstPublishedAt: Date; pageId: string };
 type Effective = { page: PublicCreatorPage; creatorUserId: string };
 export const PUBLIC_CATALOG_QUERY_BATCH_SIZE = 48;
 export const PUBLIC_DIRECTORY_CANDIDATE_SCAN_BUDGET = 96;
+export const HOME_ARTWORK_LIMIT = 8;
+export const HOME_ARTWORKS_PER_CREATOR = 2;
+export const HOME_CREATOR_LIMIT = 4;
+export const DIRECTORY_ARTWORK_THUMBS = 4;
 const PUBLIC_ARTWORK_CANDIDATE_SCAN_BUDGET = 96;
 export class PublicCatalogQueryError extends Error { constructor(readonly code: "INVALID_QUERY" | "INVALID_CURSOR") { super(code); } }
 
@@ -118,6 +132,32 @@ function normalizeReportTarget(value: unknown): ReportTarget | null {
   return { targetType: target.targetType, targetId: target.targetId, publicationRevisionId: target.publicationRevisionId };
 }
 function derivative(item: ReadyMedia, variant: Variant): PublicDerivative { const value = item.derivatives[variant]; return { derivativeId: value.derivativeId, width: value.width, height: value.height }; }
+
+function toPublicImage(media: PublicCreatorMedia): PublicImage {
+  return { assetId: media.assetId, alternativeText: media.alternativeText, thumb: media.dimensions.thumb, display: media.dimensions.display };
+}
+
+function toPublicCreatorSummary(page: PublicCreatorPage): PublicCreatorSummary {
+  const { pageId, canonicalHandle, displayName, avatar } = page;
+  return { pageId, canonicalHandle, displayName, avatar: avatar ? { assetId: avatar.assetId, width: avatar.thumb.width, height: avatar.thumb.height } : null };
+}
+
+function toDirectoryItem(page: PublicCreatorPage): PublicCreatorDirectoryItem {
+  const artworkThumbs: PublicImage[] = [];
+  for (const showcase of page.showcases) {
+    const media = showcase.media[0];
+    if (!media) continue;
+    artworkThumbs.push(toPublicImage(media));
+    if (artworkThumbs.length === DIRECTORY_ARTWORK_THUMBS) break;
+  }
+  return {
+    ...toPublicCreatorSummary(page),
+    introduction: page.introduction,
+    disciplines: [page.primaryDiscipline, ...page.secondaryDisciplines],
+    avatarThumbDerivativeId: page.avatar?.thumb.derivativeId ?? null,
+    artworkThumbs,
+  };
+}
 
 export function createPublicCatalogQuery(input: Input) {
   async function loadEffectiveBatch(database: Database, requestedIds: readonly string[]): Promise<Map<string, Effective>> {
@@ -243,6 +283,19 @@ export function createPublicCatalogQuery(input: Input) {
       .orderBy(desc(firstPublication.firstPublishedAt), desc(creatorPublicationShowcases.sourceShowcaseId))
       .limit(PUBLIC_CATALOG_QUERY_BATCH_SIZE);
   }
+  async function newestCreatorCandidates(database: Database, after: NewestCreatorCandidate | null): Promise<NewestCreatorCandidate[]> {
+    const { pageId, enabled } = creatorDiscoveryProjections;
+    const firstPublishedAt = sql`min(${creatorPublicationRevisions.publishedAt})`.mapWith(creatorPublicationRevisions.publishedAt);
+    return database.select({ pageId, firstPublishedAt })
+      .from(creatorDiscoveryProjections)
+      .innerJoin(creatorPublicationRevisions, eq(creatorPublicationRevisions.pageId, pageId))
+      .where(eq(enabled, true))
+      .groupBy(pageId)
+      .having(after ? sql`
+        (${firstPublishedAt}, ${pageId}) < (${after.firstPublishedAt.toISOString()}::timestamptz, ${after.pageId}::uuid)` : undefined)
+      .orderBy(desc(firstPublishedAt), desc(pageId))
+      .limit(PUBLIC_CATALOG_QUERY_BATCH_SIZE);
+  }
   async function loadArtworkTiles(database: Database, batch: readonly ArtworkCandidate[]): Promise<PublicArtworkTile[]> {
     const evaluated = await loadEffectiveBatch(database, batch.map(({ pageId }) => pageId));
     const tiles: PublicArtworkTile[] = [];
@@ -252,14 +305,10 @@ export function createPublicCatalogQuery(input: Input) {
       const showcase = page.showcases.find((item) => item.sourceShowcaseId === sourceShowcaseId);
       const media = showcase?.media[0];
       if (!showcase || !media) continue;
-      const { avatar } = page;
       tiles.push({
         sourceShowcaseId, firstPublishedAt, title: showcase.title, discipline: showcase.discipline,
-        image: { assetId: media.assetId, alternativeText: media.alternativeText, thumb: media.dimensions.thumb, display: media.dimensions.display },
-        creator: {
-          pageId, canonicalHandle: page.canonicalHandle, displayName: page.displayName,
-          avatar: avatar ? { assetId: avatar.assetId, width: avatar.thumb.width, height: avatar.thumb.height } : null,
-        },
+        image: toPublicImage(media),
+        creator: toPublicCreatorSummary(page),
       });
     }
     return tiles;
@@ -317,7 +366,12 @@ export function createPublicCatalogQuery(input: Input) {
         if (batch.length === 0) { exhausted = true; break; }
         scanned += batch.length;
         const evaluated = await loadEffectiveBatch(input.db, batch.map((item) => item.pageId));
-        for (const candidate of batch) { const page = evaluated.get(candidate.pageId)?.page; if (!page || (query.discipline && page.primaryDiscipline !== query.discipline && !page.secondaryDisciplines.includes(query.discipline))) continue; visible.push({ pageId: page.pageId, canonicalHandle: page.canonicalHandle, displayName: page.displayName, introduction: page.introduction, disciplines: [page.primaryDiscipline, ...page.secondaryDisciplines], avatarThumbDerivativeId: page.avatar?.thumb.derivativeId ?? null }); if (visible.length === 25) break; }
+        for (const candidate of batch) {
+          const page = evaluated.get(candidate.pageId)?.page;
+          if (!page || (query.discipline && page.primaryDiscipline !== query.discipline && !page.secondaryDisciplines.includes(query.discipline))) continue;
+          visible.push(toDirectoryItem(page));
+          if (visible.length === 25) break;
+        }
         const last = batch.at(-1)!; scan = { handle: last.canonicalHandle, pageId: last.pageId };
         if (batch.length < PUBLIC_CATALOG_QUERY_BATCH_SIZE) { exhausted = true; break; }
       }
@@ -348,6 +402,53 @@ export function createPublicCatalogQuery(input: Input) {
         ? items.at(-1)
         : !exhausted && scanned >= PUBLIC_ARTWORK_CANDIDATE_SCAN_BUDGET ? scan : null;
       return { items, nextCursor: continuation ? encodeArtworkCursor(continuation) : null };
+    },
+    async listLatestArtworks(): Promise<readonly PublicArtworkTile[]> {
+      if (input.publishingMode !== "general_audience") return [];
+      const items: PublicArtworkTile[] = [];
+      const perCreator = new Map<string, number>();
+      let after: ArtworkCursor | null = null;
+      let scanned = 0;
+      while (scanned < PUBLIC_ARTWORK_CANDIDATE_SCAN_BUDGET) {
+        const batch = await artworkCandidates(input.db, null, after);
+        const last = batch.at(-1);
+        if (!last) break;
+        scanned += batch.length;
+        const tiles = await loadArtworkTiles(input.db, batch);
+        for (const tile of tiles) {
+          const { pageId } = tile.creator;
+          const count = perCreator.get(pageId) ?? 0;
+          if (count >= HOME_ARTWORKS_PER_CREATOR) continue;
+          perCreator.set(pageId, count + 1);
+          items.push(tile);
+          if (items.length === HOME_ARTWORK_LIMIT) return items;
+        }
+        after = last;
+        if (batch.length < PUBLIC_CATALOG_QUERY_BATCH_SIZE) break;
+      }
+      return items;
+    },
+    async listNewestCreators(): Promise<readonly PublicCreatorDirectoryItem[]> {
+      if (input.publishingMode !== "general_audience") return [];
+      const items: PublicCreatorDirectoryItem[] = [];
+      let after: NewestCreatorCandidate | null = null;
+      let scanned = 0;
+      while (scanned < PUBLIC_DIRECTORY_CANDIDATE_SCAN_BUDGET) {
+        const batch = await newestCreatorCandidates(input.db, after);
+        const last = batch.at(-1);
+        if (!last) break;
+        scanned += batch.length;
+        const evaluated = await loadEffectiveBatch(input.db, batch.map(({ pageId }) => pageId));
+        for (const { pageId } of batch) {
+          const page = evaluated.get(pageId)?.page;
+          if (!page) continue;
+          items.push(toDirectoryItem(page));
+          if (items.length === HOME_CREATOR_LIMIT) return items;
+        }
+        after = last;
+        if (batch.length < PUBLIC_CATALOG_QUERY_BATCH_SIZE) break;
+      }
+      return items;
     },
     async listSitemapCreators(): Promise<readonly PublicCreatorSitemapEntry[]> {
       if (input.publishingMode !== "general_audience") return [];

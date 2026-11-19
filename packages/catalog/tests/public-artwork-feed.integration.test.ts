@@ -306,3 +306,79 @@ test("caps each request at 96 candidates and still advances across an all-held s
   expect([...second.items, ...third.items].map(({ sourceShowcaseId }) => sourceShowcaseId)).toEqual(idsByCreator.flat());
   expect(third.nextCursor).toBeNull();
 }, 30_000);
+
+test("home artworks: at most 8, at most 2 per creator, newest first", async () => {
+  // Earlier tests leave publication rows in this schema, including a 96-candidate stretch.
+  const homeStart = new Date("2026-08-31T05:00:00.000Z");
+  clock = homeStart;
+  await publishCreator("home-c");
+  clock = new Date(homeStart.getTime() + 1);
+  await publishCreator("home-b");
+  clock = new Date(homeStart.getTime() + 2);
+  await publishCreator("home-a", { showcases: 4 });
+
+  const { query } = composition();
+  const first = await query.listLatestArtworks();
+  expect(first.map(({ creator }) => creator.canonicalHandle)).toEqual(["home-a", "home-a", "home-b", "home-c"]);
+
+  for (let index = 0; index < 6; index += 1) {
+    clock = new Date(homeStart.getTime() + 3 + index);
+    await publishCreator(`home-extra-${index}`, { showcases: 3 });
+  }
+  const full = await query.listLatestArtworks();
+  expect(full.map(({ creator }) => creator.canonicalHandle)).toEqual([
+    "home-extra-5", "home-extra-5", "home-extra-4", "home-extra-4",
+    "home-extra-3", "home-extra-3", "home-extra-2", "home-extra-2",
+  ]);
+}, 15_000);
+
+test("newest creators: four by first publication, republish does not bump, hidden excluded", async () => {
+  const handles = ["newest-cutoff", "newest-republished", "newest-middle", "newest-second", "newest-first", "newest-hidden"];
+  const creators = [];
+  for (const [index, handle] of handles.entries()) {
+    clock = new Date(t1.getTime() + index);
+    creators.push(await publishCreator(handle, { showcases: 0 }));
+  }
+  pageHoldIds.add(creators[5]!.pageId);
+  clock = t3;
+  const { service, query } = composition();
+  const republished = creators[1]!;
+  await service.publish({
+    actor: actor(republished.userId), pageId: republished.pageId, expectedVersion: republished.draftVersion,
+    idempotencyKey: "republish-newest", requestId: "republish-newest",
+  });
+
+  const items = await query.listNewestCreators();
+  expect(items.map(({ canonicalHandle }) => canonicalHandle)).toEqual([
+    "newest-first", "newest-second", "newest-middle", "newest-republished",
+  ]);
+});
+
+test("directory items carry the avatar and up to four artwork thumbnails, skipping held and media-less showcases", async () => {
+  const artist = await publishCreator("directory-artist", { showcases: 7, mediaPerShowcase: [2, 1, 0, 1, 1, 1, 1] });
+  showcaseHoldIds.add(artist.showcaseIds[1]!);
+
+  const { query } = composition();
+  const { items } = await query.listPublicCreators({ discipline: null, handlePrefix: "directory-artist", cursor: null, limit: 24 });
+  expect(items).toHaveLength(1);
+  expect(items[0]).toMatchObject({
+    avatarThumbDerivativeId: artist.avatar.derivatives.thumb.derivativeId,
+    avatar: { assetId: artist.avatar.assetId, width: 384, height: 300 },
+  });
+  expect(items[0]!.artworkThumbs).toEqual([0, 3, 4, 5].map((position) => ({
+    assetId: artist.showcaseAssets[position]![0]!.assetId,
+    alternativeText: `directory-artist image ${position}-0`,
+    thumb: { width: 384, height: 300 },
+    display: { width: 1280, height: 1000 },
+  })));
+});
+
+test("all three return nothing while publishing is disabled", async () => {
+  await publishCreator("disabled-artist");
+
+  const { query } = composition("disabled");
+  expect(await query.listLatestArtworks()).toEqual([]);
+  expect(await query.listNewestCreators()).toEqual([]);
+  expect(await query.listPublicCreators({ discipline: null, handlePrefix: "disabled-artist", cursor: null, limit: 24 }))
+    .toEqual({ items: [], nextCursor: null });
+});
