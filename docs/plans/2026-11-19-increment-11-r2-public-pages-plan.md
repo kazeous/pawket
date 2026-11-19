@@ -3,7 +3,8 @@
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
 Status: **approved by the owner as written, 2026-11-19** ("Duyệt plan R2"), including the seven agent calls and the copy
-table below.
+table below. Built 2026-11-19 on `claude/i11-r2-public-pages`; five corrections were added to this plan during the build, four from Codex's preflights
+(a third migration-count test, the escaped lookup pattern, two more browser tests and the enabled-list unit test).
 
 **Goal:** Rebuild Pawket's public pages around artwork: a home page with new artworks and new artists, an `/artworks`
 feed, artist directory rows with artwork thumbnails, a creator page in the profile-column layout with tabs, and one page

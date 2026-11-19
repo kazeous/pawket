@@ -68,7 +68,7 @@ Spec: `2026-10-30-increment-10-hardening-go-live-design.md` (decisions H1–H11,
 
 SePay stays closed and retention enforcement stays `report_only` in both waves.
 
-### Increment 11 — artist-platform redesign (spec and R1 plan approved 2026-11-14; R1 merged as PR #59 and deployed 2026-11-19; R2 plan approved 2026-11-19, build next)
+### Increment 11 — artist-platform redesign (spec and R1 plan approved 2026-11-14; R1 merged as PR #59 and deployed 2026-11-19; R2 plan approved and R2 built 2026-11-19, pull request open)
 
 Spec: `2026-11-14-increment-11-artist-platform-redesign-design.md` (owner decisions D1–D8, recorded in
 `../decisions/active-decisions.md`). By owner decision D4 it is built **before** the wave 1 switch-on, so wave 1 (I10 Stage A,
