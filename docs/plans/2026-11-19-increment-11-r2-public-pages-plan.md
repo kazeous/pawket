@@ -418,7 +418,8 @@ test("the creator profile renders tabs only when given and the works grid otherw
 - Modify: `apps/web/tests/increment-three-environment.ts` (add the new file to `INCREMENT_THREE_ENABLED_TESTS`)
 - Create: `apps/web/tests/public-art-pages.playwright.ts`
 - Modify: `apps/web/tests/increment-three-disabled.playwright.ts`, `increment-three-acceptance.playwright.ts`,
-  `tip-journey.playwright.ts`, `commission-resolution.playwright.ts`, `creator-page-management.playwright.ts`
+  `tip-journey.playwright.ts`, `commission-resolution.playwright.ts`, `creator-page-management.playwright.ts`,
+  `owner-tip-policy.playwright.ts`
 
 **Interfaces:**
 - Produces, from `increment-three-fixture.ts`: `feedArtistHandle = "feed-artist"`, `feedArtistName = "Feed Artist"`,
@@ -455,7 +456,8 @@ test("the creator page defaults to works and ignores an unknown tab", ...)
   .creator-profile__main` instead of the `.creator-publication*` classes; `commission-resolution` lines 219 and 229 go to
   `?tab=commissions`; `creator-page-management` (after publishing, around line 95): the creator page still has three
   images and both alt texts and shows "Vẽ tay" instead of `drawing`; then open the "Browser showcase" tile and check, on
-  the artwork page, "Hội hoạ" instead of `painting` and the "Mở tác phẩm ngoài Pawket" link with its unchanged href.
+  the artwork page, "Hội hoạ" instead of `painting` and the "Mở tác phẩm ngoài Pawket" link with its unchanged href;
+  `owner-tip-policy` line 219 goes to `/creators/${tipBrowserHandle}?tab=tip`.
 - [ ] **Step 5: Codex stops here and reports.** Claude runs Task 7.
 
 ---
