@@ -20,6 +20,10 @@ describe("stylesheet on a dark theme", () => {
     expect(sheet).toMatch(/\.creator-cover,\s*\.creator-avatar,\s*\.creator-showcase__media img\s*\{[^}]*background:\s*var\(--color-art-backing\);/u);
   });
 
+  it("keeps Next's built-in error pages on the dark theme", () => {
+    expect(sheet).toMatch(/html body\s*\{[^}]*background:\s*var\(--color-paper\);[^}]*color:\s*var\(--color-ink\);/u);
+  });
+
   it("keeps autofilled text readable", () => {
     expect(sheet).toMatch(/:-webkit-autofill[^{]*\{[^}]*-webkit-text-fill-color:\s*var\(--color-ink\);[^}]*box-shadow:\s*0 0 0 100vmax var\(--color-surface-strong\) inset;/u);
   });

@@ -117,6 +117,9 @@ for (const width of [375, 1440]) {
       await page.unroute("**/api/v1/me");
       expect((await page.goto("/creators"))?.status()).toBe(404);
       await expect(page.getByRole("heading", { name: "404" })).toBeVisible();
+      // Next's built-in 404 injects a white body for light-scheme visitors.
+      await expect(page.locator("body")).toHaveCSS("background-color", "rgb(15, 16, 21)");
+      await expect(page.locator("body")).toHaveCSS("color", "rgb(243, 244, 248)");
       await assertAccessible(page);
       await snapshot(page, `public-disabled-${width}`);
     });

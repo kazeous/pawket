@@ -73,6 +73,17 @@ body {
   line-height: 1.6;
 }
 
+/* Next's built-in error pages inject `body { background: #fff; color: #000 }`
+ * for light-scheme visitors. The site is always dark, so outrank that rule. */
+html body {
+  background: var(--color-paper);
+  color: var(--color-ink);
+}
+
+html .next-error-h1 {
+  border-right-color: var(--color-rule);
+}
+
 ::selection {
   background: var(--color-accent-soft);
   color: var(--color-ink);
