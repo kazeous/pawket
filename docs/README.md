@@ -29,7 +29,7 @@ state is in `D:\GitHub\pawket-docs-backup-2026-10-09.zip` (outside the repo; del
 - `plans/2026-10-30-increment-10-stage-a-plan.md`: Increment 10 Stage A plan (14 tasks, release units A1–A5), awaiting owner review.
 - `plans/2026-11-14-increment-11-artist-platform-redesign-design.md`: approved Increment 11 spec (decisions D1–D8), owner-approved 2026-11-14.
 - `plans/2026-11-14-increment-11-r1-retheme-plan.md`: Increment 11 R1 (re-theme) implementation plan, 5 tasks, owner-approved 2026-11-14; built and merged as PR #59 (`ac0a2b9`) 2026-11-19.
-- `plans/2026-11-19-increment-11-r2-public-pages-plan.md`: Increment 11 R2 (art-first public pages) implementation plan, 7 tasks, awaiting owner review.
+- `plans/2026-11-19-increment-11-r2-public-pages-plan.md`: Increment 11 R2 (art-first public pages) implementation plan, 7 tasks, approved 2026-11-19.
 - `plans/2026-11-15-audit-onb-2-unmatched-deposit-resolution-plan.md`: audit ONB-2 plan (unmatched deposit resolution, U1–U6), awaiting owner approval.
 - [Reiyuu Account cutover runbook](../ops/runbooks/reiyuu-account-cutover.md) covers the original migration from local credentials to Reiyuu Account SSO.
 - [Account-domain cutover plan](plans/2026-11-18-account-domain-cutover-plan.md) covers the move to `account.reiyuu.com`, the PostgreSQL issuer transition and production verification.

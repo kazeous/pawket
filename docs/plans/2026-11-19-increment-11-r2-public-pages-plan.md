@@ -2,7 +2,8 @@
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
-Status: **draft, awaiting owner review** (2026-11-19). No product code may be written until the owner approves it.
+Status: **approved by the owner as written, 2026-11-19** ("Duyệt plan R2"), including the seven agent calls and the copy
+table below.
 
 **Goal:** Rebuild Pawket's public pages around artwork: a home page with new artworks and new artists, an `/artworks`
 feed, artist directory rows with artwork thumbnails, a creator page in the profile-column layout with tabs, and one page
