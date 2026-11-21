@@ -135,6 +135,19 @@ function isDuplicateFingerprint(error: unknown): boolean {
   return false;
 }
 
+export async function minimizeStaleCreatorIdentities(db: PawketDatabase, at: Date, apply: boolean): Promise<number> {
+  const stale = and(inArray(verifications.state, ["failed", "expired", "superseded"]),
+    lt(verifications.completedAt, new Date(at.getTime() - RETENTION_MS)), isNull(verifications.minimizedAt));
+  if (!apply) {
+    const [row] = await db.select({ total: count() }).from(verifications).where(stale);
+    return row?.total ?? 0;
+  }
+  const rows = await db.update(verifications).set({
+    identityEnvelope: null, rawResultEnvelope: null, minimizedAt: at, updatedAt: at,
+  }).where(stale).returning({ id: verifications.id });
+  return rows.length;
+}
+
 export function createCreatorIdentityService(input: {
   db: PawketDatabase;
   keyring: EncryptionKeyring;
@@ -148,6 +161,7 @@ export function createCreatorIdentityService(input: {
   const { db, keyring, lookupHmacKey, provider, mode } = input;
   const generateId = input.idFactory ?? randomUUID;
   const now = input.now ?? (() => new Date());
+  const providerSession = (ref: string) => and(eq(verifications.provider, provider.name), eq(verifications.providerSessionRef, ref));
 
   return {
     async start(command: { userId: string; creatorType: CreatorType }): Promise<{ verificationId: string; redirectUrl: string }> {
@@ -181,7 +195,7 @@ export function createCreatorIdentityService(input: {
       }
 
       return db.transaction(async (tx) => {
-        const session = and(eq(verifications.provider, provider.name), eq(verifications.providerSessionRef, result.providerSessionRef));
+        const session = providerSession(result.providerSessionRef);
         // Match start's user-first lock order so a new start cannot race past a successful callback.
         const [subject] = await tx.select({ id: identityUsers.id }).from(verifications)
           .innerJoin(identityUsers, eq(identityUsers.id, verifications.userId)).where(session).for("update", { of: identityUsers });
@@ -269,17 +283,11 @@ export function createCreatorIdentityService(input: {
       };
     },
 
-    async minimizeStale(at: Date, apply: boolean): Promise<number> {
-      const stale = and(inArray(verifications.state, ["failed", "expired", "superseded"]),
-        lt(verifications.completedAt, new Date(at.getTime() - RETENTION_MS)), isNull(verifications.minimizedAt));
-      if (!apply) {
-        const [row] = await db.select({ total: count() }).from(verifications).where(stale);
-        return row?.total ?? 0;
-      }
-      const rows = await db.update(verifications).set({
-        identityEnvelope: null, rawResultEnvelope: null, minimizedAt: at, updatedAt: at,
-      }).where(stale).returning({ id: verifications.id });
-      return rows.length;
+    async sessionBelongsTo(userId: string, providerSessionRef: string): Promise<boolean> {
+      const [row] = await db.select({ id: verifications.id }).from(verifications)
+        .where(and(eq(verifications.userId, userId), providerSession(providerSessionRef))).limit(1);
+      return row !== undefined;
     },
+    minimizeStale: (at: Date, apply: boolean) => minimizeStaleCreatorIdentities(db, at, apply),
   };
 }

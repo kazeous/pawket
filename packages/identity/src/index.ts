@@ -4,6 +4,7 @@ export * from "./creator-application-policy.js";
 export * from "./creator-identity-policy.js";
 export * from "./creator-identity-provider.js";
 export * from "./creator-identity-service.js";
+export * from "./creator-identity-http.js";
 export * from "./fake-creator-identity-provider.js";
 export * from "./creator-catalog-port.js";
 export * from "./tip-assurance-port.js";

@@ -35,6 +35,10 @@ import {
   createIdentitySePayAssurancePort,
   createCreatorApplicationHttpHandlers,
   createCreatorApplicationService,
+  createCreatorIdentityHttpHandlers,
+  createCreatorIdentityService,
+  createFakeCreatorIdentityProvider,
+  type CreatorIdentityMode,
   getIdentityUserSummary,
   listUserSessions,
   recordSecurityThrottleAttempt,
@@ -117,6 +121,9 @@ export type WebPlatformRuntime = {
   pendingCommands: ReturnType<typeof createOidcCommandHttp>;
   handlers: ReturnType<typeof createOidcAccountHttpHandlers>;
   creatorHandlers: ReturnType<typeof createCreatorApplicationHttpHandlers>;
+  creatorIdentityHandlers: ReturnType<typeof createCreatorIdentityHttpHandlers>;
+  creatorIdentityMode: CreatorIdentityMode;
+  creatorIdentityFakeProviderConfigured: boolean;
   paymentsHandlers: ReturnType<typeof createPaymentsHttpHandlers>;
   creatorReviewHandlers: ReturnType<typeof createCreatorReviewHttpHandlers>;
   creatorReview: ReturnType<typeof createCreatorReviewService>;
@@ -402,6 +409,18 @@ export function getPlatformRuntime(): WebPlatformRuntime {
     trustedOrigins: env.AUTH_TRUSTED_ORIGINS,
     authenticate,
     service: creatorService,
+  });
+  const identityWebhookSecret = env.CREATOR_IDENTITY_WEBHOOK_SECRET;
+  const fakeIdentityProvider = env.CREATOR_IDENTITY_PROVIDER === "fake" && identityWebhookSecret
+    ? { webhookSecret: identityWebhookSecret }
+    : null;
+  const creatorIdentityHandlers = createCreatorIdentityHttpHandlers({
+    service: fakeIdentityProvider ? createCreatorIdentityService({
+      db: database.db, keyring, lookupHmacKey, mode: env.CREATOR_IDENTITY_MODE, appBaseUrl: env.APP_BASE_URL,
+      provider: createFakeCreatorIdentityProvider({ appBaseUrl: env.APP_BASE_URL, ...fakeIdentityProvider }),
+    }) : null,
+    sessions: { authenticate, trustedOrigins: env.AUTH_TRUSTED_ORIGINS },
+    fakeProvider: fakeIdentityProvider,
   });
   const paymentsHandlers = createPaymentsHttpHandlers({
     trustedOrigins: env.AUTH_TRUSTED_ORIGINS,
@@ -747,6 +766,9 @@ export function getPlatformRuntime(): WebPlatformRuntime {
     pendingCommands: commandHttp,
     handlers,
     creatorHandlers,
+    creatorIdentityHandlers,
+    creatorIdentityMode: env.CREATOR_IDENTITY_MODE,
+    creatorIdentityFakeProviderConfigured: fakeIdentityProvider !== null,
     paymentsHandlers: commandHttp.wrap(paymentsHandlers),
     creatorReviewHandlers: commandHttp.wrap(creatorReviewHandlers),
     creatorReview,

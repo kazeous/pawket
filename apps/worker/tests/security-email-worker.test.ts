@@ -762,6 +762,8 @@ describe("worker scan health", () => {
               publicContentReports: { oldestOpenSeconds: 0 },
             }));
       const runRetention = vi.fn(async () => []);
+      const minimizeCreatorIdentities = vi.fn(async () => 2);
+      const info = vi.fn();
       const handle = await workerRuntime.startWorker({
         databaseUrl: "postgresql://unused:unused@127.0.0.1:5432/unused",
         valkeyUrl: "redis://127.0.0.1:6379/15",
@@ -769,13 +771,14 @@ describe("worker scan health", () => {
         batchSize: 10,
         leaseMs: 30_000,
         signalSource: new EventEmitter(),
-        logger: { info() {}, error() {} },
+        logger: { info, error() {} },
         retention: {
           mode: "report_only",
           policyVersion: "task-9-test",
           enforcementPaused: true,
           batchSize: 10,
           scanIntervalMs: 1_000,
+          minimizeCreatorIdentities,
         },
         dependencies: {
           createDatabase: () => ({ db: {}, close: resource.close }) as never,
@@ -802,6 +805,8 @@ describe("worker scan health", () => {
       await vi.advanceTimersByTimeAsync(0);
 
       expect(runRetention).toHaveBeenCalledTimes(1);
+      expect(minimizeCreatorIdentities).toHaveBeenCalledExactlyOnceWith({}, new Date("2026-08-26T00:00:00.000Z"));
+      expect(info).toHaveBeenCalledWith({ count: 2 }, "Creator identity retention scan completed");
       expect(await scanHealth("outbox")).toBe(0);
       expect(await scanHealth("retention")).toBe(1);
       const lastSuccess = metricsRegistry.getSingleMetric(

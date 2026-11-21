@@ -13,6 +13,7 @@ import {
   createFakeCreatorIdentityProvider,
   CreatorIdentityProviderPayloadError,
   hasPassedCreatorIdentity,
+  minimizeStaleCreatorIdentities,
   readCreatorIdentityForOwner,
   readPassedCreatorIdentity,
   signFakeIdentityResult,
@@ -171,6 +172,17 @@ describe("creator identity verification service", () => {
     await expect(service.acceptProviderResult(delivery(first.verificationId))).resolves.toEqual({
       verificationId: first.verificationId, state: "expired",
     });
+  });
+
+  test("a provider session belongs only to its applicant", async () => {
+    const { service } = testService();
+    const userId = await createUser();
+    const otherUserId = await createUser();
+    const { verificationId } = await service.start({ userId, creatorType: "vn_individual" });
+    const session = `fake_${verificationId}`;
+    await expect(service.sessionBelongsTo(userId, session)).resolves.toBe(true);
+    await expect(service.sessionBelongsTo(otherUserId, session)).resolves.toBe(false);
+    await expect(service.sessionBelongsTo(userId, `fake_${randomUUID()}`)).resolves.toBe(false);
   });
 
   test("prefers the new pending attempt when it shares a timestamp with a failed attempt", async () => {
@@ -337,7 +349,7 @@ describe("creator identity verification service", () => {
     const at = new Date(baseTime.getTime() + 31 * day);
     expect(await service.minimizeStale(at, false)).toBe(1);
     expect(await readRow(oldFailure.verificationId)).toEqual(oldRow);
-    expect(await service.minimizeStale(at, true)).toBe(1);
+    expect(await minimizeStaleCreatorIdentities(db, at, true)).toBe(1);
     expect(await readRow(oldFailure.verificationId)).toMatchObject({
       identityEnvelope: null, rawResultEnvelope: null, minimizedAt: at,
     });
