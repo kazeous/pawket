@@ -107,6 +107,24 @@ describe("config check", () => {
     }
   });
 
+  test("refuses worker startup when identity verification is enabled without a provider", () => {
+    const environment = { ...productionEnvironment, CREATOR_IDENTITY_MODE: "enabled" };
+    expect(check(["--service=worker"], environment)).toMatchObject({
+      code: 1,
+      err: ["CREATOR_IDENTITY_MODE requires CREATOR_IDENTITY_PROVIDER and CREATOR_IDENTITY_WEBHOOK_SECRET"],
+    });
+  });
+
+  test("the worker receives the optional creator identity settings from Compose", () => {
+    const compose = readFileSync(new URL("../../../compose.prod.yaml", import.meta.url), "utf8").replace(/\r\n/gu, "\n");
+    const worker = compose.split(/^  (?=[a-z][a-z0-9-]*:$)/mu).find((block) => block.startsWith("worker:\n"));
+    expect(worker).toContain([
+      "      CREATOR_IDENTITY_MODE: disabled",
+      "      CREATOR_IDENTITY_PROVIDER: ${CREATOR_IDENTITY_PROVIDER:-}",
+      "      CREATOR_IDENTITY_WEBHOOK_SECRET: ${CREATOR_IDENTITY_WEBHOOK_SECRET:-}",
+    ].join("\n"));
+  });
+
   test("lists each wave 1 storage refusal by field name and reason without any value", () => {
     // Catches OS-9 passing on presence alone while general_audience would refuse the values at switch-on.
     const environment = {
