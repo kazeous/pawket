@@ -52,8 +52,8 @@ Playwright with axe, pnpm 11 via Corepack.
    dialog ("Báo cáo"); that is where the trust browser test reports a package today. Same move as R2 made for showcases.
 2. **The request form stays below the terms** in the main column. "Gửi yêu cầu" in the price panel is a link to it
    (`#commission-request`). The form's acceptance line says the terms are "ở trên", which stays true.
-3. **The fourth price-panel tile is "Quyền sử dụng" with a link to the full section.** Usage rights are free text; there
-   is no short label to show.
+3. **The fourth price-panel tile is "Quyền sử dụng" with a link to the full section** (the terms card that holds it, so
+   the shared `CommissionTerms` component needs no anchor). Usage rights are free text; there is no short label to show.
 4. **The cross-creator listing reuses the per-creator evaluation**, one short transaction per creator with today's locks,
    cached per request. To bound the cost: batches of 24 candidates and at most 48 candidates per request.
 5. **Home shows accepting packages only** (up to 8, at most 2 per artist); `/packages` also lists open packages that are not
@@ -322,7 +322,8 @@ Layout (spec 6.7): trail "{artist} · Commission"; main column: gallery (linked 
 description, brief instructions, the "Nội dung và điều khoản" card with `CommissionTerms` unchanged, "Xem tác phẩm tham
 khảo", the report dialog, the paused notice, then `id="commission-request"` holding the request form or the sign-in prompt,
 then "Xem commission của bạn". Price panel (sticky from 60rem, under the gallery below that): route label, `h1` title,
-price, the four tiles when terms exist (the fourth links to the usage section), "Gửi yêu cầu" → `#commission-request`,
+price, the four tiles when terms exist (the fourth links to `#package-terms`, an id the page puts on the "Nội dung và
+điều khoản" card, which holds the usage section; `CommissionTerms` itself does not change), "Gửi yêu cầu" → `#commission-request`,
 the direct-transfer note, the artist row (avatar, name, "Xem trang").
 
 - [ ] **Step 1: Write the failing unit tests** with the data fetches mocked:
