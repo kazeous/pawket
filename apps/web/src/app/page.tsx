@@ -1,4 +1,3 @@
-import { loadServerEnv } from "@pawket/config";
 import Link from "next/link";
 import { headers } from "next/headers";
 
@@ -6,9 +5,12 @@ import { getIdentityRuntime } from "../auth/runtime";
 import { homeAccountAction, resolvePublicSession } from "../auth/public-session";
 import { getPlatformRuntime } from "../platform/runtime";
 import { AppShell } from "../ui/app-shell";
+import { toListedPackageCard } from "../ui/commissions/commission-pages";
 import { ArtworkGrid, ArtworkTile } from "../ui/public/artwork-tile";
+import { browseProps } from "../ui/public/browse-props";
 import { CreatorRow } from "../ui/public/creator-row";
 import { DisciplineChips } from "../ui/public/discipline-chips";
+import { PackageCard } from "../ui/public/package-card";
 import { publicMediaSrc, publicTileImage } from "../ui/public/public-media";
 
 export const dynamic = "force-dynamic";
@@ -17,8 +19,9 @@ export default async function HomePage() {
   const runtime = getIdentityRuntime();
   const sessionState = await resolvePublicSession(runtime.authenticate, await headers());
   const action = homeAccountAction(sessionState);
+  const browse = browseProps();
 
-  if (loadServerEnv().CREATOR_PUBLISHING_MODE !== "general_audience") {
+  if (!browse.browse) {
     return (
       <AppShell action={action}>
         <section className="home-intro reveal">
@@ -35,24 +38,42 @@ export default async function HomePage() {
     );
   }
 
-  const [artworks, creators] = await Promise.all([
+  const [artworks, creators, packages] = await Promise.all([
     Promise.resolve().then(() => getPlatformRuntime().publicCatalog.listLatestArtworks()).catch(() => null),
     Promise.resolve().then(() => getPlatformRuntime().publicCatalog.listNewestCreators()).catch(() => null),
+    browse.browseCommissions ? Promise.resolve().then(async () => {
+      const { commissionCatalog, publicCatalog } = getPlatformRuntime();
+      const items = await commissionCatalog.listAcceptingPackages();
+      if (!items.length) return [];
+      const pages = await publicCatalog.readPublicPages([...new Set(items.map(({ creator }) => creator.pageId))]);
+      return items.map((item) => toListedPackageCard(item, pages.get(item.creator.pageId)));
+    }).catch(() => null) : null,
   ]);
 
   return (
-    <AppShell action={action} browse>
+    <AppShell action={action} {...browse}>
       <div className="stack">
         <header className="public-intro stack compact reveal">
           <h1>Tìm nghệ sĩ cho ý tưởng của bạn.</h1>
           <p className="lede">Chuyển khoản thẳng cho nghệ sĩ. Pawket không giữ tiền.</p>
         </header>
         <DisciplineChips basePath="/artworks" selected={null} />
-        {artworks?.length === 0 && creators?.length === 0 ? (
+        {!packages?.length && artworks?.length === 0 && creators?.length === 0 ? (
           <div className="work-surface">
             <p>Chưa có trang nghệ sĩ nào được xuất bản.</p>
             <Link className="text-link" href="/creator/apply">Mở trang nghệ sĩ của bạn</Link>
           </div>
+        ) : null}
+        {packages?.length ? (
+          <section className="stack" aria-labelledby="home-packages-heading">
+            <div className="public-section__header">
+              <h2 id="home-packages-heading">Gói commission đang nhận</h2>
+              <Link className="text-link" href="/packages">Xem tất cả</Link>
+            </div>
+            <ArtworkGrid label="Gói commission đang nhận">
+              {packages.map((card) => <PackageCard key={card.href} card={card} headingLevel={3} />)}
+            </ArtworkGrid>
+          </section>
         ) : null}
         {artworks?.length ? (
           <section className="stack" aria-labelledby="home-artworks-heading">

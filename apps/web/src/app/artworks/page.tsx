@@ -7,6 +7,7 @@ import { notFound } from "next/navigation";
 import { getPlatformRuntime } from "../../platform/runtime";
 import { AppShell } from "../../ui/app-shell";
 import { ArtworkGrid, ArtworkTile } from "../../ui/public/artwork-tile";
+import { browseProps } from "../../ui/public/browse-props";
 import { DisciplineChips } from "../../ui/public/discipline-chips";
 import { publicMediaSrc, publicTileImage } from "../../ui/public/public-media";
 import { parseArtworkSearch } from "../../ui/public/public-search";
@@ -26,7 +27,8 @@ export function generateMetadata(): Metadata {
 type Search = Record<string, string | string[] | undefined>;
 
 export default async function ArtworksPage({ searchParams }: Readonly<{ searchParams: Promise<Search> }>) {
-  if (loadServerEnv().CREATOR_PUBLISHING_MODE !== "general_audience") notFound();
+  const browse = browseProps();
+  if (!browse.browse) notFound();
   const search = parseArtworkSearch(await searchParams);
   if (search === null) notFound();
 
@@ -43,7 +45,7 @@ export default async function ArtworksPage({ searchParams }: Readonly<{ searchPa
   if (feed.nextCursor) next.set("cursor", feed.nextCursor);
 
   return (
-    <AppShell browse>
+    <AppShell {...browse}>
       <div className="stack">
         <header className="public-intro stack compact reveal">
           <h1>Tác phẩm</h1>

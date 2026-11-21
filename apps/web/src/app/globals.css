@@ -1848,6 +1848,31 @@ select:-webkit-autofill {
   justify-self: start;
 }
 
+.creator-profile__commissions h2 {
+  font-size: var(--text-base);
+}
+
+.creator-profile__commissions ul {
+  display: grid;
+  gap: var(--space-xs);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.creator-profile__commissions li {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: baseline;
+  gap: var(--space-2xs) var(--space-xs);
+  font-size: var(--text-sm);
+}
+
+.creator-profile__commission-status {
+  grid-column: 1 / -1;
+  color: var(--color-muted);
+}
+
 .creator-profile__tabs {
   display: flex;
   flex-wrap: wrap;

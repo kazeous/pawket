@@ -1,9 +1,13 @@
 import type { PublicCreatorPage } from "@pawket/catalog";
 import type { ServerEnv } from "@pawket/config";
-import { renderToStaticMarkup } from "react-dom/server";
+import { renderToReadableStream, renderToStaticMarkup } from "react-dom/server";
 import { expect, test, vi } from "vitest";
 
 import { AppShell } from "../src/ui/app-shell";
+import type { PublicPackage, WorkspaceView } from "../src/ui/commissions/commission-client";
+import { PublicCommissionPackages } from "../src/ui/commissions/commission-pages";
+import { CommissionSession } from "../src/ui/commissions/commission-session";
+import { PackageWorkbench } from "../src/ui/commissions/package-workbench";
 import {
   PackageCard, packageArt, packagePriceLabel, packageStatusLabel, packageTermsLine, toPackageCard, type PackageSummary,
 } from "../src/ui/public/package-card";
@@ -12,6 +16,7 @@ const { loadServerEnv } = vi.hoisted(() => ({
   loadServerEnv: vi.fn<() => Pick<ServerEnv, "CREATOR_PUBLISHING_MODE" | "COMMISSION_INTAKE_MODE">>(),
 }));
 vi.mock("@pawket/config", () => ({ loadServerEnv }));
+vi.mock("../src/platform/runtime", () => ({ getPlatformRuntime: vi.fn() }));
 vi.mock("server-only", () => ({}));
 
 function renderedLinks(html: string) {
@@ -138,4 +143,48 @@ test("browseProps reads the current environment when called", async () => {
   expect(browseProps()).toEqual({ browse: true, browseCommissions: false });
   expect(browseProps()).toEqual({ browse: true, browseCommissions: true });
   expect(loadServerEnv).toHaveBeenCalledTimes(3);
+});
+
+test("the creator commission panel renders cards without report buttons and keeps the unavailable alert", async () => {
+  const offering: PublicPackage = {
+    ...pkg, route: "custom_quote", terms: null, revisionId: "sample-revision",
+    description: "Sample description", briefInstructions: "Sample brief", discipline: "illustration", policy: null,
+  };
+  loadServerEnv.mockReturnValue({ CREATOR_PUBLISHING_MODE: "general_audience", COMMISSION_INTAKE_MODE: "enabled" });
+  let panel: string;
+  try {
+    panel = await new Response(await renderToReadableStream(
+      await PublicCommissionPackages({ handle: page.canonicalHandle, page, result: { packages: [offering] } }),
+    )).text();
+  } finally {
+    loadServerEnv.mockReset();
+  }
+  const unavailable = renderToStaticMarkup(await PublicCommissionPackages({ handle: page.canonicalHandle, page, result: "unavailable" }));
+
+  expect(panel).toMatch(/<section\b[^>]*data-commission-surface="true"[^>]*aria-label="Gói commission"/u);
+  expect(panel).toContain("<h2>Commission</h2>");
+  expect(panel).toContain('data-package-card="true"');
+  expect(panel).toContain('src="/media/sample-media/thumb"');
+  expect(renderedLinks(panel).map(({ href }) => href)).toEqual([packageHref]);
+  expect(panel).not.toMatch(/<button\b|role="button"/u);
+  expect(unavailable).toContain("Chưa tải được gói commission");
+  expect(unavailable).toContain("Vui lòng quay lại sau để xem các gói nhận việc.");
+  expect(unavailable).not.toContain("data-package-card");
+});
+
+test("the workbench shows the artwork hint under the artwork field", () => {
+  const initial: WorkspaceView = {
+    controls: { intakeMode: "enabled", paymentsMode: "manual_only" },
+    workspace: {
+      pageId: "sample-page", packages: [], policy: null,
+      settings: { version: 1, enabled: true, capacityLimit: 3, used: 0 },
+      showcases: [{ id: "sample-work", title: "Sample work" }],
+    },
+  };
+  const workbench = renderToStaticMarkup(
+    <CommissionSession actorUserId="sample-artist"><PackageWorkbench initial={initial} disciplines={["illustration"]} /></CommissionSession>,
+  );
+  const artworkField = workbench.match(/Tác phẩm tham khảo trên trang của bạn<\/label>(.*?)<\/select>.*?<\/div>(<p\b[^>]*data-slot="field-description"[^>]*>.*?<\/p>)?/su);
+  expect(artworkField?.[1]).toContain('name="showcaseId"');
+  expect(artworkField?.[2] ?? "").toContain("Gói có tác phẩm gắn kèm sẽ dùng ảnh của tác phẩm đó trên thẻ gói và trang gói.");
 });

@@ -1,4 +1,5 @@
-import { DISCIPLINES } from "@pawket/catalog";
+import { DISCIPLINES, type PublicCreatorPage, type PublicPackageListItem } from "@pawket/catalog";
+import { COMMISSION_ROUTES } from "@pawket/orders";
 import { VIETQR_REFUND_BANKS } from "@pawket/payments";
 import { loadServerEnv } from "@pawket/config";
 import { headers } from "next/headers";
@@ -10,8 +11,9 @@ import { buttonVariants } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { getPlatformRuntime } from "@/platform/runtime";
 import { AppShell } from "@/ui/app-shell";
-import { packageStatusLabel } from "@/ui/public/package-card";
-import { formatVnd, isRecord, TipRequestError } from "@/ui/tips/tip-client";
+import { ArtworkGrid } from "@/ui/public/artwork-tile";
+import { PackageCard, packageStatusLabel, toPackageCard } from "@/ui/public/package-card";
+import { isRecord, TipRequestError } from "@/ui/tips/tip-client";
 import { commissionErrorText, commissionPath, detailSchema, ordersSchema, parseCommission, publicPackagesSchema, routeLabels, workspaceSchema, type Role } from "./commission-client";
 import { CommissionDetail } from "./commission-detail";
 import { CommissionList } from "./commission-list";
@@ -72,17 +74,32 @@ export async function readPublicCommissionPackages(handle: string): Promise<Publ
   catch { return "unavailable"; }
 }
 
-export async function PublicCommissionPackages({ handle, result }: Readonly<{ handle: string; result?: PublicCommissionPackagesResult }>) {
+export function toListedPackageCard({ package: pkg, creator }: PublicPackageListItem, page: PublicCreatorPage | undefined) {
+  const route = COMMISSION_ROUTES.find((value) => value === pkg.route);
+  if (!route) throw new Error("Unrecognized published commission route");
+  return toPackageCard({ handle: creator.canonicalHandle, displayName: creator.displayName, pkg: { ...pkg, route }, page, withCreator: true });
+}
+
+export async function PublicCommissionPackages({ handle, result, page }: Readonly<{
+  handle: string;
+  result?: PublicCommissionPackagesResult;
+  page?: PublicCreatorPage;
+}>) {
   const current = result === undefined ? await readPublicCommissionPackages(handle) : result;
   if (current === "unavailable") return <Alert><AlertTitle>Chưa tải được gói commission</AlertTitle><AlertDescription>Vui lòng quay lại sau để xem các gói nhận việc.</AlertDescription></Alert>;
   if (!current?.packages.length) return null;
-  let reportActor: Awaited<ReturnType<ReturnType<typeof getPlatformRuntime>["authenticate"]>> = null;
-  if (loadServerEnv().TRUST_ENFORCEMENT_MODE === "enabled") {
-    const ctx = await pageContext();
-    try { reportActor = await ctx.platform.authenticate(ctx.incoming); }
-    catch { /* Public packages remain available during an identity outage. */ }
-  }
-  return <section data-commission-surface className="flex min-w-0 flex-col gap-4" aria-label="Gói commission"><h2>Commission</h2><div className="grid min-w-0 gap-4 md:grid-cols-2">{current.packages.map((p) => <Card key={p.id}><CardHeader><CardTitle role="heading" aria-level={3} className="wrap-anywhere"><a href={`/creators/${handle}/commissions/${p.id}`} className="underline underline-offset-4">{p.title}</a></CardTitle><CardDescription>{routeLabels[p.route]}</CardDescription></CardHeader><CardContent className="flex flex-col gap-2"><p>{p.terms ? formatVnd(p.terms.amountVnd) : "Giá theo brief"}</p><p className="text-sm text-muted-foreground">{packageStatusLabel(p)}</p><PublicPackageReport packageId={p.id} revisionId={p.revisionId} actorUserId={reportActor?.userId ?? null} /></CardContent></Card>)}</div></section>;
+  return (
+    <section data-commission-surface className="flex min-w-0 flex-col gap-4" aria-label="Gói commission">
+      <h2>Commission</h2>
+      <ArtworkGrid label="Gói commission">
+        {current.packages.map((pkg) => (
+          <PackageCard key={pkg.id} headingLevel={3} card={toPackageCard({
+            handle, displayName: page?.displayName ?? handle, pkg, page, withCreator: false,
+          })} />
+        ))}
+      </ArtworkGrid>
+    </section>
+  );
 }
 export async function PublicCommissionPackagePage({ handle, packageId }: Readonly<{ handle: string; packageId: string }>) {
   const ctx = await pageContext(); let result;
@@ -101,7 +118,7 @@ export async function PublicCommissionPackagePage({ handle, packageId }: Readonl
   </article></AppShell>;
 }
 
-async function PublicPackageReport({ packageId, revisionId, actorUserId }: Readonly<{ packageId: string; revisionId: string; actorUserId: string | null }>) {
+export async function PublicPackageReport({ packageId, revisionId, actorUserId }: Readonly<{ packageId: string; revisionId: string; actorUserId: string | null }>) {
   if (loadServerEnv().TRUST_ENFORCEMENT_MODE !== "enabled") return null;
   try {
     if (actorUserId && await getPlatformRuntime().isOwnCommissionPackage(actorUserId, packageId)) return null;
