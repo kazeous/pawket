@@ -8,7 +8,7 @@ import {
 } from "@pawket/database";
 import { CONTENT_POLICY_VERSION, DISCIPLINES, TAXONOMY_VERSION, type Discipline } from "./catalog-policy.js";
 import type { IdentityCreatorSeedPort, MediaCatalogPort, MediaReference, ReadyMedia, VisibilityReadPort } from "./catalog-ports.js";
-import { readExactNativeMap, readExactNativeStringSet, readExactOwnRecord } from "./runtime-boundary.js";
+import { readCreatorSeed, readExactNativeMap, readExactNativeStringSet, readExactOwnRecord } from "./runtime-boundary.js";
 
 export type PublicDerivative = Readonly<{ derivativeId: string; width: number; height: number }>;
 export type PublicCreatorMedia = Readonly<{ assetId: string; thumbDerivativeId: string; displayDerivativeId: string; largeDerivativeId: string; alternativeText: string; dimensions: Readonly<Record<"thumb" | "display" | "large", Readonly<{ width: number; height: number }>>> }>;
@@ -119,13 +119,6 @@ function exactMedia(reference: MediaReference, value: unknown, ownerUserId: stri
   return { assetId: reference.assetId, ownerUserId, purpose: reference.purpose, derivatives: normalized };
 }
 function exactMap(value: unknown, expectedKeys: readonly string[]): Map<string, unknown> | null { return readExactNativeMap(value, expectedKeys); }
-function exactSeed(value: unknown, userId: string): NonNullable<Awaited<ReturnType<IdentityCreatorSeedPort["getCreatorSeed"]>>> | null {
-  const seed = readExactOwnRecord(value, ["userId", "capabilityState", "capabilityVersion", "approvedRevisionId", "displayName", "introduction"]);
-  if (!seed || seed.userId !== userId || (seed.capabilityState !== "active" && seed.capabilityState !== "suspended")
-    || !Number.isInteger(seed.capabilityVersion) || (seed.capabilityVersion as number) <= 0 || !isUuid(seed.approvedRevisionId)
-    || typeof seed.displayName !== "string" || typeof seed.introduction !== "string") return null;
-  return { userId, capabilityState: seed.capabilityState, capabilityVersion: seed.capabilityVersion as number, approvedRevisionId: seed.approvedRevisionId, displayName: seed.displayName, introduction: seed.introduction };
-}
 function normalizeReportTarget(value: unknown): ReportTarget | null {
   const target = readExactOwnRecord(value, ["targetType", "targetId", "publicationRevisionId"]);
   if (!target || (target.targetType !== "page" && target.targetType !== "showcase") || !isUuid(target.targetId) || !isUuid(target.publicationRevisionId)) return null;
@@ -189,8 +182,8 @@ export function createPublicCatalogQuery(input: Input) {
       const seedMap = exactMap(await input.creatorSeeds.getCreatorSeeds(database, userIds), userIds);
       if (!seedMap) return result;
       const active = contexts.filter((context) => {
-        const seed = exactSeed(seedMap.get(context.page.userId), context.page.userId);
-        return seed?.capabilityState === "active";
+        const seed = readCreatorSeed(seedMap.get(context.page.userId), context.page.userId);
+        return seed?.capabilityState === "active" && seed.identityVerified;
       });
       const holdRequests = active.map((context) => ({ pageId: context.page.id, revisionId: context.revision.id, showcaseIds: context.revisionShowcases.map((showcase) => showcase.sourceShowcaseId) }));
       const holdMap = exactMap(await input.visibility.readHoldsBatch(database, holdRequests), holdRequests.map((request) => request.pageId));
@@ -474,7 +467,7 @@ export function createPublicCatalogQuery(input: Input) {
     async isDerivativePreviewable(database: Database, actorUserId: string, assetId: string, variant: Variant): Promise<boolean> {
       if (!isUuid(assetId) || !isVariant(variant)) return false;
       try {
-        const seed = exactSeed(await input.creatorSeeds.getCreatorSeed(database, actorUserId), actorUserId); if (!seed) return false;
+        const seed = readCreatorSeed(await input.creatorSeeds.getCreatorSeed(database, actorUserId), actorUserId); if (!seed) return false;
         const [page] = await database.select().from(creatorPages).where(eq(creatorPages.userId, actorUserId)).limit(1); if (!page) return false;
         const [draft] = await database.select().from(creatorPageDrafts).where(eq(creatorPageDrafts.pageId, page.id)).limit(1); if (!draft) return false;
         const references: MediaReference[] = [];

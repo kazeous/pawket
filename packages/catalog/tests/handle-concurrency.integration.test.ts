@@ -43,12 +43,13 @@ function service(database = db, clock = at, options: ServiceOptions = {}) {
     creatorSeeds: { async getCreatorSeed(_database, userId) { return {
       userId,
       capabilityState: "active" as const,
+      identityVerified: true,
       capabilityVersion: 1,
       approvedRevisionId,
       displayName: options.displayName ?? "Artist",
       introduction: options.introduction ?? "Approved intro",
     }; }, async getCreatorSeeds(_database, userIds) { return new Map(userIds.map((userId) => [userId, {
-      userId, capabilityState: "active" as const, capabilityVersion: 1, approvedRevisionId,
+      userId, capabilityState: "active" as const, capabilityVersion: 1, identityVerified: true, approvedRevisionId,
       displayName: options.displayName ?? "Artist", introduction: options.introduction ?? "Approved intro",
     }] as const)); } },
     mediaCatalog: {

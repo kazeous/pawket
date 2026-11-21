@@ -265,7 +265,7 @@ export function getPlatformRuntime(): WebPlatformRuntime {
       },
     },
   });
-  const identityCreatorSeeds = createIdentityCreatorSeedPort();
+  const identityCreatorSeeds = createIdentityCreatorSeedPort({ identityMode: env.CREATOR_IDENTITY_MODE });
   const configuredStorage = env.PUBLIC_MEDIA_S3_ENDPOINT &&
     env.PUBLIC_MEDIA_S3_REGION &&
     env.PUBLIC_MEDIA_S3_ACCESS_KEY_ID &&
@@ -452,7 +452,7 @@ export function getPlatformRuntime(): WebPlatformRuntime {
   const tipSettings = createCreatorTipSettingsService({
     authorizeCommand,
     applicationRevision: env.APP_REVISION,
-    db: database.db, visibility: publicCatalog, creatorAccount: createIdentityCreatorTipAccountPort(),
+    db: database.db, visibility: publicCatalog, creatorAccount: createIdentityCreatorTipAccountPort({ identityMode: env.CREATOR_IDENTITY_MODE }),
     receivingAccount: createTipReceivingAccountEligibilityPort({ keyring, lookupHmacKey, paymentsMode: env.TIP_PAYMENTS_MODE }),
     paymentsMode: env.TIP_PAYMENTS_MODE, publishingMode: env.CREATOR_PUBLISHING_MODE,
     platformPolicy: tipPolicy,
@@ -522,7 +522,7 @@ export function getPlatformRuntime(): WebPlatformRuntime {
   const resolutionOrders = createCommissionResolutionOrderPort({ applicationRevision: env.APP_REVISION, newId: randomUUID });
   const refunds = createCommissionRefundPort({ keyring, calendarVersion: env.VN_BUSINESS_CALENDAR_VERSION });
   const resolutionPayments = createCommissionPaymentFactsPort(); const cases = createTrustCasePort();
-  const standing = createCreatorStandingPort();
+  const standing = createCreatorStandingPort({ identityMode: env.CREATOR_IDENTITY_MODE });
   const resolutionFiles = createCommissionEvidenceAttachmentPort({ keyring, mode: env.COMMISSION_RESOLUTION_MODE });
   const intakeFence = createCommissionIntakeFencePort({ mode: env.COMMISSION_RESOLUTION_MODE, refunds });
   const contentHides = createContentHideReadPort();

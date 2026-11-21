@@ -803,10 +803,10 @@ function actualCatalog(
     db,
     creatorSeeds: {
       async getCreatorSeed(_database, userId) {
-        return { userId, capabilityState: "active", capabilityVersion: 1, approvedRevisionId: randomUUID(), displayName: "Cleanup creator", introduction: "Cleanup creator" } as const;
+        return { userId, capabilityState: "active", capabilityVersion: 1, identityVerified: true, approvedRevisionId: randomUUID(), displayName: "Cleanup creator", introduction: "Cleanup creator" } as const;
       },
       async getCreatorSeeds(_database, userIds) {
-        return new Map(userIds.map((userId) => [userId, { userId, capabilityState: "active", capabilityVersion: 1, approvedRevisionId: randomUUID(), displayName: "Cleanup creator", introduction: "Cleanup creator" } as const]));
+        return new Map(userIds.map((userId) => [userId, { userId, capabilityState: "active", capabilityVersion: 1, identityVerified: true, approvedRevisionId: randomUUID(), displayName: "Cleanup creator", introduction: "Cleanup creator" } as const]));
       },
     },
     mediaCatalog: beforeReadyReturn

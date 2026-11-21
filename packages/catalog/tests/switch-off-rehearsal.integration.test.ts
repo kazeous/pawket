@@ -25,7 +25,7 @@ const capabilities = new Map<string, CreatorSeed["capabilityState"]>();
 const media = new Map<string, ReadyMedia>();
 const seedFor = (userId: string): CreatorSeed | null => {
   const capabilityState = capabilities.get(userId);
-  return capabilityState ? { userId, capabilityState, capabilityVersion: 1, approvedRevisionId: randomUUID(), displayName: "Seed", introduction: "Seed intro" } : null;
+  return capabilityState ? { userId, capabilityState, capabilityVersion: 1, identityVerified: true, approvedRevisionId: randomUUID(), displayName: "Seed", introduction: "Seed intro" } : null;
 };
 const creatorSeeds = {
   async getCreatorSeed(_database: unknown, userId: string): Promise<CreatorSeed | null> { return seedFor(userId); },

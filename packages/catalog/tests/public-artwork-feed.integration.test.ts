@@ -30,6 +30,7 @@ const t3 = new Date("2026-08-30T05:00:02.000Z");
 let clock = t1;
 
 const capabilities = new Map<string, CreatorSeed["capabilityState"]>();
+const identityVerification = new Map<string, boolean>();
 const media = new Map<string, ReadyMedia>();
 const pageHoldIds = new Set<string>();
 const showcaseHoldIds = new Set<string>();
@@ -37,8 +38,10 @@ let visibilityBatches = 0;
 
 function seed(userId: string): CreatorSeed | null {
   const capabilityState = capabilities.get(userId);
+  const identityVerified = identityVerification.get(userId) ?? true;
   return capabilityState ? {
     userId, capabilityState, capabilityVersion: 1, approvedRevisionId: randomUUID(),
+    identityVerified,
     displayName: "Seed", introduction: "Seed intro",
   } : null;
 }
@@ -180,10 +183,40 @@ afterAll(async () => {
 beforeEach(() => {
   clock = t1;
   capabilities.clear();
+  identityVerification.clear();
   media.clear();
   pageHoldIds.clear();
   showcaseHoldIds.clear();
   visibilityBatches = 0;
+});
+
+test("hides an active creator's page and artwork across public reads until identity passes", async () => {
+  const handle = "identity-gated-artist";
+  const { pageId, revisionId, userId, showcaseIds, showcaseAssets } = await publishCreator(handle);
+  const { query } = composition();
+  const directoryQuery = { discipline: null, handlePrefix: handle, cursor: null, limit: 24 } as const;
+  const feedQuery = { discipline: null, cursor: null, limit: 24 } as const;
+  const target = { targetType: "page", targetId: pageId, publicationRevisionId: revisionId } as const;
+  identityVerification.set(userId, false);
+
+  expect(await query.resolvePublicCreator(handle)).toEqual({ kind: "not_found" });
+  expect((await query.listPublicCreators(directoryQuery)).items).toEqual([]);
+  expect((await query.listPublicArtworks(feedQuery)).items).toEqual([]);
+  expect(await query.listLatestArtworks()).toEqual([]);
+  expect(await query.listNewestCreators()).toEqual([]);
+  expect(await query.listSitemapCreators()).toEqual([]);
+  expect(await query.resolveVisibleReportTarget(db, target)).toBeNull();
+  expect(await query.isDerivativePublic(db, showcaseAssets[0]![0]!.assetId, "display")).toBe(false);
+
+  identityVerification.set(userId, true);
+  expect(await query.resolvePublicCreator(handle)).toMatchObject({ kind: "visible", page: { pageId, showcases: [{ sourceShowcaseId: showcaseIds[0] }] } });
+  expect((await query.listPublicCreators(directoryQuery)).items).toMatchObject([{ pageId }]);
+  expect((await query.listPublicArtworks(feedQuery)).items).toMatchObject([{ sourceShowcaseId: showcaseIds[0] }]);
+  expect(await query.listLatestArtworks()).toMatchObject([{ sourceShowcaseId: showcaseIds[0] }]);
+  expect(await query.listNewestCreators()).toMatchObject([{ pageId }]);
+  expect(await query.listSitemapCreators()).toMatchObject([{ canonicalHandle: handle }]);
+  expect(await query.resolveVisibleReportTarget(db, target)).toMatchObject({ pageId });
+  expect(await query.isDerivativePublic(db, showcaseAssets[0]![0]!.assetId, "display")).toBe(true);
 });
 
 test("lists artworks newest first by first publication", async () => {
