@@ -79,7 +79,7 @@ A5) waits for it.
 - **R2:** art-first public pages: home, `/artworks` feed, artist directory rows with artwork thumbs, creator page in the
   profile-column layout with tabs, a page per artwork, and the read models behind them. Visible only with publishing enabled.
 - **R3:** package card, two-column package page, `/packages` browse and the home commission section. Visible only with
-  commission intake enabled.
+  commission intake enabled. Built and opened as PR #63 (2026-11-21).
 
 Behaviour of money, dispute and trust flows does not change; no switch is enabled by this increment.
 
