@@ -10,6 +10,7 @@ import { buttonVariants } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { getPlatformRuntime } from "@/platform/runtime";
 import { AppShell } from "@/ui/app-shell";
+import { packageStatusLabel } from "@/ui/public/package-card";
 import { formatVnd, isRecord, TipRequestError } from "@/ui/tips/tip-client";
 import { commissionErrorText, commissionPath, detailSchema, ordersSchema, parseCommission, publicPackagesSchema, routeLabels, workspaceSchema, type Role } from "./commission-client";
 import { CommissionDetail } from "./commission-detail";
@@ -81,7 +82,7 @@ export async function PublicCommissionPackages({ handle, result }: Readonly<{ ha
     try { reportActor = await ctx.platform.authenticate(ctx.incoming); }
     catch { /* Public packages remain available during an identity outage. */ }
   }
-  return <section data-commission-surface className="flex min-w-0 flex-col gap-4" aria-label="Gói commission"><h2>Commission</h2><div className="grid min-w-0 gap-4 md:grid-cols-2">{current.packages.map((p) => <Card key={p.id}><CardHeader><CardTitle role="heading" aria-level={3} className="wrap-anywhere"><a href={`/creators/${handle}/commissions/${p.id}`} className="underline underline-offset-4">{p.title}</a></CardTitle><CardDescription>{routeLabels[p.route]}</CardDescription></CardHeader><CardContent className="flex flex-col gap-2"><p>{p.terms ? formatVnd(p.terms.amountVnd) : "Giá theo brief"}</p><p className="text-sm text-muted-foreground">{!p.accepting ? "Tạm ngưng nhận đơn" : p.capacityAvailable ? "Đang nhận yêu cầu" : p.route === "fixed_immediate" ? "Đã hết suất" : "Nhận yêu cầu · chưa giữ suất"}</p><PublicPackageReport packageId={p.id} revisionId={p.revisionId} actorUserId={reportActor?.userId ?? null} /></CardContent></Card>)}</div></section>;
+  return <section data-commission-surface className="flex min-w-0 flex-col gap-4" aria-label="Gói commission"><h2>Commission</h2><div className="grid min-w-0 gap-4 md:grid-cols-2">{current.packages.map((p) => <Card key={p.id}><CardHeader><CardTitle role="heading" aria-level={3} className="wrap-anywhere"><a href={`/creators/${handle}/commissions/${p.id}`} className="underline underline-offset-4">{p.title}</a></CardTitle><CardDescription>{routeLabels[p.route]}</CardDescription></CardHeader><CardContent className="flex flex-col gap-2"><p>{p.terms ? formatVnd(p.terms.amountVnd) : "Giá theo brief"}</p><p className="text-sm text-muted-foreground">{packageStatusLabel(p)}</p><PublicPackageReport packageId={p.id} revisionId={p.revisionId} actorUserId={reportActor?.userId ?? null} /></CardContent></Card>)}</div></section>;
 }
 export async function PublicCommissionPackagePage({ handle, packageId }: Readonly<{ handle: string; packageId: string }>) {
   const ctx = await pageContext(); let result;
@@ -94,7 +95,7 @@ export async function PublicCommissionPackagePage({ handle, packageId }: Readonl
     <Card><CardHeader><CardTitle role="heading" aria-level={2}>Nội dung và điều khoản</CardTitle><CardDescription>Đọc kỹ nội dung trước khi gửi brief.</CardDescription></CardHeader><CardContent><CommissionTerms terms={offering.terms} policy={offering.policy?.document} /></CardContent></Card>
     {offering.showcaseId ? <a href={`/creators/${handle}/works/${offering.showcaseId}`} className="underline">Xem tác phẩm tham khảo</a> : null}
     <PublicPackageReport packageId={offering.id} revisionId={offering.revisionId} actorUserId={actor?.userId ?? null} />
-    {!offering.accepting ? <Alert><AlertTitle>Tạm ngưng nhận đơn</AlertTitle><AlertDescription>Gói này hiện chưa nhận yêu cầu mới.</AlertDescription></Alert> : null}
+    {!offering.accepting ? <Alert><AlertTitle>{packageStatusLabel(offering)}</AlertTitle><AlertDescription>Gói này hiện chưa nhận yêu cầu mới.</AlertDescription></Alert> : null}
     {actor ? <CommissionSession key={`${actor.userId}:${offering.revisionId}`} actorUserId={actor.userId}><CommissionRequest offering={offering} /></CommissionSession> : <Alert><AlertTitle>Đăng nhập để đặt commission</AlertTitle><AlertDescription><p>Dùng tài khoản đã xác minh email để gửi brief và theo dõi đơn riêng tư.</p><a href="/sign-in" className={buttonVariants({ variant: "outline" })}>Đăng nhập</a></AlertDescription></Alert>}
     <Link prefetch={false} href="/commissions" className="text-sm underline">Xem commission của bạn</Link>
   </article></AppShell>;

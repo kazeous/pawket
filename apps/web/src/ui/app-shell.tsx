@@ -9,12 +9,14 @@ export function AppShell({
   children,
   action = { href: "/sign-in", label: "Đăng nhập" },
   browse = false,
+  browseCommissions = false,
   context,
   width = "wide",
 }: Readonly<{
   children: ReactNode;
   action?: ShellAction | null;
   browse?: boolean;
+  browseCommissions?: boolean;
   context?: string;
   width?: "wide" | "narrow";
 }>) {
@@ -31,6 +33,7 @@ export function AppShell({
           <>
             <nav className="site-browse-nav">
               <Link href="/artworks">Tác phẩm</Link>
+              {browseCommissions ? <Link href="/packages">Commission</Link> : null}
               <Link href="/creators">Nghệ sĩ</Link>
             </nav>
             <form className="site-lookup" role="search" action="/creators" method="get">
