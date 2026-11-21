@@ -15,13 +15,15 @@ vi.mock("../src/platform/runtime", () => ({ getPlatformRuntime: () => platform }
 vi.mock("next/headers", () => ({ headers: async () => new Headers({ "sec-fetch-site": "cross-site" }) }));
 vi.mock("next/navigation", () => ({ useRouter: () => ({ push: vi.fn() }), redirect: vi.fn(), notFound: vi.fn() }));
 vi.mock("../src/ui/app-shell", () => ({ AppShell: ({ children }: { children: ReactNode }) => children }));
+vi.mock("../src/ui/public/browse-props", () => ({ browseProps: () => ({ browse: false, browseCommissions: false }) }));
 vi.mock("../src/app/creator/creator-page-workbench", () => ({ CreatorPageWorkbench: () => null }));
 vi.mock("../src/app/creators/[handle]/report-proof", () => ({ solveReportChallenge: solve }));
 vi.mock("../src/ui/commissions/reference-files", () => ({ ReferenceFilePicker: () => null }));
 import CreatorShellPage from "../src/app/creator/page";
-import { PublicCommissionPackages, PublicPackageReport } from "../src/ui/commissions/commission-pages";
+import { PublicCommissionPackages } from "../src/ui/commissions/commission-pages";
 import { CommissionSession } from "../src/ui/commissions/commission-session";
 import { CommissionRequest } from "../src/ui/commissions/commission-request";
+import { PublicPackageReport } from "../src/ui/commissions/public-package-page";
 import { ReportDialog } from "../src/ui/trust/report-dialog";
 import type { PublicPackage } from "../src/ui/commissions/commission-client";
 import type { PenaltyView } from "../src/ui/trust/trust-client";

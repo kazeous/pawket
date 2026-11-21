@@ -1,4 +1,4 @@
-import type { PublicCreatorPage } from "@pawket/catalog";
+import type { PublicCreatorPage, PublicCreatorResolution } from "@pawket/catalog";
 import type { ServerEnv } from "@pawket/config";
 import { renderToReadableStream, renderToStaticMarkup } from "react-dom/server";
 import { expect, test, vi } from "vitest";
@@ -8,15 +8,25 @@ import type { PublicPackage, WorkspaceView } from "../src/ui/commissions/commiss
 import { PublicCommissionPackages } from "../src/ui/commissions/commission-pages";
 import { CommissionSession } from "../src/ui/commissions/commission-session";
 import { PackageWorkbench } from "../src/ui/commissions/package-workbench";
+import { PublicCommissionPackagePage } from "../src/ui/commissions/public-package-page";
 import {
   PackageCard, packageArt, packagePriceLabel, packageStatusLabel, packageTermsLine, toPackageCard, type PackageSummary,
 } from "../src/ui/public/package-card";
 
-const { loadServerEnv } = vi.hoisted(() => ({
-  loadServerEnv: vi.fn<() => Pick<ServerEnv, "CREATOR_PUBLISHING_MODE" | "COMMISSION_INTAKE_MODE">>(),
+type TestEnvironment = Pick<ServerEnv, "CREATOR_PUBLISHING_MODE" | "COMMISSION_INTAKE_MODE"> &
+  Partial<Pick<ServerEnv, "APP_BASE_URL" | "TRUST_ENFORCEMENT_MODE">>;
+
+const { loadServerEnv, getPlatformRuntime } = vi.hoisted(() => ({
+  loadServerEnv: vi.fn<() => TestEnvironment>(),
+  getPlatformRuntime: vi.fn(),
 }));
 vi.mock("@pawket/config", () => ({ loadServerEnv }));
-vi.mock("../src/platform/runtime", () => ({ getPlatformRuntime: vi.fn() }));
+vi.mock("../src/platform/runtime", () => ({ getPlatformRuntime }));
+vi.mock("next/headers", () => ({ headers: async () => new Headers({ "x-test-request": "package-page" }) }));
+vi.mock("next/navigation", async (importOriginal) => ({
+  ...await importOriginal<typeof import("next/navigation")>(),
+  useRouter: () => ({ push: vi.fn() }),
+}));
 vi.mock("server-only", () => ({}));
 
 function renderedLinks(html: string) {
@@ -94,6 +104,7 @@ test("a package card links to the package page and has no report button", () => 
   expect(article).toContain("Đang nhận yêu cầu");
   expect(article).toContain("350.000 ₫");
   expect(article).toContain("7 ngày · 2 vòng sửa");
+  expect(article).toMatch(/class="package-card__art"\s+data-art="image"/u);
 
   const fallback = toPackageCard({ ...input, pkg: { ...pkg, accepting: false, showcaseId: "held-work" }, withCreator: false });
   const fallbackMarkup = renderToStaticMarkup(<PackageCard card={fallback} headingLevel={2} />);
@@ -103,7 +114,10 @@ test("a package card links to the package page and has no report button", () => 
   expect(avatar).toContain('alt=""');
   expect(fallbackMarkup).toContain('data-accepting="false"');
   expect(fallbackMarkup).toContain("Tạm ngưng nhận đơn");
-  expect(renderToStaticMarkup(<PackageCard card={{ ...fallback, avatar: null }} headingLevel={2} />)).not.toContain("<img");
+  expect(fallbackMarkup).toMatch(/class="package-card__art"\s+data-art="avatar"/u);
+  const emptyMarkup = renderToStaticMarkup(<PackageCard card={{ ...fallback, avatar: null }} headingLevel={2} />);
+  expect(emptyMarkup).not.toContain("<img");
+  expect(emptyMarkup).toMatch(/class="package-card__art"\s+data-art="none"/u);
 });
 
 test("the creator line appears only when requested", () => {
@@ -187,4 +201,96 @@ test("the workbench shows the artwork hint under the artwork field", () => {
   const artworkField = workbench.match(/Tác phẩm tham khảo trên trang của bạn<\/label>(.*?)<\/select>.*?<\/div>(<p\b[^>]*data-slot="field-description"[^>]*>.*?<\/p>)?/su);
   expect(artworkField?.[1]).toContain('name="showcaseId"');
   expect(artworkField?.[2] ?? "").toContain("Gói có tác phẩm gắn kèm sẽ dùng ảnh của tác phẩm đó trên thẻ gói và trang gói.");
+});
+
+const packageId = "10000000-0000-4000-8000-000000000001";
+const linkedShowcaseId = "10000000-0000-4000-8000-000000000002";
+const usageRights = "Personal use on a profile, with credit.";
+const fixedPackage: PublicPackage = {
+  ...pkg, id: packageId, revisionId: packageId, showcaseId: linkedShowcaseId, discipline: "illustration",
+  description: "A finished portrait.", briefInstructions: "Describe the mood and palette.",
+  terms: { ...pkg.terms, reviewWindowDays: 7, scope: "One portrait", deliverables: "PNG", usageRights,
+    artistTerms: "Changes within the agreed scope.", policyRevisionId: packageId },
+  policy: { revisionId: packageId, document: "Example commission policy.", checksum: "example" },
+};
+const packageCreator: PublicCreatorPage = {
+  ...page, showcases: page.showcases.map((work) => work.sourceShowcaseId === pkg.showcaseId
+    ? { ...work, sourceShowcaseId: linkedShowcaseId } : work),
+};
+
+async function renderPackagePage({ offering = fixedPackage, creator = { kind: "visible", page: packageCreator }, signedIn = false }: {
+  offering?: PublicPackage;
+  creator?: PublicCreatorResolution;
+  signedIn?: boolean;
+} = {}) {
+  const resolvePublicCreator = vi.fn().mockResolvedValue(creator);
+  getPlatformRuntime.mockReturnValue({
+    commissionHandlers: { publicPackages: async () => Response.json({ packages: [offering] }) },
+    authenticate: async () => signedIn ? { userId: "sample-buyer" } : null,
+    isOwnCommissionPackage: async () => false,
+    publicCatalog: { resolvePublicCreator },
+  });
+  loadServerEnv.mockReturnValue({
+    CREATOR_PUBLISHING_MODE: "general_audience", COMMISSION_INTAKE_MODE: "enabled",
+    APP_BASE_URL: "https://pawket.invalid", TRUST_ENFORCEMENT_MODE: "enabled",
+  });
+  try {
+    const element = await PublicCommissionPackagePage({ handle: page.canonicalHandle, packageId });
+    return await new Response(await renderToReadableStream(element)).text();
+  } finally {
+    loadServerEnv.mockReset();
+    getPlatformRuntime.mockReset();
+  }
+}
+
+test("terms, policy and brief instructions render before the request anchor", async () => {
+  const html = await renderPackagePage({ signedIn: true });
+  const requestIndex = html.indexOf('id="commission-request"');
+  expect(requestIndex).toBeGreaterThan(0);
+  const termsBeforeRequest = html.slice(0, requestIndex);
+  expect(termsBeforeRequest).toContain("Nội dung và điều khoản");
+  expect(termsBeforeRequest).toContain(usageRights);
+  expect(termsBeforeRequest).toContain(fixedPackage.policy?.document);
+  expect(termsBeforeRequest).toContain(fixedPackage.briefInstructions);
+  expect(html.slice(requestIndex)).toContain('name="brief"');
+  expect(renderedLinks(html).some(({ href, content }) => href === "#commission-request" && content === "Gửi yêu cầu")).toBe(true);
+  expect(html).toContain('src="/media/sample-media/display"');
+  expect(html).toContain('srcSet="/media/sample-media/display 1x, /media/sample-media/large 2x"');
+  expect(renderedLinks(html).some(({ href, content }) => href === `/creators/${page.canonicalHandle}/works/${linkedShowcaseId}`
+    && content?.includes('/media/second-media/thumb'))).toBe(true);
+});
+
+test("a custom-quote package shows Giá theo brief and no tiles", async () => {
+  const html = await renderPackagePage({ offering: { ...fixedPackage, route: "custom_quote", terms: null }, creator: { kind: "not_found" } });
+  const panel = html.match(/<header\b[^>]*class="package-panel[^>]*>(.*?)<\/header>/su)?.[1] ?? "";
+  expect(panel).toContain("Giá theo brief");
+  expect(panel).not.toContain("package-panel__facts");
+  expect(html).toMatch(/class="package-gallery__main"\s+data-art="none"/u);
+  expect(html).not.toContain("<img");
+  expect(html.indexOf("Đăng nhập để đặt commission")).toBeGreaterThan(html.indexOf('id="commission-request"'));
+});
+
+test("the page has exactly one report trigger", async () => {
+  const html = await renderPackagePage();
+  expect([...html.matchAll(/<button\b[^>]*>Báo cáo<\/button>/gu)]).toHaveLength(1);
+});
+
+test("the usage-rights tile links to the terms card containing the usage-rights text", async () => {
+  const html = await renderPackagePage({ offering: { ...fixedPackage, showcaseId: null } });
+  expect(renderedLinks(html).some(({ href, content }) => href === "#package-terms" && content?.includes("Quyền sử dụng"))).toBe(true);
+
+  const cardStart = html.search(/<div\b[^>]*\bid="package-terms"[^>]*>/u);
+  expect(cardStart).toBeGreaterThan(0);
+  const fromCard = html.slice(cardStart);
+  let depth = 0;
+  let cardEnd = 0;
+  for (const tag of fromCard.matchAll(/<\/?div\b[^>]*>/gu)) {
+    depth += tag[0].startsWith("</") ? -1 : 1;
+    if (depth === 0) { cardEnd = tag.index; break; }
+  }
+  const termsCard = fromCard.slice(0, cardEnd);
+  expect(termsCard).toContain("Nội dung và điều khoản");
+  expect(termsCard).toContain(usageRights);
+  expect(html).toMatch(/class="package-gallery__main"\s+data-art="avatar"/u);
+  expect(html).toContain('src="/media/sample-avatar/thumb"');
 });

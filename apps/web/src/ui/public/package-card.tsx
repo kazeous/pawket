@@ -79,7 +79,7 @@ export function PackageCard({ card, headingLevel }: { card: PackageCardView; hea
   return (
     <article className="package-card" data-package-card>
       <Link className="package-card__link" href={card.href} aria-label={card.title}>
-        <span className="package-card__art" data-avatar={(!card.image && !!card.avatar) || undefined}>
+        <span className="package-card__art" data-art={card.image ? "image" : card.avatar ? "avatar" : "none"}>
           {art ? <img src={art.src} srcSet={art.srcSet} width={art.width} height={art.height} alt={art.alt} loading="lazy" /> : null}
         </span>
         <Heading className="package-card__title">{card.title}</Heading>
