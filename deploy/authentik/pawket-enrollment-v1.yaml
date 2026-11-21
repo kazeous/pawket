@@ -17,7 +17,7 @@ entries:
     identifiers: {name: pawket-turnstile-v1}
     state: created
     attrs:
-      public_key: "0x4AAAAAAFI0Rbl7XMveNL4N"
+      public_key: "0x4AAAAAAGJWaPuHbstZ2P5Q"
       private_key: SET-IN-AUTHENTIK-UI
       js_url: https://challenges.cloudflare.com/turnstile/v0/api.js
       api_url: https://challenges.cloudflare.com/turnstile/v0/siteverify
@@ -116,7 +116,7 @@ entries:
       use_global_settings: true
       activate_user_on_success: true
       token_expiry: minutes=30
-      subject: Verify your email for your reyuuGAMES Account
+      subject: Verify your email for your Astralyth Account
       template: reyuugames/account_confirmation.html
   - model: authentik_policies_expression.expressionpolicy
     id: pawket-signup-email-record
@@ -184,7 +184,7 @@ entries:
       # A reset must not reactivate an account an administrator disabled.
       activate_user_on_success: false
       token_expiry: minutes=30
-      subject: Reset your reyuuGAMES Account password
+      subject: Reset your Astralyth Account password
       template: reyuugames/password_reset.html
       recovery_max_attempts: 5
       recovery_cache_timeout: minutes=5

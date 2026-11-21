@@ -62,7 +62,7 @@ entries:
       # fields so reapplying this blueprint preserves the operator's SMTP setup.
       activate_user_on_success: false
       token_expiry: minutes=10
-      subject: Verify your email for your reyuuGAMES Account
+      subject: Verify your email for your Astralyth Account
       # From deploy/authentik/templates/; copy it to /templates before applying.
       template: reyuugames/account_confirmation.html
   - model: authentik_stages_consent.consentstage

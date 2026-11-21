@@ -6,7 +6,7 @@ import { createOidcProtocol } from "../packages/identity/src/oidc-protocol.ts";
 import { normalizeOidcEvidence, assertOidcStepUp } from "../packages/identity/src/oidc-policy.ts";
 
 const origin = "http://127.0.0.1:8787";
-const accountOrigin = "https://account.reiyuu.com";
+const accountOrigin = "https://account.astralyth.org";
 const binding = randomBytes(32).toString("base64url");
 let protocol;
 let config;

@@ -35,10 +35,14 @@ Code, migrations and `ops/runbooks/` carry the implementation detail. A decision
 
 ## Accounts and authentication
 
+- Astralyth Account (owner, 2026-11-20). The shared account hostname is `account.astralyth.org` and the
+  account wording becomes **Astralyth Account**. The owner chose the Astralyth Studios Cloudflare account for the
+  Turnstile widget. [Cutover design and checklist](../plans/current-plan.md#astralyth-account-cutover)
+
 - Passkey-only test account (owner, 2026-11-19). The sole account with only a passkey for the old hostname is a
   disposable vFurst test identity. The owner accepts it may lose access after the scheduled hostname retirement.
 
-- Sign-in is authentik SSO (OIDC), branded **reyuuGAMES Account** (a studio account, not a Pawket account; users never see "authentik").
+- Pawket uses the studio's shared Authentik SSO (OIDC). Public account screens use the studio's account name.
   Pawket keeps roles and capabilities in its own database; the IdP user type grants none.
 - Account domain cutover (owner, 2026-11-18). Stop serving authentik at `account.reyuugames.com` in the same cutover
   that moves public sign-in to `account.reiyuu.com`, so the new hostname is the sole public account domain at reopening.
