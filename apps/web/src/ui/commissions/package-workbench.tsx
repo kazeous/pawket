@@ -87,7 +87,15 @@ function PackageEditor({ chosen, policy, showcases, disciplines, disabled, onSav
       <Field><FieldLabel htmlFor={`${id}-discipline`}>Chuyên ngành</FieldLabel><NativeSelect id={`${id}-discipline`} name="discipline" defaultValue={chosen?.draft.discipline ?? "illustration"}>{disciplines.map((d) => <NativeSelectOption key={d} value={d}>{d}</NativeSelectOption>)}</NativeSelect></Field>
       <Field><FieldLabel htmlFor={`${id}-route`}>Cách nhận yêu cầu</FieldLabel><NativeSelect id={`${id}-route`} value={route} onChange={(e) => setRoute(e.target.value as PackageDraft["route"])}>{Object.entries(routeLabels).map(([key, label]) => <NativeSelectOption key={key} value={key}>{label}</NativeSelectOption>)}</NativeSelect></Field>
       {[["description", "Mô tả gói"], ["briefInstructions", "Hướng dẫn viết brief"]].map(([key, label]) => <Field key={key}><FieldLabel htmlFor={`${id}-${key}`}>{label}</FieldLabel><Textarea id={`${id}-${key}`} name={key} defaultValue={chosen?.draft[key as "description" | "briefInstructions"] ?? ""} rows={3} maxLength={4000} /><FieldDescription>Tối đa 2.000 ký tự.</FieldDescription></Field>)}
-      <Field><FieldLabel htmlFor={`${id}-showcase`}>Tác phẩm tham khảo trên trang của bạn</FieldLabel><NativeSelect id={`${id}-showcase`} name="showcaseId" defaultValue={chosen?.draft.showcaseId ?? ""}><NativeSelectOption value="">Không gắn tác phẩm</NativeSelectOption>{chosen?.draft.showcaseId && !showcases.some((s) => s.id === chosen.draft.showcaseId) ? <NativeSelectOption value={chosen.draft.showcaseId}>Tác phẩm đã ẩn — chọn lại trước khi xuất bản</NativeSelectOption> : null}{showcases.map((s) => <NativeSelectOption key={s.id} value={s.id}>{s.title}</NativeSelectOption>)}</NativeSelect></Field>
+      <Field>
+        <FieldLabel htmlFor={`${id}-showcase`}>Tác phẩm tham khảo trên trang của bạn</FieldLabel>
+        <NativeSelect id={`${id}-showcase`} name="showcaseId" aria-describedby={`${id}-showcase-help`} defaultValue={chosen?.draft.showcaseId ?? ""}>
+          <NativeSelectOption value="">Không gắn tác phẩm</NativeSelectOption>
+          {chosen?.draft.showcaseId && !showcases.some((s) => s.id === chosen.draft.showcaseId) ? <NativeSelectOption value={chosen.draft.showcaseId}>Tác phẩm đã ẩn — chọn lại trước khi xuất bản</NativeSelectOption> : null}
+          {showcases.map((s) => <NativeSelectOption key={s.id} value={s.id}>{s.title}</NativeSelectOption>)}
+        </NativeSelect>
+        <FieldDescription id={`${id}-showcase-help`}>Gói có tác phẩm gắn kèm sẽ dùng ảnh của tác phẩm đó trên thẻ gói và trang gói.</FieldDescription>
+      </Field>
       {route !== "custom_quote" ? <TermsFields initial={chosen?.draft.terms} /> : <p className="text-sm text-muted-foreground">Bạn sẽ gửi giá và điều khoản cụ thể trong từng yêu cầu.</p>}
       {invalid ? <Alert variant="destructive"><AlertTitle>Kiểm tra nội dung gói</AlertTitle><AlertDescription>Điền đúng giới hạn số tiền, thời hạn và độ dài các trường.</AlertDescription></Alert> : null}
       <div className="flex flex-wrap gap-2"><Button type="submit">Lưu bản nháp</Button><Button type="button" variant="outline" onClick={() => { const draft = read(); if (draft) setPreview(draft); }}>Xem trước</Button></div>

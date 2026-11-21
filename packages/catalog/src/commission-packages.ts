@@ -1,8 +1,9 @@
 import { randomUUID } from "node:crypto";
-import { and, asc, count, desc, eq, inArray, ne } from "drizzle-orm";
+import { and, asc, count, desc, eq, inArray, ne, sql } from "drizzle-orm";
+import { alias } from "drizzle-orm/pg-core";
 import {
   appendAdminAuditEvent, beginIdempotentCommand, completeIdempotentCommand, insertOutboxEvent, commissionPackageRevisions, commissionPackages,
-  commissionReservations, creatorCommissionSettings, creatorHandleClaims, creatorPages, creatorPublicationShowcases, type PawketDatabase, type PawketTransaction,
+  commissionReservations, creatorCommissionSettings, creatorDiscoveryProjections, creatorHandleClaims, creatorPages, creatorPublicationShowcases, type PawketDatabase, type PawketTransaction,
 } from "@pawket/database";
 import { createLookupHmac } from "@pawket/security";
 import {
@@ -11,12 +12,34 @@ import {
   commissionText, commissionTime, commissionUuid, lockCommissionCreator, noCommissionIntakeFence, normalizeCommissionTerms, readCommissionRecord,
   requireCommissionPolicy, type CommissionActor, type CommissionPackageDraft, type CommissionPolicyReadPort, type CommissionRestrictionPort,
 } from "@pawket/orders";
-import { DISCIPLINES } from "./catalog-policy.js";
+import { DISCIPLINES, type Discipline } from "./catalog-policy.js";
 import type { CommissionIntakeFencePort, CommissionPackageHoldPort } from "./catalog-ports.js";
+import { decodeTimeCursor, encodeTimeCursor } from "./keyset-cursor.js";
 import type { createPublicCatalogQuery } from "./public-catalog-query.js";
 
 type Package = typeof commissionPackages.$inferSelect;
 type Revision = typeof commissionPackageRevisions.$inferSelect;
+export type PublicCommissionPackage = Pick<Revision, "title" | "description" | "discipline" | "route" | "briefInstructions" | "terms" | "showcaseId"> & {
+  id: string;
+  revisionId: string;
+  policy: { revisionId: string; document: string | null; checksum: string } | null;
+  accepting: boolean;
+  capacityAvailable: boolean;
+};
+export type PublicPackageListItem = Readonly<{
+  package: PublicCommissionPackage;
+  creator: Readonly<{ pageId: string; canonicalHandle: string; displayName: string }>;
+  firstPublishedAt: Date;
+}>;
+export type PackageBrowseQuery = Readonly<{ discipline: Discipline | null; cursor: string | null; limit: 24 }>;
+export const PUBLIC_PACKAGE_BATCH_SIZE = 24;
+export const PUBLIC_PACKAGE_SCAN_BUDGET = 48;
+export const HOME_PACKAGE_LIMIT = 8;
+export const HOME_PACKAGES_PER_CREATOR = 2;
+const PACKAGE_CURSOR_TAG = "p1";
+
+type PackageCursor = { at: Date; id: string };
+type CreatorPackages = { creator: PublicPackageListItem["creator"]; packages: PublicCommissionPackage[] };
 type Command = Readonly<{ actor: CommissionActor; idempotencyKey: string; requestId: string }>;
 type Input = Readonly<{
   db: PawketDatabase; applicationRevision: string; lookupHmacKey: Uint8Array;
@@ -102,6 +125,84 @@ export function createCommissionPackageService(input: Input) {
   async function usage(tx: PawketTransaction, creatorUserId: string) {
     const [used] = await tx.select({ count: count() }).from(commissionReservations).where(and(eq(commissionReservations.creatorUserId, creatorUserId), inArray(commissionReservations.state, ["reserved", "occupied"])));
     return used?.count ?? 0;
+  }
+  async function publicPackagesOf(tx: PawketTransaction, page: { id: string; userId: string }, expectedHandle: string): Promise<CreatorPackages | null> {
+    await lockCommissionCreator(tx, page.userId);
+    const policy = await input.policy.readCurrent(tx, now());
+    const creator = await visible(tx, page.id, page.userId, null); if (!creator || creator.canonicalHandle !== expectedHandle) return null;
+    const [settings] = await tx.select().from(creatorCommissionSettings).where(eq(creatorCommissionSettings.creatorUserId, page.userId)).limit(1);
+    const packages = await tx.select({ package: commissionPackages, revision: commissionPackageRevisions }).from(commissionPackages)
+      .innerJoin(commissionPackageRevisions, eq(commissionPackageRevisions.id, commissionPackages.publishedRevisionId))
+      .where(and(eq(commissionPackages.creatorUserId, page.userId), inArray(commissionPackages.state, ["open", "paused"]))).orderBy(asc(commissionPackages.createdAt), asc(commissionPackages.id)).limit(12);
+    const used = await usage(tx, page.userId);
+    const intakePaused = await intakeFence.isIntakePaused(tx, page.userId, now());
+    const intakeRestricted = await input.restrictions?.isRestricted?.(tx, { userId: page.userId, restriction: "commission_intake", at: now() }) ?? false;
+    const receiving = input.paymentsMode === "disabled" ? null : await input.receivingAccount.getCurrentTipReceivingAccount(tx, page.userId, now());
+    const result: PublicCommissionPackage[] = [];
+    const hiddenIds = await input.contentHides?.hiddenIds(tx, "commission_package", packages.map((row) => row.package.id)) ?? new Set<string>();
+    for (const entry of packages) {
+      if (hiddenIds.has(entry.package.id)) continue;
+      const linked = entry.revision.showcaseId ? await visible(tx, page.id, page.userId, entry.revision.showcaseId) : null;
+      const revision = entry.revision;
+      result.push({ id: entry.package.id, revisionId: revision.id, title: revision.title, description: revision.description, discipline: revision.discipline,
+        route: revision.route, briefInstructions: revision.briefInstructions, terms: revision.terms, showcaseId: linked?.showcaseId ?? null,
+        policy: policy?.revisionId === revision.policyRevisionId ? { revisionId: policy.revisionId, document: policy.document, checksum: policy.checksum } : null,
+        accepting: !intakePaused && !intakeRestricted && entry.package.state === "open" && !!settings?.enabled && !!policy?.acceptsOrders && policy.revisionId === revision.policyRevisionId &&
+          (revision.route !== "fixed_immediate" || !!receiving),
+        capacityAvailable: !!settings && used < settings.capacityLimit });
+    }
+    return { creator: { pageId: page.id, canonicalHandle: creator.canonicalHandle, displayName: creator.displayName }, packages: result };
+  }
+  function packageCandidates(discipline: Discipline | null, after: PackageCursor | null) {
+    const historicalRevision = alias(commissionPackageRevisions, "historical_package_revision");
+    const firstPublishedAt = sql`min(${historicalRevision.publishedAt})`
+      .mapWith(commissionPackageRevisions.publishedAt).as("first_published_at");
+    const firstPublication = input.db.select({ firstPublishedAt }).from(historicalRevision)
+      .where(eq(historicalRevision.packageId, commissionPackages.id)).as("first_publication");
+
+    return input.db.select({
+      id: commissionPackages.id,
+      pageId: commissionPackages.pageId,
+      creatorUserId: commissionPackages.creatorUserId,
+      canonicalHandle: creatorDiscoveryProjections.canonicalHandle,
+      at: firstPublication.firstPublishedAt,
+    })
+      .from(commissionPackages)
+      .innerJoin(commissionPackageRevisions, eq(commissionPackageRevisions.id, commissionPackages.publishedRevisionId))
+      .innerJoin(creatorDiscoveryProjections, and(eq(creatorDiscoveryProjections.pageId, commissionPackages.pageId), eq(creatorDiscoveryProjections.enabled, true)))
+      .crossJoinLateral(firstPublication)
+      .where(and(
+        inArray(commissionPackages.state, ["open", "paused"]),
+        discipline === null ? undefined : eq(commissionPackageRevisions.discipline, discipline),
+        after === null ? undefined : sql`
+          (${firstPublication.firstPublishedAt}, ${commissionPackages.id})
+          < (${after.at.toISOString()}::timestamptz, ${after.id}::uuid)`,
+      ))
+      .orderBy(desc(firstPublication.firstPublishedAt), desc(commissionPackages.id))
+      .limit(PUBLIC_PACKAGE_BATCH_SIZE);
+  }
+  async function* publicPackageCandidates(discipline: Discipline | null, after: PackageCursor | null): AsyncGenerator<{
+    cursor: PackageCursor; item: PublicPackageListItem | null;
+  }> {
+    const creators = new Map<string, CreatorPackages | null>();
+    for (let scanned = 0; scanned < PUBLIC_PACKAGE_SCAN_BUDGET; scanned += PUBLIC_PACKAGE_BATCH_SIZE) {
+      const batch = await packageCandidates(discipline, after);
+      for (const { id, at, pageId, creatorUserId, canonicalHandle } of batch) {
+        if (!creators.has(creatorUserId)) {
+          const evaluated = await input.db.transaction((tx) => publicPackagesOf(tx, { id: pageId, userId: creatorUserId }, canonicalHandle));
+          creators.set(creatorUserId, evaluated);
+        }
+        const evaluated = creators.get(creatorUserId);
+        const entry = evaluated?.packages.find((item) => item.id === id);
+        yield {
+          cursor: { at, id },
+          item: evaluated && entry && (discipline === null || entry.discipline === discipline)
+            ? { creator: evaluated.creator, package: entry, firstPublishedAt: at } : null,
+        };
+      }
+      if (batch.length < PUBLIC_PACKAGE_BATCH_SIZE) break;
+      after = batch.at(-1)!;
+    }
   }
   return {
     /** Private, immutable public revision evidence; Trust owns authorization and access logging. */
@@ -236,32 +337,48 @@ export function createCommissionPackageService(input: Input) {
         if (!claim) return [];
         const [page] = await tx.select().from(creatorPages).where(eq(creatorPages.id, claim.pageId)).limit(1);
         if (!page) return [];
-        await lockCommissionCreator(tx, page.userId);
-        const policy = await input.policy.readCurrent(tx, now());
-        const creator = await visible(tx, page.id, page.userId, null); if (!creator || creator.canonicalHandle !== handle) return [];
-        const [settings] = await tx.select().from(creatorCommissionSettings).where(eq(creatorCommissionSettings.creatorUserId, page.userId)).limit(1);
-        const packages = await tx.select({ package: commissionPackages, revision: commissionPackageRevisions }).from(commissionPackages)
-          .innerJoin(commissionPackageRevisions, eq(commissionPackageRevisions.id, commissionPackages.publishedRevisionId))
-          .where(and(eq(commissionPackages.creatorUserId, page.userId), inArray(commissionPackages.state, ["open", "paused"]))).orderBy(asc(commissionPackages.createdAt), asc(commissionPackages.id)).limit(12);
-        const used = await usage(tx, page.userId);
-        const intakePaused = await intakeFence.isIntakePaused(tx, page.userId, now());
-        const intakeRestricted = await input.restrictions?.isRestricted?.(tx, { userId: page.userId, restriction: "commission_intake", at: now() }) ?? false;
-        const receiving = input.paymentsMode === "disabled" ? null : await input.receivingAccount.getCurrentTipReceivingAccount(tx, page.userId, now());
-        const result = [];
-        const hiddenIds = await input.contentHides?.hiddenIds(tx, "commission_package", packages.map((row) => row.package.id)) ?? new Set<string>();
-        for (const entry of packages) {
-          if (hiddenIds.has(entry.package.id)) continue;
-          const linked = entry.revision.showcaseId ? await visible(tx, page.id, page.userId, entry.revision.showcaseId) : null;
-          const revision: Revision = entry.revision;
-          result.push({ id: entry.package.id, revisionId: revision.id, title: revision.title, description: revision.description, discipline: revision.discipline,
-            route: revision.route, briefInstructions: revision.briefInstructions, terms: revision.terms, showcaseId: linked?.showcaseId ?? null,
-            policy: policy?.revisionId === revision.policyRevisionId ? { revisionId: policy.revisionId, document: policy.document, checksum: policy.checksum } : null,
-            accepting: !intakePaused && !intakeRestricted && entry.package.state === "open" && !!settings?.enabled && !!policy?.acceptsOrders && policy.revisionId === revision.policyRevisionId &&
-              (revision.route !== "fixed_immediate" || !!receiving),
-            capacityAvailable: !!settings && used < settings.capacityLimit });
-        }
-        return result;
+        return (await publicPackagesOf(tx, page, handle))?.packages ?? [];
       });
+    },
+    async listPublicPackages(query: PackageBrowseQuery): Promise<Readonly<{ items: readonly PublicPackageListItem[]; nextCursor: string | null }>> {
+      if (query?.limit !== PUBLIC_PACKAGE_BATCH_SIZE || (query.discipline !== null && !DISCIPLINES.includes(query.discipline))) {
+        commissionFail("invalid_request");
+      }
+      const after = query.cursor === null ? null : decodeTimeCursor(PACKAGE_CURSOR_TAG, query.cursor);
+      if (query.cursor !== null && !after) commissionFail("invalid_request");
+      if (input.intakeMode !== "enabled" || input.publishingMode !== "general_audience") return { items: [], nextCursor: null };
+
+      const items: PublicPackageListItem[] = [];
+      let scanned = 0;
+      let scan = after;
+      for await (const { cursor, item } of publicPackageCandidates(query.discipline, after)) {
+        scanned += 1;
+        scan = cursor;
+        if (!item) continue;
+        if (items.length === query.limit) {
+          const last = items.at(-1)!;
+          return { items, nextCursor: encodeTimeCursor(PACKAGE_CURSOR_TAG, last.firstPublishedAt, last.package.id) };
+        }
+        items.push(item);
+      }
+      const nextCursor = scanned === PUBLIC_PACKAGE_SCAN_BUDGET && scan ? encodeTimeCursor(PACKAGE_CURSOR_TAG, scan.at, scan.id) : null;
+      return { items, nextCursor };
+    },
+    async listAcceptingPackages(): Promise<readonly PublicPackageListItem[]> {
+      if (input.intakeMode !== "enabled" || input.publishingMode !== "general_audience") return [];
+
+      const items: PublicPackageListItem[] = [];
+      const counts = new Map<string, number>();
+      for await (const { item } of publicPackageCandidates(null, null)) {
+        if (!item?.package.accepting) continue;
+        const pageId = item.creator.pageId;
+        const count = counts.get(pageId) ?? 0;
+        if (count >= HOME_PACKAGES_PER_CREATOR) continue;
+        items.push(item);
+        counts.set(pageId, count + 1);
+        if (items.length === HOME_PACKAGE_LIMIT) break;
+      }
+      return items;
     },
   };
 }
