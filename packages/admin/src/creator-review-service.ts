@@ -8,6 +8,7 @@ import {
   creatorApplicationDecisions,
   creatorApplicationRevisions,
   creatorApplications,
+  creatorIdentityVerifications,
   creatorPages,
   identityCreatorCapabilities,
   identityCreatorCapabilityEvents,
@@ -26,16 +27,20 @@ import {
   CREATOR_APPLICATION_ATTESTATION_VERSIONS,
   CREATOR_APPLICATION_POLICY_ATTESTATION_TYPES,
   parseCreatorPolicyRevisionVersion,
+  readCreatorIdentityForOwner,
   recordCreatorCapabilityChange,
   rejectionCooldownUntil,
+  type CreatorIdentityMode,
+  type CreatorType,
 } from "@pawket/identity";
 import { createLookupHmac, decryptSensitiveField, type EncryptionEnvelope, type EncryptionKeyring } from "@pawket/security";
-import { and, asc, desc, eq, gt, inArray, isNotNull, isNull, lte, or, sql } from "drizzle-orm";
+import { and, asc, desc, eq, gt, gte, inArray, isNotNull, isNull, lte, or, sql } from "drizzle-orm";
 
 import type { CatalogCapabilityTransitionPort } from "./creator-publication-port.js";
 
 const CLAIM_LEASE_MS = 15 * 60_000;
 const IDEMPOTENCY_LIFETIME_MS = 24 * 60 * 60_000;
+const IDENTITY_DUPLICATE_WINDOW_MS = 30 * 24 * 60 * 60_000;
 const fixedAttestations = new Map<string, string>(
   Object.entries(CREATOR_APPLICATION_ATTESTATION_VERSIONS),
 );
@@ -71,6 +76,7 @@ type StepUpInput = {
 type ServiceInput = {
   db: PawketDatabase;
   keyring: EncryptionKeyring;
+  identityMode?: CreatorIdentityMode;
   commandFingerprintKey: Uint8Array;
   consumeStepUpProof: (tx: PawketTransaction, input: StepUpInput) => Promise<boolean>;
   catalogCapabilityTransition: CatalogCapabilityTransitionPort;
@@ -120,11 +126,20 @@ async function requireStepUp(input: ServiceInput, tx: PawketTransaction, proof: 
   if (!(await input.consumeStepUpProof(tx, proof))) throw new CreatorReviewError("owner_totp_required");
 }
 
-async function revalidateApproval(tx: PawketTransaction, application: typeof creatorApplications.$inferSelect, at: Date): Promise<void> {
+async function revalidateApproval(tx: PawketTransaction, application: typeof creatorApplications.$inferSelect, at: Date, identityMode?: CreatorIdentityMode): Promise<void> {
   policy(application.currentRevisionId, "missing_revision");
   const [revision] = await tx.select().from(creatorApplicationRevisions).where(eq(creatorApplicationRevisions.id, application.currentRevisionId)).limit(1).for("update");
   const [user] = await tx.select().from(identityUsers).where(eq(identityUsers.id, application.userId)).limit(1).for("update");
   policy(revision && revision.submittedAt && revision.dobEnvelope && revision.ageAtSubmission !== null && revision.ageAtSubmission >= 18 && /^\d{4}-\d{2}-\d{2}$/u.test(revision.ageEvaluatedOn ?? ""), "age_snapshot_invalid");
+  if (identityMode === "enabled") {
+    policy(revision.identityVerificationId, "identity_unverified");
+    const [verified] = await tx.select({ id: creatorIdentityVerifications.id }).from(creatorIdentityVerifications).where(and(
+      eq(creatorIdentityVerifications.id, revision.identityVerificationId),
+      eq(creatorIdentityVerifications.userId, application.userId),
+      eq(creatorIdentityVerifications.state, "passed"),
+    )).limit(1).for("update");
+    policy(verified, "identity_unverified");
+  }
   policy(bounded(revision.artistDisplayName, 1, 200) && bounded(revision.shortIntroduction, 1, 2000) && bounded(revision.applicantEmail, 3, 320) && Array.isArray(revision.portfolioUrls) && revision.portfolioUrls.length > 0 && revision.portfolioUrls.length <= 5 && revision.portfolioUrls.every((value) => typeof value === "string" && /^https:\/\//iu.test(value)) && bounded(revision.primaryArtDiscipline, 1, 100) && bounded(revision.practiceDescription, 1, 4000) && (revision.contentIntent === "general_audience_only" || revision.contentIntent === "may_include_age_restricted"), "snapshot_incomplete");
   policy(user && user.accessStatus === "active" && user.emailVerified, "account_ineligible");
   policy(revision.applicantEmail === user.email, "email_changed");
@@ -190,16 +205,39 @@ export function createCreatorReviewService(input: ServiceInput) {
           ageEvaluatedOn: revision.ageEvaluatedOn,
           submittedAt: revision.submittedAt,
         });
-        await appendAdminAuditEvent(tx, { actorUserId: command.ownerUserId, actorSessionId: command.ownerSessionId, subjectType: "creator_application", subjectId: application.id, action: "creator.application.detail.reveal", outcome: "succeeded", beforeState: null, afterState: { applicationId: application.id, revisionId: currentRevision.id }, assurance: { method: "mfa", actionClass: "owner.creator_application_detail" }, applicationRevision: currentRevision.id, requestId: command.requestId, occurredAt: at });
+        const identity = currentRevision.identityVerificationId
+          ? await readCreatorIdentityForOwner(tx, { verificationId: currentRevision.identityVerificationId, keyring: input.keyring })
+          : null;
+        await appendAdminAuditEvent(tx, { actorUserId: command.ownerUserId, actorSessionId: command.ownerSessionId, subjectType: "creator_application", subjectId: application.id, action: "creator.application.detail.reveal", outcome: "succeeded", beforeState: null, afterState: {
+          applicationId: application.id,
+          revisionId: currentRevision.id,
+          ...(currentRevision.identityVerificationId ? { identityRevealed: true } : {}),
+        }, assurance: { method: "mfa", actionClass: "owner.creator_application_detail" }, applicationRevision: currentRevision.id, requestId: command.requestId, occurredAt: at });
         return {
           application: { id: application.id, creatorUserId: application.userId, state: application.state, version: application.version, currentRevisionId: currentRevision.id },
           revision: projectRevision(currentRevision),
+          identity,
           revisions: revisions.map(projectRevision),
           attestations,
           priorOutcomes: decisions.filter((decision) => decision.applicationId !== application.id),
           payment: { receivingAccountVersionId: account?.id ?? null, challengeId: challenge?.id ?? null, refundObligationId: obligation?.id ?? null, bankName: account?.bankName ?? null, maskedSuffix: account?.maskedSuffix ?? null, proofState: account?.proofState ?? "unverified", refundState: obligation?.state ?? null, refundNotBefore: obligation?.refundNotBefore ?? null, refundDue: obligation?.refundDue ?? null },
         };
       });
+    },
+
+    async listIdentityDuplicates(): Promise<ReadonlyArray<{ userId: string; creatorType: CreatorType; attemptedAt: Date }>> {
+      const at = now();
+      const rows = await input.db.select({
+        userId: creatorIdentityVerifications.userId,
+        creatorType: creatorIdentityVerifications.creatorType,
+        attemptedAt: creatorIdentityVerifications.completedAt,
+      }).from(creatorIdentityVerifications).where(and(
+        eq(creatorIdentityVerifications.state, "failed"),
+        eq(creatorIdentityVerifications.failureReason, "identity_in_use"),
+        gte(creatorIdentityVerifications.completedAt, new Date(at.getTime() - IDENTITY_DUPLICATE_WINDOW_MS)),
+        lte(creatorIdentityVerifications.completedAt, at),
+      )).orderBy(desc(creatorIdentityVerifications.completedAt), desc(creatorIdentityVerifications.id));
+      return rows.map(({ userId, creatorType, attemptedAt }) => ({ userId, creatorType: creatorType as CreatorType, attemptedAt: attemptedAt! }));
     },
 
     async listSubmitted(ownerUserId?: string, at = now()) {
@@ -260,7 +298,7 @@ export function createCreatorReviewService(input: ServiceInput) {
         policy(application.state === expectedState, "invalid_state");
         if (command.action !== "reopen") policy(application.reviewerUserId === command.ownerUserId && application.reviewClaimExpiresAt && application.reviewClaimExpiresAt > at, "claim_expired");
         await requireStepUp(input, tx, { proofId: command.stepUpProofId, sessionId: command.ownerSessionId, userId: command.ownerUserId, actionClass: `owner.creator_application_${command.action}`, now: at });
-        if (command.action === "approve") await revalidateApproval(tx, application, at);
+        if (command.action === "approve") await revalidateApproval(tx, application, at, input.identityMode);
         const nextState = command.action === "request_changes" || command.action === "reopen" ? "changes_requested" : action;
         const [updated] = await tx.update(creatorApplications).set({ state: nextState, reviewerUserId: null, reviewClaimedAt: null, reviewClaimExpiresAt: null, rejectedAt: command.action === "reject" ? at : null, cooldownUntil: command.action === "reject" ? rejectionCooldownUntil(at) : null, version: application.version + 1, updatedAt: at }).where(and(eq(creatorApplications.id, application.id), eq(creatorApplications.version, application.version))).returning();
         policy(updated, "stale_version");

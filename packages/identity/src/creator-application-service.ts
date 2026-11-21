@@ -27,6 +27,8 @@ import {
   rejectionCooldownUntil,
   validateCreatorPortfolioUrls,
 } from "./creator-application-policy.js";
+import type { CreatorIdentityMode } from "./creator-identity-policy.js";
+import { readPassedCreatorIdentity } from "./creator-identity-service.js";
 import {
   creatorPolicyRevisionVersion,
   parseCreatorPolicyRevisionVersion,
@@ -87,6 +89,7 @@ type ReplaySnapshot = {
 type CreatorApplicationServiceInput = {
   db: PawketDatabase;
   keyring: EncryptionKeyring;
+  identityMode?: CreatorIdentityMode;
   commandFingerprintKey: Uint8Array;
   receivingAccountReferences: CreatorReceivingAccountReferencePort;
   policyReferences: CreatorPolicyReferencePort;
@@ -184,6 +187,7 @@ function draftRevisionValues(input: Draft) {
 export function createCreatorApplicationService(input: CreatorApplicationServiceInput) {
   const id = input.idFactory ?? (() => crypto.randomUUID());
   const now = input.now ?? (() => new Date());
+  const identityEnabled = input.identityMode === "enabled";
 
   async function approvedReceivingAccountReference(
     database: PawketDatabase | PawketTransaction,
@@ -237,7 +241,8 @@ export function createCreatorApplicationService(input: CreatorApplicationService
       )
       .limit(1);
     if (!revision) throw new CreatorApplicationPolicyError("missing_revision");
-    const dateOfBirth = revision.dobEnvelope
+    // Verified DOB is owner-only, even for submissions made before a switch rollback.
+    const dateOfBirth = !revision.identityVerificationId && revision.dobEnvelope
       ? decryptSensitiveField({
           envelope: revision.dobEnvelope as EncryptionEnvelope<
             "creator_application_revision",
@@ -377,7 +382,10 @@ export function createCreatorApplicationService(input: CreatorApplicationService
     },
 
     async saveDraft(commandInput: Command & Draft) {
-      return command("save", commandInput, { ...commandInput, idempotencyKey: undefined }, async (tx) => {
+      const fingerprint = {
+        ...commandInput, idempotencyKey: undefined, dateOfBirth: identityEnabled ? undefined : commandInput.dateOfBirth,
+      };
+      return command("save", commandInput, fingerprint, async (tx) => {
         const at = now();
         const existing = await currentApplicationForUpdate(tx, commandInput.userId);
         if (existing && (existing.state === "draft" || existing.state === "changes_requested")) {
@@ -394,7 +402,7 @@ export function createCreatorApplicationService(input: CreatorApplicationService
             .limit(1);
           if (!revision) throw new CreatorApplicationPolicyError("missing_revision");
 
-          const priorDateOfBirth = revision.dobEnvelope
+          const priorDateOfBirth = !identityEnabled && !revision.identityVerificationId && revision.dobEnvelope
             ? decryptSensitiveField({
                 envelope: revision.dobEnvelope as EncryptionEnvelope<
                   "creator_application_revision",
@@ -426,7 +434,7 @@ export function createCreatorApplicationService(input: CreatorApplicationService
               mergedDraft.proposedReceivingAccountId,
               false,
             )) ?? undefined;
-          const dateOfBirth = boundedString(mergedDraft.dateOfBirth, 10, 10);
+          const dateOfBirth = identityEnabled ? null : boundedString(mergedDraft.dateOfBirth, 10, 10);
           const nextVersion = existing.version + 1;
 
           if (existing.state === "changes_requested" && revision.submittedAt) {
@@ -520,7 +528,7 @@ export function createCreatorApplicationService(input: CreatorApplicationService
           commandInput.proposedReceivingAccountId,
           false,
         );
-        const dateOfBirth = boundedString(commandInput.dateOfBirth, 10, 10);
+        const dateOfBirth = identityEnabled ? null : boundedString(commandInput.dateOfBirth, 10, 10);
         const dobEnvelope = dateOfBirth
           ? encryptSensitiveField({
               plaintext: dateOfBirth,
@@ -561,7 +569,7 @@ export function createCreatorApplicationService(input: CreatorApplicationService
       return command(
         "submit",
         commandInput,
-        { ...commandInput, idempotencyKey: undefined },
+        { ...commandInput, idempotencyKey: undefined, dateOfBirth: identityEnabled ? undefined : commandInput.dateOfBirth },
         async (tx) => {
           const at = now();
           const application = await currentApplicationForUpdate(tx, commandInput.userId);
@@ -591,7 +599,11 @@ export function createCreatorApplicationService(input: CreatorApplicationService
             throw new Error("Creator policy reference returned an invalid revision");
           }
 
-          const snapshot = normalizeDraft(commandInput);
+          const verified = identityEnabled
+            ? await readPassedCreatorIdentity(tx, { userId: commandInput.userId, keyring: input.keyring })
+            : null;
+          policy(!identityEnabled || verified, "identity_unverified");
+          const snapshot = normalizeDraft(verified ? { ...commandInput, dateOfBirth: verified.identity.dateOfBirth } : commandInput);
           await approvedReceivingAccountReference(
             tx,
             commandInput.userId,
@@ -637,6 +649,7 @@ export function createCreatorApplicationService(input: CreatorApplicationService
             shortIntroduction: snapshot.shortIntroduction,
             applicantEmail: user.email,
             dobEnvelope,
+            identityVerificationId: verified?.verificationId ?? null,
             portfolioUrls: snapshot.portfolioUrls,
             primaryArtDiscipline: snapshot.primaryArtDiscipline,
             practiceDescription: snapshot.practiceDescription,

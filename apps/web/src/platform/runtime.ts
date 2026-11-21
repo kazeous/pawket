@@ -251,6 +251,7 @@ export function getPlatformRuntime(): WebPlatformRuntime {
   const creatorService = createCreatorApplicationService({
     db: database.db,
     keyring,
+    identityMode: env.CREATOR_IDENTITY_MODE,
     commandFingerprintKey: lookupHmacKey,
     receivingAccountReferences: createCreatorReceivingAccountReferenceValidator({
       db: database.db,
@@ -336,6 +337,7 @@ export function getPlatformRuntime(): WebPlatformRuntime {
   const creatorReview = createCreatorReviewService({
     db: database.db,
     keyring,
+    identityMode: env.CREATOR_IDENTITY_MODE,
     commandFingerprintKey: lookupHmacKey,
     consumeStepUpProof,
     authorizeCommand,
