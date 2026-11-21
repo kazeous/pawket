@@ -35,7 +35,7 @@ Code, migrations and `ops/runbooks/` carry the implementation detail. A decision
 
 ## Accounts and authentication
 
-- Astralyth Account (owner, 2026-11-20). The shared account hostname is moving to `account.astralyth.org` and the
+- Astralyth Account (owner, 2026-11-20). The shared account hostname is `account.astralyth.org` and the
   account wording becomes **Astralyth Account**. The owner chose the Astralyth Studios Cloudflare account for the
   Turnstile widget. [Cutover design and checklist](../plans/current-plan.md#astralyth-account-cutover)
 
