@@ -526,7 +526,9 @@ Copy (Vietnamese, exact):
 
 **Files:**
 - Modify: `docs/progress/current-status.md` (Increment 14 row and next actions), `ops/runbooks/go-live.md` (the identity
-  switch and its provider prerequisite), `docs/plans/current-plan.md` (status line)
+  switch and its provider prerequisite), `docs/plans/current-plan.md` (status line), `ops/runbooks/unmatched-deposits.md`
+  (added after the Task 7 review: the `sender_name_mismatch` reason, and that a mistyped sender name followed by a correct
+  re-entry leaves an earlier unmatched row for the same bank transaction, which is resolved without sending a second refund)
 
 - [ ] **Step 1: Run** `pnpm verify` → lint, typecheck, unit, integration and build all pass.
 - [ ] **Step 2: Run** every browser suite in CI order (`pnpm test:browser`, increment four, five, six, auth-sso,
