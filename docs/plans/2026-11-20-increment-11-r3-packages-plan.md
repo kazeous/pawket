@@ -266,6 +266,10 @@ test("AppShell shows the Commission link only with browse and browseCommissions"
 - Modify: `apps/web/src/ui/commissions/commission-pages.tsx` (`PublicCommissionPackages` renders cards),
   `apps/web/src/ui/public/creator-profile.tsx` (only if the profile list needs a slot beyond `aside`)
 - Modify: `apps/web/src/ui/commissions/package-workbench.tsx` (one hint line)
+- Modify: `apps/web/tests/trust-page-session.test.tsx`: the panel no longer has report buttons (the "several public
+  packages" test expects 0 buttons and keeps its no-alert, no-polling assertions; "identity failure" now only checks the
+  packages still render); the guest, own-package, authenticated-retry and `invalid_request` report tests render the
+  exported `PublicPackageReport` directly instead of going through the panel. The panel stops calling `authenticate`.
 - Modify: `apps/web/src/app/globals.css`
 - Test: `apps/web/tests/public-packages-ui.test.tsx`
 
@@ -305,7 +309,8 @@ test("AppShell shows the Commission link only with browse and browseCommissions"
 - Create: `apps/web/src/ui/commissions/public-package-page.tsx` (moves `PublicCommissionPackagePage` out of
   `commission-pages.tsx`; `PublicPackageReport` moves with it)
 - Modify: `apps/web/src/ui/commissions/commission-pages.tsx`,
-  `apps/web/src/app/creators/[handle]/commissions/[packageId]/page.tsx` (import), `apps/web/src/app/globals.css`
+  `apps/web/src/app/creators/[handle]/commissions/[packageId]/page.tsx` (import), `apps/web/src/app/globals.css`,
+  `apps/web/tests/trust-page-session.test.tsx` (import `PublicPackageReport` from its new file)
 - Test: `apps/web/tests/public-packages-ui.test.tsx`
 
 **Interfaces:**
