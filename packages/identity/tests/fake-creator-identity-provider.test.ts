@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import {
   createFakeCreatorIdentityProvider,
+  CreatorIdentityProviderPayloadError,
   CreatorIdentityProviderSignatureError,
   signFakeIdentityResult,
 } from "../src/index.js";
@@ -82,7 +83,12 @@ describe("fake creator identity provider", () => {
 
   it.each(["{", JSON.stringify({ ...payload, resultRef: 42 }), JSON.stringify({ ...payload, identity: undefined })])(
     "rejects an unusable signed result without echoing the body",
-    (body) => expect(() => provider().parseResult({ rawBody: body, headers: signedHeaders(body) }))
-      .toThrow("Invalid creator identity provider result"),
+    (body) => {
+      const parse = () => provider().parseResult({ rawBody: body, headers: signedHeaders(body) });
+      expect(parse).toThrow(expect.objectContaining({
+        name: "CreatorIdentityProviderPayloadError", message: "Invalid creator identity provider result",
+      }));
+      expect(parse).toThrow(expect.any(CreatorIdentityProviderPayloadError));
+    },
   );
 });

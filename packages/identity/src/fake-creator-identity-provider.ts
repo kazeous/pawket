@@ -1,7 +1,11 @@
 import { createHmac, timingSafeEqual } from "node:crypto";
 import { z } from "zod";
 
-import { CreatorIdentityProviderSignatureError, type CreatorIdentityProvider } from "./creator-identity-provider.js";
+import {
+  CreatorIdentityProviderPayloadError,
+  CreatorIdentityProviderSignatureError,
+  type CreatorIdentityProvider,
+} from "./creator-identity-provider.js";
 
 const resultSchema = z.object({
   sessionRef: z.string().min(1),
@@ -16,10 +20,10 @@ function parsePayload(rawBody: string) {
   try {
     value = JSON.parse(rawBody);
   } catch {
-    throw new Error("Invalid creator identity provider result");
+    throw new CreatorIdentityProviderPayloadError();
   }
   const parsed = resultSchema.safeParse(value);
-  if (!parsed.success) throw new Error("Invalid creator identity provider result");
+  if (!parsed.success) throw new CreatorIdentityProviderPayloadError();
   return parsed.data;
 }
 

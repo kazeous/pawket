@@ -49,6 +49,11 @@ describe("creator identity policy", () => {
     expect(normalizeIdentityName("ĐẶNG THỊ ÁNH")).toBe(normalizeIdentityName("dang thi anh"));
   });
 
+  it("normalizes eth look-alikes in bank-statement names", () => {
+    expect(normalizeIdentityName("Hoàng Thị \u00D0ào")).toBe("HOANG THI DAO");
+    expect(normalizeIdentityName("Hoàng Thị \u00F0ào")).toBe("HOANG THI DAO");
+  });
+
   it("allows both verified holder names for a household business", () => {
     expect(identityHolderNames(hkd)).toEqual(["NGUYEN VAN AN", "HO KINH DOANH AN STUDIO"]);
     expect(identityHolderNames(vnIndividual)).toEqual(["NGUYEN VAN AN"]);
@@ -56,6 +61,17 @@ describe("creator identity policy", () => {
 
   it.each([vnIndividual, hkd, foreign])("accepts valid $creatorType identity fields", (identity) => {
     expect(parseVerifiedIdentity(identity)).toEqual(identity);
+  });
+
+  it("stores a padded legal name without the surrounding spaces", () => {
+    expect(parseVerifiedIdentity({ ...vnIndividual, legalName: "  Nguyễn Văn An  " }).legalName).toBe("Nguyễn Văn An");
+  });
+
+  it.each([hkd, foreign])("trims every string field before validating $creatorType", (identity) => {
+    const padded = Object.fromEntries(Object.entries(identity).map(([field, value]) => [
+      field, typeof value === "string" ? `  ${value}  ` : value,
+    ]));
+    expect(parseVerifiedIdentity(padded)).toEqual(identity);
   });
 
   it.each([
@@ -68,6 +84,9 @@ describe("creator identity policy", () => {
     ["an invalid personal ID", { ...vnIndividual, personalIdNumber: "A01234567789" }],
     ["a lowercase document number", { ...foreign, documentNumber: "tk1234567" }],
     ["a short address", { ...vnIndividual, residentialAddress: "1234" }],
+    ["a blank legal name", { ...vnIndividual, legalName: "  " }],
+    ["a legal name containing a control character", { ...vnIndividual, legalName: "A\u0000B" }],
+    ["an address with a control character before trimming", { ...hkd, businessAddress: `\t${hkd.businessAddress}` }],
   ])("rejects %s", (_label, value) => {
     expect(() => parseVerifiedIdentity(value)).toThrow(expect.any(CreatorIdentityPolicyError));
     expect(() => parseVerifiedIdentity(value)).toThrow("invalid_identity");

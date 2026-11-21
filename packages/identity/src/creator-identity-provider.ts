@@ -23,3 +23,10 @@ export class CreatorIdentityProviderSignatureError extends Error {
     this.name = "CreatorIdentityProviderSignatureError";
   }
 }
+
+export class CreatorIdentityProviderPayloadError extends Error {
+  constructor() {
+    super("Invalid creator identity provider result");
+    this.name = "CreatorIdentityProviderPayloadError";
+  }
+}

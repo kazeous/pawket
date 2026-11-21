@@ -73,13 +73,21 @@ export class CreatorIdentityPolicyError extends Error {
 }
 
 export function parseVerifiedIdentity(value: unknown): VerifiedIdentity {
-  const parsed = verifiedIdentitySchema.safeParse(value);
+  if (typeof value !== "object" || value === null || Array.isArray(value)) {
+    throw new CreatorIdentityPolicyError("invalid_identity");
+  }
+  const fields = Object.entries(value).map(([name, field]) => {
+    if (typeof field !== "string") return [name, field];
+    if (/\p{Cc}/u.test(field)) throw new CreatorIdentityPolicyError("invalid_identity");
+    return [name, field.trim()];
+  });
+  const parsed = verifiedIdentitySchema.safeParse(Object.fromEntries(fields));
   if (!parsed.success) throw new CreatorIdentityPolicyError("invalid_identity");
   return parsed.data;
 }
 
 export function normalizeIdentityName(value: string): string {
-  return value.normalize("NFD").replace(/\p{M}/gu, "").replace(/[đĐ]/gu, "D").toUpperCase().replace(/\s+/gu, " ").trim();
+  return value.normalize("NFD").replace(/\p{M}/gu, "").replace(/[đĐðÐ]/gu, "D").toUpperCase().replace(/\s+/gu, " ").trim();
 }
 
 export function identityHolderNames(identity: VerifiedIdentity): readonly string[] {
