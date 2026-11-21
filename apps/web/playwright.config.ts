@@ -25,6 +25,7 @@ export default defineConfig({
     "trust-enforcement.playwright.ts",
     "notifications.playwright.ts",
     "notifications-discord.playwright.ts",
+    "commission-browse.playwright.ts",
     "ui-foundation.playwright.ts",
     "ui-regression.playwright.ts",
     "resolution-ui.playwright.ts",
