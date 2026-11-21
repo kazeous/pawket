@@ -155,7 +155,8 @@ CREATOR_IDENTITY_WEBHOOK_SECRET: "x".repeat(32) }`.
   `appEnv` is `staging` or `production`. Wire into `index.ts`.
 - [ ] **Step 4: Compose and CI** — add `CREATOR_IDENTITY_MODE: disabled` to web and worker in `compose.prod.yaml`, and
   `CREATOR_IDENTITY_PROVIDER: ${CREATOR_IDENTITY_PROVIDER:-}` and `CREATOR_IDENTITY_WEBHOOK_SECRET: ${CREATOR_IDENTITY_WEBHOOK_SECRET:-}`
-  to web only; add `CREATOR_IDENTITY_MODE: disabled` to the top-level env of `verify.yml`. Run `pnpm compose:validate` → ok.
+  to web **and worker** (corrected after the Task 1 review: the worker parses the same config, so with the mode enabled it
+  refuses to start without both values); add `CREATOR_IDENTITY_MODE: disabled` to the top-level env of `verify.yml`. Run `pnpm compose:validate` → ok.
 - [ ] **Step 5: Run** `pnpm test packages/config` → PASS.
 - [ ] **Step 6: Commit** — `feat(config): add the creator identity switch`.
 
