@@ -56,7 +56,7 @@ These are choices the spec left open or that this plan makes differently from th
   plus the representative's full name, date of birth and personal identification number (and residential address).
   Foreign individual: full legal name, date of birth, nationality, passport or other official document number,
   residential address.
-- Name normalization for every name comparison: NFD, strip combining marks, `đ`/`Đ` to `D`, uppercase, collapse
+- Name normalization for every name comparison: NFD, strip combining marks, `đ`/`Đ` and the look-alikes `ð`/`Ð` (U+00F0/U+00D0) to `D`, uppercase, collapse
   whitespace, trim.
 - Allowed account-holder names: the legal name; for a household business also the business name.
 - One creator account per identity: personal ID (individuals and representatives), nationality plus document number
@@ -251,7 +251,7 @@ JSON body `{ sessionRef, resultRef, outcome, identity, assurance }`.
 
 ```ts
 export function normalizeIdentityName(value: string): string {
-  return value.normalize("NFD").replace(/\p{M}/gu, "").replace(/[đĐ]/gu, "D").toUpperCase().replace(/\s+/gu, " ").trim();
+  return value.normalize("NFD").replace(/\p{M}/gu, "").replace(/[đĐðÐ]/gu, "D").toUpperCase().replace(/\s+/gu, " ").trim();
 }
 ```
 
