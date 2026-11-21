@@ -382,3 +382,22 @@ test("all three return nothing while publishing is disabled", async () => {
   expect(await query.listPublicCreators({ discipline: null, handlePrefix: "disabled-artist", cursor: null, limit: 24 }))
     .toEqual({ items: [], nextCursor: null });
 });
+
+test("readPublicPages returns visible pages only and rejects more than 48 ids", async () => {
+  const visible = await publishCreator("batch-visible", { showcases: 2 });
+  const held = await publishCreator("batch-held");
+  const suspended = await publishCreator("batch-suspended");
+  pageHoldIds.add(held.pageId);
+  capabilities.set(suspended.userId, "suspended");
+  showcaseHoldIds.add(visible.showcaseIds[1]!);
+  const ids = [held.pageId, visible.pageId, suspended.pageId, randomUUID(), visible.pageId];
+  const { query } = composition();
+
+  const pages = await query.readPublicPages(ids);
+  expect([...pages.keys()]).toEqual([visible.pageId]);
+  expect(pages.get(visible.pageId)?.showcases.map(({ sourceShowcaseId }) => sourceShowcaseId)).toEqual([visible.showcaseIds[0]]);
+  expect(pages.get(visible.pageId)?.avatar?.assetId).toBe(visible.avatar.assetId);
+  expect(await composition("disabled").query.readPublicPages(ids)).toEqual(new Map());
+  await expect(query.readPublicPages(Array<string>(49).fill(visible.pageId))).rejects.toMatchObject({ code: "INVALID_QUERY" });
+  await expect(query.readPublicPages([visible.pageId, "invalid"])).rejects.toMatchObject({ code: "INVALID_QUERY" });
+});
