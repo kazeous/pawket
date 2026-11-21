@@ -5,6 +5,7 @@ import {
   createFakeCreatorIdentityProvider,
   CreatorIdentityError,
   CreatorIdentityProviderPayloadError,
+  signFakeIdentityResult,
   type CreatorIdentityStatus,
 } from "../src/index.js";
 
@@ -57,9 +58,9 @@ function startRequest(payload: unknown = { creatorType: "vn_individual" }, reque
   });
 }
 
-function webhookRequest(rawBody = '{ "outcome": "passed" }\n') {
+function webhookRequest(rawBody = '{ "outcome": "passed" }\n', headers: Record<string, string> = {}) {
   return new Request(`${origin}/api/v1/webhooks/creator-identity`, {
-    method: "POST", headers: { "x-pawket-fake-signature": "test-signature" }, body: rawBody,
+    method: "POST", headers: { "x-pawket-fake-signature": "test-signature", ...headers }, body: rawBody,
   });
 }
 
@@ -145,10 +146,10 @@ describe("creator identity HTTP boundary", () => {
 
   test("webhook reads each raw delivery once and acknowledges replays without an applicant session", async () => {
     const { handlers, service, authenticate } = setup({ signedIn: false });
-    const rawBody = '{ "identity": { "personalIdNumber": "001234567789" } }\n';
+    const rawBody = '{ "identity": { "legalName": "Nguyễn Văn An", "personalIdNumber": "001234567789" } }\n';
     for (let attempt = 0; attempt < 2; attempt++) {
       const request = webhookRequest(rawBody);
-      const read = vi.spyOn(request, "text");
+      const read = vi.spyOn(request.body!, "getReader");
       const response = await handlers.webhook(request);
       expect(response.status).toBe(204);
       expect(await response.text()).toBe("");
@@ -157,6 +158,64 @@ describe("creator identity HTTP boundary", () => {
     expect(service.acceptProviderResult).toHaveBeenCalledTimes(2);
     expect(service.acceptProviderResult).toHaveBeenLastCalledWith({ rawBody, headers: expect.any(Headers) });
     expect(authenticate).not.toHaveBeenCalled();
+  });
+
+  test("refuses a declared length above one MiB before opening the body", async () => {
+    const { handlers, service } = setup();
+    const request = webhookRequest("{}", { "content-length": "1048577" });
+    expect((await handlers.webhook(request)).status).toBe(413);
+    expect(request.bodyUsed).toBe(false);
+    expect(service.acceptProviderResult).not.toHaveBeenCalled();
+  });
+
+  test("cancels an oversized stream without a declared length", async () => {
+    const { handlers, service } = setup();
+    const cancel = vi.fn();
+    let pulls = 0;
+    const body = new ReadableStream<Uint8Array>({
+      pull(controller) {
+        if (pulls === 2) controller.close();
+        else controller.enqueue(new Uint8Array(pulls++ === 0 ? 1_048_576 : 1));
+      },
+      cancel,
+    }, { highWaterMark: 0 });
+    const request = new Request(`${origin}/api/v1/webhooks/creator-identity`, {
+      method: "POST", body, duplex: "half",
+    } as RequestInit & { duplex: "half" });
+    expect((await handlers.webhook(request)).status).toBe(413);
+    expect(cancel).toHaveBeenCalledOnce();
+    expect(service.acceptProviderResult).not.toHaveBeenCalled();
+  });
+
+  test.each(["-1", "2.0", "9007199254740992"])("refuses invalid Content-Length %s before reading", async (length) => {
+    const { handlers, service } = setup();
+    const request = webhookRequest("{}", { "content-length": length });
+    expect((await handlers.webhook(request)).status).toBe(400);
+    expect(request.bodyUsed).toBe(false);
+    expect(service.acceptProviderResult).not.toHaveBeenCalled();
+  });
+
+  test("refuses a Content-Length that differs from the bytes received", async () => {
+    const { handlers, service } = setup();
+    const request = webhookRequest("{}", { "content-length": "3" });
+    expect((await handlers.webhook(request)).status).toBe(400);
+    expect(service.acceptProviderResult).not.toHaveBeenCalled();
+  });
+
+  test("acknowledges an ordinary signed body with its byte length", async () => {
+    const fake = createFakeCreatorIdentityProvider({ appBaseUrl: origin, webhookSecret: secret });
+    const accept = vi.fn<Service["acceptProviderResult"]>(async (input) => {
+      fake.parseResult(input);
+      return { verificationId, state: "passed" };
+    });
+    const { handlers } = setup({ service: { acceptProviderResult: accept } });
+    const body = JSON.stringify({ sessionRef: session, resultRef: "result-1", outcome: "passed", identity: { legalName: "Nguyễn Văn An" }, assurance: "synthetic" });
+    const response = await handlers.webhook(webhookRequest(body, {
+      "content-length": String(new TextEncoder().encode(body).byteLength),
+      "x-pawket-fake-signature": signFakeIdentityResult(secret, body),
+    }));
+    expect(response.status).toBe(204);
+    expect(accept).toHaveBeenCalledExactlyOnceWith({ headers: expect.any(Headers), rawBody: body });
   });
 
   test("acknowledges an expired callback with an empty 204", async () => {

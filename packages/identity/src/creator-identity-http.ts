@@ -13,6 +13,7 @@ type Service = Pick<ReturnType<typeof createCreatorIdentityService>,
   "start" | "getOwnStatus" | "acceptProviderResult" | "sessionBelongsTo">;
 
 const privateHeaders = { "cache-control": "no-store", "referrer-policy": "no-referrer" };
+const MAX_WEBHOOK_BODY_BYTES = 1_048_576;
 const creatorType = z.enum(["vn_individual", "household_business", "foreign_individual"]);
 const startSchema = z.object({ creatorType });
 const fakeResultSchema = z.object({
@@ -33,6 +34,42 @@ function unavailable() {
 
 function invalid() {
   return json(400, { code: "INVALID_REQUEST" });
+}
+
+async function readWebhookBody(request: Request): Promise<string | Response> {
+  const contentLength = request.headers.get("content-length");
+  const declared = contentLength === null ? null : Number(contentLength);
+  if (contentLength !== null && (!/^[0-9]+$/u.test(contentLength) || !Number.isSafeInteger(declared))) return invalid();
+  if (declared !== null && declared > MAX_WEBHOOK_BODY_BYTES) return json(413, { code: "BODY_TOO_LARGE" });
+  if (!request.body) return declared ? invalid() : "";
+
+  const reader = request.body.getReader();
+  const chunks: Uint8Array[] = [];
+  let size = 0;
+  try {
+    for (;;) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      size += value.byteLength;
+      if (size > MAX_WEBHOOK_BODY_BYTES) {
+        void reader.cancel().catch(() => undefined);
+        return json(413, { code: "BODY_TOO_LARGE" });
+      }
+      if (value.byteLength > 0) chunks.push(value);
+    }
+    if (declared !== null && size !== declared) return invalid();
+    const bytes = new Uint8Array(size);
+    let offset = 0;
+    for (const chunk of chunks) {
+      bytes.set(chunk, offset);
+      offset += chunk.byteLength;
+    }
+    return new TextDecoder("utf-8", { fatal: true }).decode(bytes);
+  } catch {
+    return invalid();
+  } finally {
+    reader.releaseLock();
+  }
 }
 
 function notFound() {
@@ -138,12 +175,8 @@ export function createCreatorIdentityHttpHandlers(input: {
     async webhook(request: Request) {
       if (!service) return notFound();
       if (request.method !== "POST") return json(405, { code: "METHOD_NOT_ALLOWED" });
-      let rawBody: string;
-      try {
-        rawBody = await request.text();
-      } catch {
-        return invalid();
-      }
+      const rawBody = await readWebhookBody(request);
+      if (rawBody instanceof Response) return rawBody;
       try {
         await service.acceptProviderResult({ rawBody, headers: request.headers });
         return new Response(null, { status: 204, headers: privateHeaders });
