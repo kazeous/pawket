@@ -1,6 +1,9 @@
 
 export * from "./core-identity-policy.js";
 export * from "./creator-application-policy.js";
+export * from "./creator-identity-policy.js";
+export * from "./creator-identity-provider.js";
+export * from "./fake-creator-identity-provider.js";
 export * from "./creator-catalog-port.js";
 export * from "./tip-assurance-port.js";
 export * from "./sepay-assurance-port.js";
