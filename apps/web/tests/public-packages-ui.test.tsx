@@ -260,6 +260,16 @@ test("terms, policy and brief instructions render before the request anchor", as
     && content?.includes('/media/second-media/thumb'))).toBe(true);
 });
 
+test("a package that is not accepting shows its status in the panel instead of the request link", async () => {
+  // Owner decision 2026-11-21: a paused package must not invite a request from the price panel.
+  const html = await renderPackagePage({ signedIn: true, offering: { ...fixedPackage, accepting: false } });
+  const panel = html.match(/<header\b[^>]*class="package-panel[^>]*>(.*?)<\/header>/su)?.[1] ?? "";
+  expect(panel).toContain("Tạm ngưng nhận đơn");
+  expect(panel).not.toContain("Gửi yêu cầu");
+  expect(panel).not.toContain('href="#commission-request"');
+  expect(html).toContain('id="commission-request"');
+});
+
 test("a custom-quote package shows Giá theo brief and no tiles", async () => {
   const html = await renderPackagePage({ offering: { ...fixedPackage, route: "custom_quote", terms: null }, creator: { kind: "not_found" } });
   const panel = html.match(/<header\b[^>]*class="package-panel[^>]*>(.*?)<\/header>/su)?.[1] ?? "";

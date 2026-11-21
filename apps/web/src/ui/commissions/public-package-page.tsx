@@ -5,6 +5,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
+import { Badge } from "@/components/ui/badge";
 import { buttonVariants } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { getPlatformRuntime } from "@/platform/runtime";
@@ -71,7 +72,12 @@ function PackagePricePanel({ offering, artistName, artistHref, avatar }: Readonl
           <a className="text-link" href="#package-terms"><strong>Quyền sử dụng</strong><span>Xem chi tiết</span></a>
         </div>
       ) : null}
-      <a className="button-link" href="#commission-request">Gửi yêu cầu</a>
+      {offering.accepting ? (
+        <a className="button-link" href="#commission-request">Gửi yêu cầu</a>
+      ) : (
+        // Owner decision 2026-11-21: a package that is not accepting shows its status instead of inviting a request.
+        <Badge variant="outline" className="package-card__status" data-accepting={false}>{packageStatusLabel(offering)}</Badge>
+      )}
       <p className="package-panel__note">Bạn chuyển khoản thẳng cho nghệ sĩ khi đơn được xác nhận. Pawket không giữ tiền.</p>
       <div className="package-panel__artist">
         {avatar ? <img src={avatar.src} width={avatar.width} height={avatar.height} alt="" /> : null}

@@ -301,6 +301,8 @@ next to VGen, Pipipen and Draw Market, the three reference sites the owner named
   (up to 8, at most 2 per artist) while `/packages` also lists paused ones with their badge; "Commission" sits between
   "Tác phẩm" and "Nghệ sĩ" via a `browseCommissions` prop; cards on the artist's own page omit the artist line; the
   package gallery is server-rendered with an avatar fallback; `/packages` stays out of the sitemap.
+  In the R3 visual pass (2026-11-21) the owner decided that a package that is not accepting shows its status badge
+  ("Tạm ngưng nhận đơn") in the price panel instead of the "Gửi yêu cầu" link.
 
 ## Content policy direction
 

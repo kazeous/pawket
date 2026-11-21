@@ -52,6 +52,8 @@ Playwright with axe, pnpm 11 via Corepack.
    dialog ("Báo cáo"); that is where the trust browser test reports a package today. Same move as R2 made for showcases.
 2. **The request form stays below the terms** in the main column. "Gửi yêu cầu" in the price panel is a link to it
    (`#commission-request`). The form's acceptance line says the terms are "ở trên", which stays true.
+   Owner decision in the visual pass (2026-11-21, "Yes, show the badge"): when the package is not accepting, the price
+   panel shows the status badge ("Tạm ngưng nhận đơn", today's wording) instead of "Gửi yêu cầu".
 3. **The fourth price-panel tile is "Quyền sử dụng" with a link to the full section** (the terms card that holds it, so
    the shared `CommissionTerms` component needs no anchor). Usage rights are free text; there is no short label to show.
 4. **The cross-creator listing reuses the per-creator evaluation**, one short transaction per creator with today's locks,

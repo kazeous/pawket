@@ -1727,7 +1727,7 @@ select:-webkit-autofill {
   font-size: var(--text-sm);
 }
 
-.package-panel > .button-link {
+.package-panel > :is(.button-link, .package-card__status) {
   justify-self: start;
 }
 
