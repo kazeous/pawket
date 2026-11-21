@@ -36,6 +36,7 @@ import {
   createCreatorApplicationHttpHandlers,
   createCreatorApplicationService,
   createCreatorIdentityHttpHandlers,
+  createCreatorIdentityHolderNamePort,
   createCreatorIdentityService,
   createFakeCreatorIdentityProvider,
   type CreatorIdentityMode,
@@ -365,6 +366,7 @@ export function getPlatformRuntime(): WebPlatformRuntime {
     },
     calendarVersion: env.VN_BUSINESS_CALENDAR_VERSION,
     consumeStepUpProof,
+    identity: { mode: env.CREATOR_IDENTITY_MODE, holderNames: createCreatorIdentityHolderNamePort({ keyring }) },
   });
 
   async function authenticate(headers: Headers, allowExpiredLease = false) {

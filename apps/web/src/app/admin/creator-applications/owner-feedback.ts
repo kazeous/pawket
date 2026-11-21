@@ -63,6 +63,12 @@ export function reconciliationNotice(payload: Record<string, unknown>): OwnerNot
   }
   if (result.kind === "unmatched") {
     const reason = typeof result.reason === "string" ? result.reason : "unknown";
+    if (reason === "sender_name_mismatch") {
+      return {
+        tone: "warning",
+        text: "Tên người gửi không khớp với danh tính đã xác minh. Giao dịch được ghi là chưa khớp và cần hoàn trả.",
+      };
+    }
     const label = unmatchedReasons[reason] ?? reason;
     return {
       tone: "warning",

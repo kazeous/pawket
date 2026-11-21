@@ -136,9 +136,23 @@ export function OwnerWorkbench({ initialActorUserId }: { initialActorUserId: str
   }
 
   function reconcile(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault(); const values = new FormData(event.currentTarget); const idempotencyKey = crypto.randomUUID();
-    const action = async () => { const payload = await api("/api/v1/admin/verification-deposits/reconcile", post({ bankTransactionReference: values.get("bankTransactionReference"), actualAmountVnd: Number(values.get("actualAmountVnd")), actualTransferReference: values.get("actualTransferReference"), receivedAt: new Date(String(values.get("receivedAt"))).toISOString(), sourceBankBin: values.get("sourceBankBin") || undefined, sourceAccountNumber: values.get("sourceAccountNumber") || undefined, privateNote: values.get("privateNote") }, { "idempotency-key": idempotencyKey })); setNotice(reconciliationNotice(payload)); await load(); };
-    return run(action);
+    event.preventDefault();
+    const values = new FormData(event.currentTarget);
+    const idempotencyKey = crypto.randomUUID();
+    return run(async () => {
+      const payload = await api("/api/v1/admin/verification-deposits/reconcile", post({
+        bankTransactionReference: values.get("bankTransactionReference"),
+        actualAmountVnd: Number(values.get("actualAmountVnd")),
+        actualTransferReference: values.get("actualTransferReference"),
+        receivedAt: new Date(String(values.get("receivedAt"))).toISOString(),
+        sourceBankBin: values.get("sourceBankBin") || undefined,
+        sourceAccountNumber: values.get("sourceAccountNumber") || undefined,
+        senderName: values.get("senderName") || undefined,
+        privateNote: values.get("privateNote"),
+      }, { "idempotency-key": idempotencyKey }));
+      setNotice(reconciliationNotice(payload));
+      await load();
+    });
   }
 
   if (loading) return <LoadingState label="Đang tải owner workspace…" />;
@@ -157,7 +171,20 @@ export function OwnerWorkbench({ initialActorUserId }: { initialActorUserId: str
 
     {tab === "refunds" ? <section className="work-surface stack"><div><p className="eyebrow">Hoàn trả</p><h2>Nghĩa vụ xác minh chuyển khoản</h2></div>{obligations.length === 0 ? <EmptyState title="Không có nghĩa vụ hoàn trả" /> : obligations.map((item) => <article className="refund-item stack compact" key={item.id}><div className="section-heading"><div><h3>{item.artistDisplayName ?? "Creator chưa có tên"} · {item.amountVnd.toLocaleString("vi-VN")} VND</h3><p className="muted">{item.bankName} {item.maskedSuffix} · cửa sổ {item.refundNotBefore} → {item.refundDue}</p></div><StatusTag tone={item.state === "sent" ? "success" : item.state === "attention_required" ? "error" : "warning"}>{item.state}</StatusTag></div>{item.state !== "sent" ? <><button type="button" className="secondary" disabled={working} onClick={() => reveal(item)}>Mở đích hoàn trả sau xác thực</button>{destination?.obligationId === item.id ? <StatusBanner tone="warning" title="Thông tin chỉ dùng cho lần hoàn này"><p className="mono">{String(destination.data.bankName ?? "")} · {String(destination.data.accountNumber ?? "")} · {String(destination.data.accountHolderLabel ?? "")}</p></StatusBanner> : null}<form className="refund-form" onSubmit={(event) => recordRefund(event, item)}><Field htmlFor={`outcome-${item.id}`} label="Kết quả" required><select id={`outcome-${item.id}`} name="outcome"><option value="sent">Đã gửi</option><option value="attention_required">Cần xử lý</option></select></Field><Field htmlFor={`amount-${item.id}`} label="Số tiền thực gửi"><input id={`amount-${item.id}`} name="actualAmountVnd" type="number" min="1" defaultValue={item.amountVnd} /></Field><Field htmlFor={`reference-${item.id}`} label="Mã giao dịch outbound"><input id={`reference-${item.id}`} name="outboundBankReference" /></Field><Field htmlFor={`attention-${item.id}`} label="Lý do cần xử lý"><input id={`attention-${item.id}`} name="attentionReason" /></Field><button disabled={working}>Ghi nhận hoàn trả</button></form></> : null}</article>)}</section> : null}
 
-    {tab === "reconcile" ? <section className="work-surface stack"><div><p className="eyebrow">Đối soát thủ công</p><h2>Ghi nhận giao dịch đến</h2><p className="muted">Mỗi lần submit được bảo vệ bằng idempotency key và xác thực lại hai bước.</p></div><form className="settings-columns reconcile-form" onSubmit={reconcile}><Field htmlFor="bank-reference" label="Mã giao dịch ngân hàng" required><input id="bank-reference" name="bankTransactionReference" required minLength={6} /></Field><Field htmlFor="actual-amount" label="Số tiền thực nhận" required><input id="actual-amount" name="actualAmountVnd" type="number" min="1" required /></Field><Field htmlFor="transfer-reference" label="Nội dung chuyển khoản" required><input id="transfer-reference" name="actualTransferReference" required /></Field><Field htmlFor="received-at" label="Thời điểm nhận" required><input id="received-at" name="receivedAt" type="datetime-local" required /></Field><Field htmlFor="source-bin" label="BIN ngân hàng nguồn"><input id="source-bin" name="sourceBankBin" inputMode="numeric" minLength={6} maxLength={6} /></Field><Field htmlFor="source-account" label="Số tài khoản nguồn"><input id="source-account" name="sourceAccountNumber" inputMode="numeric" /></Field><Field htmlFor="reconcile-note" label="Ghi chú riêng" required><textarea id="reconcile-note" name="privateNote" required /></Field><button disabled={working}>Đối soát giao dịch</button></form></section> : null}
+    {tab === "reconcile" ? <section className="work-surface stack">
+      <div><p className="eyebrow">Đối soát thủ công</p><h2>Ghi nhận giao dịch đến</h2><p className="muted">Mỗi lần submit được bảo vệ bằng idempotency key và xác thực lại hai bước.</p></div>
+      <form className="settings-columns reconcile-form" onSubmit={reconcile}>
+        <Field htmlFor="bank-reference" label="Mã giao dịch ngân hàng" required><input id="bank-reference" name="bankTransactionReference" required minLength={6} /></Field>
+        <Field htmlFor="actual-amount" label="Số tiền thực nhận" required><input id="actual-amount" name="actualAmountVnd" type="number" min="1" required /></Field>
+        <Field htmlFor="transfer-reference" label="Nội dung chuyển khoản" required><input id="transfer-reference" name="actualTransferReference" required /></Field>
+        <Field htmlFor="received-at" label="Thời điểm nhận" required><input id="received-at" name="receivedAt" type="datetime-local" required /></Field>
+        <Field htmlFor="source-bin" label="BIN ngân hàng nguồn"><input id="source-bin" name="sourceBankBin" inputMode="numeric" minLength={6} maxLength={6} /></Field>
+        <Field htmlFor="source-account" label="Số tài khoản nguồn"><input id="source-account" name="sourceAccountNumber" inputMode="numeric" /></Field>
+        <Field htmlFor="sender-name" label="Tên người gửi (theo sao kê)"><input id="sender-name" name="senderName" /></Field>
+        <Field htmlFor="reconcile-note" label="Ghi chú riêng" required><textarea id="reconcile-note" name="privateNote" required /></Field>
+        <button disabled={working}>Đối soát giao dịch</button>
+      </form>
+    </section> : null}
 
   </div>;
 }

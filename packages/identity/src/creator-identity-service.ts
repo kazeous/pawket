@@ -14,7 +14,9 @@ import { and, asc, count, desc, eq, exists, gt, inArray, isNull, lt, ne, notExis
 import {
   CreatorIdentityPolicyError,
   identityFingerprints,
+  identityHolderNames,
   maskIdentity,
+  normalizeIdentityName,
   parseVerifiedIdentity,
   type CreatorIdentityMode,
   type CreatorType,
@@ -70,6 +72,15 @@ export async function readPassedCreatorIdentity(
     .from(verifications).where(passedForUser(input.userId)).limit(1);
   if (!row?.identityEnvelope) return null;
   return { verificationId: row.id, identity: readIdentity(row.id, row.identityEnvelope, input.keyring) };
+}
+
+export function createCreatorIdentityHolderNamePort({ keyring }: { keyring: EncryptionKeyring }) {
+  return {
+    async senderNameMatches(tx: PawketTransaction, applicantUserId: string, senderName: string): Promise<boolean> {
+      const passed = await readPassedCreatorIdentity(tx, { userId: applicantUserId, keyring });
+      return passed !== null && identityHolderNames(passed.identity).includes(normalizeIdentityName(senderName));
+    },
+  };
 }
 
 export async function hasPassedCreatorIdentity(tx: PawketTransaction | PawketDatabase, userId: string): Promise<boolean> {

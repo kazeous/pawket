@@ -5,7 +5,7 @@ import { drizzle } from "drizzle-orm/postgres-js";
 import postgres from "postgres";
 import { afterAll, beforeAll, describe, expect, test } from "vitest";
 
-import { identityUsers } from "@pawket/database";
+import { identityUsers, type PawketTransaction } from "@pawket/database";
 import {
   createEncryptionKeyring,
   decryptSensitiveField,
@@ -62,6 +62,7 @@ type VerificationDepositService = {
     receivedAt: Date;
     sourceBankBin?: string;
     sourceAccountNumber?: string;
+    senderName?: string;
     privateNote: string;
   }): Promise<ReconciliationProjection>;
   revealRefundDestination(input: {
@@ -232,10 +233,16 @@ afterAll(async () => {
   await client.end();
 });
 
-function service(database = db): VerificationDepositService {
+type IdentityCheck = {
+  mode: "disabled" | "enabled";
+  holderNames: { senderNameMatches(tx: PawketTransaction, applicantUserId: string, senderName: string): Promise<boolean> };
+};
+
+function service(database = db, identity?: IdentityCheck): VerificationDepositService {
   expect(typeof api.createVerificationDepositService).toBe("function");
   return api.createVerificationDepositService!({
     db: database,
+    identity,
     keyring,
     lookupHmacKey,
     supportedBanks,
@@ -254,6 +261,59 @@ function service(database = db): VerificationDepositService {
       return true;
     },
   });
+}
+
+async function senderNameReconciliation(mode: IdentityCheck["mode"], allowedName?: string) {
+  const applicantUserId = randomUUID();
+  const applicationId = randomUUID();
+  const revisionId = randomUUID();
+  const email = `${applicantUserId}@example.test`;
+  const accountNumber = "001234500777";
+  const deposits = service(db, {
+    mode,
+    holderNames: {
+      async senderNameMatches(_tx, userId, senderName) {
+        if (mode === "disabled") throw new Error("Disabled identity must not check a sender name");
+        expect(userId).toBe(applicantUserId);
+        return senderName === allowedName;
+      },
+    },
+  });
+  await db.insert(identityUsers).values({
+    id: applicantUserId, name: "Synthetic applicant", email, canonicalEmail: email,
+    emailVerified: true, emailVerifiedAt: clock, emailVerificationProvenance: "password_email_challenge",
+    createdAt: clock, updatedAt: clock,
+  });
+  const { referenceId } = await api.createReceivingAccountService!({ db, keyring, lookupHmacKey, supportedBanks, now: () => clock })
+    .propose({ applicantUserId, sessionId: "sender-test-session", primaryAuthenticatedAt: clock, idempotencyKey: randomUUID(),
+      bankBin: "970436", accountNumber, accountHolderLabel: "UNVERIFIED TYPED LABEL" });
+  await client`
+    insert into creator_applications (id, user_id, state, version, current_revision_id, created_at, updated_at)
+    values (${applicationId}, ${applicantUserId}, 'submitted', 2, ${revisionId}, ${clock.toISOString()}, ${clock.toISOString()})
+  `;
+  await client`
+    insert into creator_application_revisions (
+      id, application_id, revision_number, artist_display_name, short_introduction,
+      applicant_email, dob_envelope, portfolio_urls, primary_art_discipline,
+      practice_description, content_intent, proposed_receiving_account_id,
+      age_at_submission, age_evaluated_on, submitted_at, created_at, updated_at
+    ) values (
+      ${revisionId}, ${applicationId}, 1, 'Synthetic Artist', 'A complete reconciliation fixture.',
+      ${email}, '{"version":1}'::jsonb, '["https://example.test/portfolio"]'::jsonb,
+      'illustration', 'Synthetic practice.', 'general_audience_only', ${referenceId},
+      26, '2026-08-28', ${clock.toISOString()}, ${clock.toISOString()}, ${clock.toISOString()}
+    )
+  `;
+  const owner = { ownerUserId: "deposit-owner", ownerSessionId: "deposit-owner-session" };
+  const challenge = await deposits.issueChallenge({ ...owner, stepUpProofId: randomUUID(), applicationId, revisionId,
+    accountVersionId: referenceId, idempotencyKey: randomUUID(), requestId: `request.${randomUUID()}` });
+  const command = {
+    ...owner, stepUpProofId: randomUUID(), idempotencyKey: randomUUID(), requestId: `request.${randomUUID()}`,
+    bankTransactionReference: `BANK-TXN-${randomUUID()}`,
+    actualAmountVnd: 20_000, actualTransferReference: challenge.reference!, receivedAt: clock,
+    sourceBankBin: "970436", sourceAccountNumber: accountNumber, privateNote: "Checked against the synthetic ledger",
+  };
+  return { deposits, challenge, command };
 }
 
 describe("verification-deposit service", () => {
@@ -1122,5 +1182,61 @@ describe("verification-deposit fingerprint lock order", () => {
     expect((await client<{ count: number }[]>`
       select count(*)::int as count from payments_verification_deposit_refund_obligations where challenge_id = ${challenge.id}`)[0]!.count).toBe(1);
     clock = new Date("2026-08-28T03:00:00.000Z");
+  });
+
+});
+
+describe("verification-deposit reconciliation with creator identity", () => {
+  test.each(["NGUYEN VAN AN", "HO KINH DOANH AN STUDIO"])("verifies a receipt when identity accepts %s", async (senderName) => {
+    const { deposits, challenge, command } = await senderNameReconciliation("enabled", senderName);
+    const result = await deposits.reconcile({ ...command, senderName: `  ${senderName}  ` });
+    expect(result).toMatchObject({ kind: "matched", receiptId: expect.any(String) });
+    expect(await client`select state from payments_verification_deposit_challenges where id = ${challenge.id}`)
+      .toEqual([{ state: "verified" }]);
+
+    // A new entry for a recorded transfer returns the existing receipt before checking identity again.
+    await expect(deposits.reconcile({ ...command, idempotencyKey: randomUUID(), stepUpProofId: randomUUID(),
+      senderName: "Different statement name" })).resolves.toEqual({ ...result, existing: true });
+  });
+
+  test("records a sender mismatch once, leaves the challenge unchanged, and keeps the names out of audit", async () => {
+    const legalName = "NGUYEN VAN AN";
+    const senderName = "UNRELATED SYNTHETIC SENDER";
+    const { deposits, challenge, command } = await senderNameReconciliation("enabled", legalName);
+    const statement = { ...command, senderName };
+    const result = await deposits.reconcile(statement);
+    expect(result).toMatchObject({ kind: "unmatched", reason: "sender_name_mismatch" });
+    expect(await deposits.reconcile({ ...statement, senderName: `  ${senderName}  ` })).toEqual(result);
+    await expect(deposits.reconcile({ ...statement, senderName: legalName })).rejects.toThrow("Reconciliation conflicts");
+    await expect(deposits.reconcile({ ...statement, idempotencyKey: randomUUID(), stepUpProofId: randomUUID() }))
+      .resolves.toEqual({ ...result, existing: true });
+
+    expect(await client`select state from payments_verification_deposit_challenges where id = ${challenge.id}`)
+      .toEqual([{ state: "issued" }]);
+    expect(await client`select id from payments_verification_deposit_receipts where challenge_id = ${challenge.id}`)
+      .toHaveLength(0);
+    const unmatched = await client`select * from payments_unmatched_deposits where possible_challenge_id = ${challenge.id}`;
+    expect(unmatched).toMatchObject([{ id: result.unmatchedId, reason: "sender_name_mismatch",
+      resolution_state: "refund_required", refund_liability_state: "pending" }]);
+    expect(JSON.stringify(unmatched)).not.toContain(senderName);
+    const audit = await client`select * from admin_audit_events where action = 'payments.deposit.reconcile'`;
+    expect(audit).toEqual(expect.arrayContaining([expect.objectContaining({ subject_id: result.unmatchedId,
+      reason_code: "sender_name_mismatch", after_state: { result: "unmatched", reason: "sender_name_mismatch" } })]));
+    expect(JSON.stringify(audit)).not.toContain(senderName);
+    expect(JSON.stringify(audit)).not.toContain(legalName);
+  });
+
+  test("requires a valid statement name when identity is enabled", async () => {
+    const { deposits, command } = await senderNameReconciliation("enabled");
+    for (const senderName of [undefined, "  A  ", "a".repeat(101), "AB\u0000CD", "AB\n"]) {
+      await expect(deposits.reconcile({ ...command, senderName })).rejects.toThrow("Receipt facts are invalid");
+    }
+  });
+
+  test("ignores sender name and preserves no-name reconciliation and replay while disabled", async () => {
+    const { deposits, command } = await senderNameReconciliation("disabled");
+    const result = await deposits.reconcile(command);
+    expect(result).toMatchObject({ kind: "matched" });
+    expect(await deposits.reconcile({ ...command, senderName: "Ignored sender" })).toEqual(result);
   });
 });

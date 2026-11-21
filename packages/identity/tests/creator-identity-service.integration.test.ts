@@ -9,6 +9,7 @@ import postgres from "postgres";
 import { afterAll, beforeAll, beforeEach, describe, expect, test } from "vitest";
 
 import {
+  createCreatorIdentityHolderNamePort,
   createCreatorIdentityService,
   createFakeCreatorIdentityProvider,
   CreatorIdentityProviderPayloadError,
@@ -121,6 +122,34 @@ async function readRow(id: string) {
 }
 
 describe("creator identity verification service", () => {
+  test.each([
+    { identity: person, senderName: "NGUYEN VAN AN" },
+    { identity: household, senderName: "HO KINH DOANH AN STUDIO" },
+  ])("matches the statement sender against the passed $identity.creatorType identity", async ({ identity, senderName }) => {
+    const { service } = testService();
+    const applicantUserId = await createUser();
+    const { verificationId } = await service.start({ userId: applicantUserId, creatorType: identity.creatorType });
+    expect(await service.acceptProviderResult(delivery(verificationId, identity))).toEqual({ verificationId, state: "passed" });
+    const holderNames = createCreatorIdentityHolderNamePort({ keyring });
+    await db.transaction(async (tx) => {
+      await expect(holderNames.senderNameMatches(tx, applicantUserId, senderName)).resolves.toBe(true);
+      await expect(holderNames.senderNameMatches(tx, applicantUserId, "NGUYEN VAN AN")).resolves.toBe(true);
+      await expect(holderNames.senderNameMatches(tx, applicantUserId, "UNRELATED NAME")).resolves.toBe(false);
+    });
+  });
+
+  test("refuses sender-name matches without a passed identity for that applicant", async () => {
+    const { service } = testService();
+    const applicantUserId = await createUser();
+    const otherUserId = await createUser();
+    const { verificationId } = await service.start({ userId: otherUserId, creatorType: person.creatorType });
+    await service.acceptProviderResult(delivery(verificationId));
+    const holderNames = createCreatorIdentityHolderNamePort({ keyring });
+    await db.transaction(async (tx) => {
+      await expect(holderNames.senderNameMatches(tx, applicantUserId, "NGUYEN VAN AN")).resolves.toBe(false);
+    });
+  });
+
   test("refuses starts while disabled", async () => {
     const { service } = testService("disabled");
     await expect(service.start({ userId: await createUser(), creatorType: "vn_individual" }))
