@@ -32,6 +32,9 @@ These are choices the spec left open or that this plan makes differently from th
 - **P2 Fake provider only.** This increment ships the port and a fake provider. Config refuses `CREATOR_IDENTITY_PROVIDER=fake`
   in `staging` and `production`, so the switch cannot be enabled in production until the real adapter exists. The real
   adapter is a follow-up task written after OS-ID-1 (provider chosen and contracted); it adds one enum value and one file.
+  Note from the Task 4 review: the adapter must pass only the fields Pawket needs as the stored raw result, because the
+  encrypted envelope check allows about 17 KB of plaintext; eKYC payloads that embed images would fail the write and turn
+  every provider retry into an error.
 - **P3 Owner reveal through the existing application detail.** `GET .../detail` already needs a fresh owner step-up and
   writes an admin audit row; it now also returns the decrypted identity. No separate reveal endpoint.
 - **P4 Limits.** At most 3 verification sessions per user per rolling 24 hours (provider checks are paid); a pending
