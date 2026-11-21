@@ -356,7 +356,7 @@ describe("Increment 4 additive payment/tip schema", () => {
     await sqlState(db.transaction((tx) => insertGraph(tx, next, { intent: { accountVersionId: f.intent.accountVersionId } })), "23514");
   });
 
-  test("upgrades Increment 3 with prior-code queries/inserts intact and no old table changes", async () => {
+  test("keeps prior-code queries and inserts working after upgrading Increment 3", async () => {
     const upgradeSchema = `${schemaName}_upgrade`;
     const upgradeJournal = `${upgradeSchema}_journal`;
     const temporary = await mkdtemp(join(tmpdir(), "pawket-increment-four-upgrade-"));
@@ -376,8 +376,12 @@ describe("Increment 4 additive payment/tip schema", () => {
       await migrate(upgradeDb, { migrationsFolder, migrationsSchema: upgradeJournal });
       const originalTables = new Set(beforeColumns.map((row) => row.table_name));
       const afterColumns = await upgrade<{ table_name: string; column_name: string; data_type: string; is_nullable: string }[]>`select table_name,column_name,data_type,is_nullable from information_schema.columns where table_schema = ${upgradeSchema} order by table_name,ordinal_position`;
-      // Migration 0054_increment_8_penalties.sql adds this nullable, expand-only column.
-      const allowedAdditions = [{ table: "identity_creator_capability_events", column: "penalty_id" }];
+      const allowedAdditions = [
+        // Migration 0054_increment_8_penalties.sql.
+        { table: "identity_creator_capability_events", column: "penalty_id" },
+        // Migration 0066_increment_14_creator_identity.sql.
+        { table: "creator_application_revisions", column: "identity_verification_id" },
+      ];
       expect(afterColumns.filter((row) => originalTables.has(row.table_name)
         && !allowedAdditions.some(({ table, column }) => row.table_name === table && row.column_name === column))
         .map(({ table_name, column_name, data_type }) => ({ table_name, column_name, data_type })))

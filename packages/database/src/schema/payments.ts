@@ -381,7 +381,7 @@ export const paymentsUnmatchedDeposits = pgTable(
     check("payments_unmatched_amount_check", sql`${table.actualAmountVnd} > 0`),
     check(
       "payments_unmatched_reason_check",
-      sql`${table.reason} in ('amount_mismatch', 'reference_mismatch', 'source_mismatch', 'unidentified_source', 'late', 'duplicate')`,
+      sql`${table.reason} in ('amount_mismatch', 'reference_mismatch', 'source_mismatch', 'unidentified_source', 'late', 'duplicate', 'sender_name_mismatch')`,
     ),
     check(
       "payments_unmatched_resolution_check",

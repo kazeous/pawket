@@ -1,5 +1,8 @@
 import { sql } from "drizzle-orm";
-import { check, index, integer, jsonb, pgTable, text, timestamp, uniqueIndex, uuid } from "drizzle-orm/pg-core";
+import { check, foreignKey, index, integer, jsonb, pgTable, text, timestamp, uniqueIndex, uuid } from "drizzle-orm/pg-core";
+// eslint-disable-next-line @typescript-eslint/ban-ts-comment -- Drizzle Kit requires this extensionless TypeScript schema import.
+// @ts-ignore Drizzle Kit 0.31 resolves this TypeScript schema only without the emitted .js suffix.
+import { creatorIdentityVerifications } from "./creator-identity";
 // eslint-disable-next-line @typescript-eslint/ban-ts-comment -- Drizzle Kit requires this extensionless TypeScript schema import.
 // @ts-ignore Drizzle Kit 0.31 resolves this TypeScript schema only without the emitted .js suffix.
 import { identityUsers } from "./identity-core";
@@ -30,11 +33,17 @@ export const creatorApplications = pgTable("creator_applications", {
 
 export const creatorApplicationRevisions = pgTable("creator_application_revisions", {
   id: uuid("id").primaryKey(), applicationId: uuid("application_id").notNull().references(() => creatorApplications.id, { onDelete: "restrict", onUpdate: "restrict" }),
+  identityVerificationId: uuid("identity_verification_id"),
   revisionNumber: integer("revision_number").notNull(), artistDisplayName: text("artist_display_name"), shortIntroduction: text("short_introduction"),
   applicantEmail: text("applicant_email"), dobEnvelope: jsonb("dob_envelope").$type<Envelope | null>(), portfolioUrls: jsonb("portfolio_urls").$type<string[] | null>(),
   primaryArtDiscipline: text("primary_art_discipline"), practiceDescription: text("practice_description"), contentIntent: text("content_intent"), proposedReceivingAccountId: text("proposed_receiving_account_id"),
   ageAtSubmission: integer("age_at_submission"), ageEvaluatedOn: text("age_evaluated_on"), submittedAt: timestamp("submitted_at", { withTimezone: true, mode: "date" }), minimizedAt: timestamp("minimized_at", { withTimezone: true, mode: "date" }), createdAt: timestamp("created_at", { withTimezone: true, mode: "date" }).notNull(), updatedAt: timestamp("updated_at", { withTimezone: true, mode: "date" }).notNull(),
 }, (t) => [
+  foreignKey({
+    name: "creator_application_revisions_identity_verification_fk",
+    columns: [t.identityVerificationId],
+    foreignColumns: [creatorIdentityVerifications.id],
+  }).onDelete("restrict").onUpdate("restrict"),
   uniqueIndex("creator_application_revisions_number_uidx").on(t.applicationId, t.revisionNumber),
   index("creator_application_revisions_app_idx").on(t.applicationId),
   check("creator_application_revisions_content_intent_check", sql`${t.contentIntent} is null or ${t.contentIntent} in ('general_audience_only','may_include_age_restricted')`),
