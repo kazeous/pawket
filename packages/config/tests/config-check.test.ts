@@ -18,8 +18,7 @@ const secrets = {
   discordClientSecret: "synthetic-discord-client-secret",
 };
 
-// Production as deployed, with the three wave 1 values injected the way OS-9 runs the check.
-const waveOneProduction: Record<string, string> = {
+const productionEnvironment: Record<string, string> = {
   NODE_ENV: "production",
   APP_ENV: "production",
   APP_REVISION: revision,
@@ -67,8 +66,9 @@ const waveOneProduction: Record<string, string> = {
   PUBLIC_MEDIA_S3_SECRET_ACCESS_KEY: secrets.mediaSecretKey,
   PUBLIC_MEDIA_QUARANTINE_BUCKET: "pawket-media-quarantine",
   PUBLIC_MEDIA_DERIVATIVE_BUCKET: "pawket-media-derivatives",
-  CREATOR_PUBLISHING_MODE: "general_audience",
-  TIP_PAYMENTS_MODE: "manual_only",
+  CREATOR_PUBLISHING_MODE: "disabled",
+  TIP_PAYMENTS_MODE: "disabled",
+  CREATOR_IDENTITY_MODE: "disabled",
   TRUST_ENFORCEMENT_MODE: "enabled",
 };
 
@@ -89,17 +89,29 @@ function expectNoValues(printed: string, environment: Record<string, string | un
 }
 
 describe("config check", () => {
-  test("prints only ok and exits 0 for a valid wave 1 environment on web and on worker", () => {
+  test("prints only ok and exits 0 for a valid deployed environment on web and on worker", () => {
     for (const service of ["web", "worker"]) {
-      const result = check([`--service=${service}`], waveOneProduction);
+      const result = check([`--service=${service}`], productionEnvironment);
       expect(result, service).toMatchObject({ code: 0, out: ["ok"], err: [] });
+    }
+  });
+
+  test("refuses production commerce on web and worker while identity verification is disabled", () => {
+    const environment = { ...productionEnvironment, CREATOR_PUBLISHING_MODE: "general_audience" };
+    for (const service of ["web", "worker"]) {
+      expect(check([`--service=${service}`], environment)).toMatchObject({
+        code: 1,
+        out: [],
+        err: ["CREATOR_IDENTITY_MODE must be enabled before publishing, tips or commission intake in deployed environments"],
+      });
     }
   });
 
   test("lists each wave 1 storage refusal by field name and reason without any value", () => {
     // Catches OS-9 passing on presence alone while general_audience would refuse the values at switch-on.
     const environment = {
-      ...waveOneProduction,
+      ...productionEnvironment,
+      CREATOR_PUBLISHING_MODE: "general_audience",
       PUBLIC_MEDIA_S3_ENDPOINT: "http://media-storage.internal.example:9000",
       PUBLIC_MEDIA_S3_REGION: "",
       PUBLIC_MEDIA_QUARANTINE_BUCKET: "pawket-media-shared",
@@ -122,14 +134,14 @@ describe("config check", () => {
 
   test("reports the tip step-up refusal that only manual_only raises", () => {
     // Catches a switch-on that would refuse the default 3600-second tip re-authentication window.
-    const environment: Record<string, string | undefined> = { ...waveOneProduction, TIP_RECENT_AUTH_SECONDS: undefined };
+    const environment = { ...productionEnvironment, TIP_PAYMENTS_MODE: "manual_only", TIP_RECENT_AUTH_SECONDS: undefined };
     const result = check(["--service=worker"], environment);
     expect(result).toMatchObject({ code: 1, err: ["TIP_RECENT_AUTH_SECONDS requires and cannot exceed the primary identity step-up lifetime"] });
   });
 
   test("reports schema failures by setting name only", () => {
     const environment = {
-      ...waveOneProduction,
+      ...productionEnvironment,
       DATABASE_URL: `mysql://pawket:${secrets.databasePassword}@postgres:3306/pawket`,
       METRICS_TOKEN: "short-token-value",
       PUBLIC_MEDIA_QUARANTINE_BUCKET: "Pawket_Media_Quarantine",
@@ -149,11 +161,11 @@ describe("config check", () => {
 
   test("checks each service the way it starts: web needs the full OIDC client and the Discord settings", () => {
     // Catches a dry run that passes for web while the web runtime would refuse to build.
-    const withoutClientSecret = { ...waveOneProduction, OIDC_CLIENT_SECRET: "" };
+    const withoutClientSecret = { ...productionEnvironment, OIDC_CLIENT_SECRET: "" };
     expect(check(["--service=web"], withoutClientSecret)).toMatchObject({ code: 1, err: ["OIDC_CLIENT_SECRET is missing or invalid"] });
     expect(check(["--service=worker"], withoutClientSecret)).toMatchObject({ code: 0, out: ["ok"] });
 
-    const discordEnabled = { ...waveOneProduction, NOTIFICATIONS_DISCORD_MODE: "enabled", NOTIFICATIONS_DISCORD_CLIENT_SECRET: secrets.discordClientSecret };
+    const discordEnabled = { ...productionEnvironment, NOTIFICATIONS_DISCORD_MODE: "enabled", NOTIFICATIONS_DISCORD_CLIENT_SECRET: secrets.discordClientSecret };
     const web = check(["--service=web"], discordEnabled);
     expect(web.code).toBe(1);
     expect(web.err).toEqual([
@@ -169,14 +181,14 @@ describe("config check", () => {
   });
 
   test("checks the worker's own start-time refusals: SMTP completeness and an insecure issuer", () => {
-    const incompleteSmtp = { ...waveOneProduction, SMTP_PASSWORD: "" };
+    const incompleteSmtp = { ...productionEnvironment, SMTP_PASSWORD: "" };
     expect(check(["--service=worker"], incompleteSmtp)).toMatchObject({
       code: 1,
       err: ["SECURITY_EMAIL_ADAPTER smtp requires the complete SMTP settings"],
     });
     expect(check(["--service=web"], incompleteSmtp)).toMatchObject({ code: 0, out: ["ok"] });
 
-    const plainIssuer = { ...waveOneProduction, OIDC_ISSUER: "http://account.pawket.example/application/o/pawket/" };
+    const plainIssuer = { ...productionEnvironment, OIDC_ISSUER: "http://account.pawket.example/application/o/pawket/" };
     const worker = check(["--service=worker"], plainIssuer);
     expect(worker).toMatchObject({ code: 1, err: ["OIDC_ISSUER must be a plain https URL"] });
     expectNoValues(worker.printed, plainIssuer);
@@ -184,7 +196,7 @@ describe("config check", () => {
 
   test("refuses anything but exactly one --service=web or --service=worker", () => {
     for (const args of [[], ["--service=migrate"], ["--service"], ["web"], ["--service=web", "--service=worker"]]) {
-      const result = check(args, waveOneProduction);
+      const result = check(args, productionEnvironment);
       expect(result.code, args.join(" ")).toBe(2);
       expect(result.out).toEqual([]);
       expect(result.err).toEqual(["usage: node /app/dist/ops/config-check.mjs --service=web|worker"]);
