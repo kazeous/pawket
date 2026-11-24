@@ -60,7 +60,7 @@ async function fixture(accountNumber = "0000001234567", bindingId?: string) {
   const userId = `tip-artist-${randomUUID()}`;
   const pageId = randomUUID(); const publicationId = randomUUID(); const accountVersionId = randomUUID();
   const handle = `tips-${randomUUID().slice(0, 8)}`;
-  seeds.set(userId, { userId, capabilityState: "active", capabilityVersion: 1, approvedRevisionId: randomUUID(), displayName: "Test artist", introduction: "Test introduction" });
+  seeds.set(userId, { userId, capabilityState: "active", capabilityVersion: 1, identityVerified: true, approvedRevisionId: randomUUID(), displayName: "Test artist", introduction: "Test introduction" });
   await db.transaction(async (tx) => {
     await tx.insert(identityUsers).values({ id: userId, name: "Synthetic Artist", email: `${userId}@example.invalid`, canonicalEmail: `${userId}@example.invalid`, emailVerified: true, emailVerifiedAt: at, emailVerificationProvenance: "password_email_challenge", createdAt: at, updatedAt: at });
     await tx.insert(creatorPages).values({ id: pageId, userId, initializedFromRevisionId: seeds.get(userId)!.approvedRevisionId, createdAt: at, updatedAt: at });

@@ -14,9 +14,13 @@ Code, migrations and `ops/runbooks/` carry the implementation detail. A decision
 
 ## Platform and architecture
 
-- Direct-commerce facilitator only: no custody, wallet, escrow or stored value. Buyer funds go straight to the artist. The one
-  exception is the creator-funded receiving-account proof deposit (small exact VND amount, unique reference, refundable
-  liability, returned to the same account between business days 5 and 7).
+- **Pawket as merchant** (owner, 2026-11-21; replaces "direct-commerce facilitator only", see "Pawket as merchant and
+  creator identity" below). Once Increment 15 is switched on, Pawket is the seller of commissions, and buyers pay
+  commissions and tips into Pawket's dedicated company account. Creators accrue an earnings balance that is money Pawket
+  owes them, never a wallet. Until then the **direct model** stays in force as the interim and for every order or tip
+  locked as `direct`: no custody, buyer funds go straight to the artist. The creator-funded receiving-account proof deposit
+  (small exact VND amount, unique reference, refundable liability, returned to the same account between business days 5
+  and 7) is unchanged.
 - TypeScript modular monolith: Next.js App Router (SSR, UI, HTTP), PostgreSQL via Drizzle (source of truth), BullMQ over Valkey,
   separate Node worker from the same codebase, ARM64 containers on the owner's Oracle Ampere VM, managed by Coolify. No Kubernetes
   or microservices. Modules own their tables; cross-module effects use explicit ports/commands in one transaction; async side
@@ -62,7 +66,9 @@ Code, migrations and `ops/runbooks/` carry the implementation detail. A decision
 - TOTP and passkeys are accepted second factors; owners must have one. No phone or SMS verification (deferred until a real provider and
   operator exist). Account linking is explicit; accounts are not merged because two providers share an email.
 - Creator onboarding: separate application plus owner approval; applicant gives a private date of birth (18 or older at submission),
-  accepts a versioned truthfulness acknowledgement, and proves control of the receiving account by deposit. No government ID in the MVP.
+  accepts a versioned truthfulness acknowledgement, and proves control of the receiving account by deposit. "No government ID
+  in the MVP" is replaced by Increment 14 (owner, 2026-11-21): electronic identity verification before approval and before
+  listing, as the E-commerce Law requires.
   A rejected application can be replaced after a 14-day cooldown; the owner can reopen a wrongful rejection by compensating decision.
   Only the owner reviews applications. The public artist name is separate from legal and bank identity.
 
@@ -90,10 +96,12 @@ Code, migrations and `ops/runbooks/` carry the implementation detail. A decision
 - Tips: integer VND 10,000–5,000,000, presets 20,000/50,000/100,000, `disabled|manual_only` modes, guests allowed. Unpaid guest name and
   message stay hidden from the creator until exact payment is confirmed. A buyer's "transferred" claim is evidence only.
 - Manual confirmation: targeted creator only (no owner bypass), recent auth, exact amount, reference and bank transaction id, explicit
-  attestation, idempotency key.
+  attestation, idempotency key. Applies to `direct` payments only; merchant payments fall back to owner confirmation
+  (Increment 15).
 - Owner tip policy exists as an owner-controlled setting with step-up and audit.
 - SePay (optional): read-only scopes `bank-account:read` and `transaction:read`; provider events verified, persisted raw, idempotent;
-  unmatched events go to a review queue. Stays closed until the provider contract is proven.
+  unmatched events go to a review queue. Stays closed until the provider contract is proven. Increment 15 replaces the
+  per-creator OAuth connections with one platform connection on Pawket's company account; the event guarantees carry over.
 - Review window for commissions: 7 days by default, 3–14 configurable, disclosed before payment and locked into the order snapshot.
 
 ## Commissions and files (Increments 6–7)
@@ -108,7 +116,9 @@ Code, migrations and `ops/runbooks/` carry the implementation detail. A decision
 
 ## Disputes, refunds and trust (Increment 8)
 
-Owner choices D1–D17 (2026-10-07), confirmed with the spec's §22 defaults:
+Owner choices D1–D17 (2026-10-07), confirmed with the spec's §22 defaults. Since 2026-11-21 the creator-paid parts (D3
+reveal to the creator, D4 intake pause, D10 creator confirmation) apply to `direct` orders only; merchant orders follow
+the Increment 15 design (Pawket pays refunds, owner reveals the destination, a missed Pawket deadline never pauses intake).
 
 - D1 One spec, two stages: A order exits, B trust and safety. D16 New `resolutions` module; refunds live in `payments`; staff side in `trust`.
 - D2 Agree first (cancellation proposals with a refund amount), then escalate to a dispute; direct disputes in clear cases.
@@ -232,7 +242,7 @@ Owner decisions, 2026-10-30, in conversation during Increment 10 discovery; spec
 `plans/2026-10-30-increment-10-hardening-go-live-design.md`, approved by the owner the same day ("approved spec, open items:
 o1: us-east-1, o2 and o3 is fine").
 
-- H1 Staged go-live. Wave 1: `CREATOR_PUBLISHING_MODE=general_audience`, `TIP_PAYMENTS_MODE=manual_only`, `TRUST_ENFORCEMENT_MODE=enabled`.
+- H1 (replaced 2026-11-21 by the full switch-on below) Staged go-live. Wave 1: `CREATOR_PUBLISHING_MODE=general_audience`, `TIP_PAYMENTS_MODE=manual_only`, `TRUST_ENFORCEMENT_MODE=enabled`.
   Wave 2: every commission switch. `SEPAY_INGRESS_MODE` stays disabled in both waves until I5 provider evidence exists.
 - H2 One spec, three stages ordered by the waves, a plan per stage: A (backups, alerts, wave 1 gates and switch-on), B (storage
   portability), C (wave 2 gates and switch-on).
@@ -262,6 +272,38 @@ o1: us-east-1, o2 and o3 is fine").
   revision proves it again, and approval still needs a verified challenge for the current revision (ONB-1); one bank
   transaction is one verification-deposit liability, identified case- and space-insensitively, and a re-entry with different
   facts is refused rather than merged (ONB-3).
+- **Full switch-on before the rest of Increment 10** (owner decision 2026-11-21, in chat: "we will start switching on all
+  functions before starting i10", then the owner's answers to Claude's scope questions the same day). Replaces the two waves in
+  H1, the stage ordering in H2 for switch-on, and H1's "SePay stays disabled". This is the scope decision, not the per-switch
+  approval: those entries are still written in the `ops/runbooks/go-live.md` format (owner's own words naming each switch,
+  candidate revision) once the switch PR's candidate revision exists.
+  - One switch deploy, web and worker alike: `CREATOR_PUBLISHING_MODE=general_audience`, `TIP_PAYMENTS_MODE=sepay_optional`,
+    `COMMISSION_INTAKE_MODE=enabled`, `COMMISSION_PAYMENTS_MODE=sepay_optional`, `COMMISSION_FILES_MODE=enabled`,
+    `COMMISSION_FULFILLMENT_MODE=enabled`, `COMMISSION_RESOLUTION_MODE=enabled`, `TRUST_ENFORCEMENT_MODE=enabled`,
+    `SEPAY_INGRESS_MODE=enabled` (needs `SEPAY_ENVIRONMENT=live` in Coolify). Both notification switches stay `enabled`.
+    Owner answers: scope "Literally everything"; SePay "Yes, sepay_optional + ingress". SePay is inert until a SePay-approved
+    OAuth app exists (the adapter still returns `contract_unverified`, so no creator can connect); audit findings PAY-1 and
+    PAY-2 become reachable once a connection exists.
+  - Retention stays `report_only` (`RETENTION_MODE`, `PUBLIC_MEDIA_RETENTION_MODE`, `COMMISSION_FILE_RETENTION_MODE`) until
+    database backups are on and NOTIF-7 is fixed; enforcement is a separate approval. Owner answer: "Keep report_only for now".
+  - Kept as gates before the switch deploy (owner's picks): fix audit finding CAT-1 (hidden showcase republished by delete and
+    re-create); build Increment 11 R3 (D4 stands). Added 2026-11-21 with the approved merchant-model design: Increment 14
+    (creator identity verification), because the E-commerce Law already requires it under the direct model. The switch-on
+    runs on the direct model as the interim until Increment 15.
+  - Dropped as gates before the switch deploy (owner left them unticked, accepted as exceptions): database backups on
+    (`PAWKET_BACKUP_MODE` stays off; the 2026-11-01 Coolify volume backup is the only copy); the read-only production audit
+    OS-10 (stays deferred to the end, as decided 2026-10-07). Policies are published after the switch-on (owner answer "Switch
+    on, publish after"): until the privacy notice and creator terms are published, creator applications get 409
+    `policies_unpublished`, so no creator can be approved and no page, tip or commission can happen; the commission and refund
+    policy is still a draft without legal review.
+  - Unchanged and still required: the presence check of every Coolify setting the new modes need and the `config-check` dry run
+    in the running web and worker containers with all new values injected, both printing `ok` before the switch PR merges
+    (a refusal at start is an outage); R31 (fulfilment and resolution together, also enforced by the config); never
+    `gh pr merge --auto`.
+  - Not covered: `PAWKET_BACKUP_MODE` and `OIDC_OWNER_RECOVERY_MODE` (operations settings, not product functions). The other
+    open findings in the local pre-deployment audit are not gates under this decision and stay open.
+  - The rest of Increment 10 (Stage A backups, alerts and owner steps; Stage B storage rehearsal; Stage C audit) follows the
+    switch-on.
 
 ## Artist-platform redesign (Increment 11)
 
@@ -273,7 +315,8 @@ next to VGen, Pipipen and Draw Market, the three reference sites the owner named
 - D2 The effort includes the social features the references have (reviews, follow, bookmarks), not only look and layout.
 - D3 Split into increments in this order: I11 new look, art-first public pages and browse; I12 bookmarks and follow; I13 reviews
   and sold counts. General chat stays out unless "no general direct messaging" is reversed by a new owner decision.
-- D4 I11 is built before the wave 1 switch-on; I12 and I13 after go-live. Wave 1 moves back by the time I11 takes.
+- D4 I11 is built before the wave 1 switch-on; I12 and I13 after go-live. Wave 1 moves back by the time I11 takes. Since
+  2026-11-21 this applies to the single full switch-on (see "Full switch-on before the rest of Increment 10").
 - D5 Tone A, "Đêm studio": dark surfaces, amber accent, on every screen. The site does not follow the OS colour scheme.
 - D6 Creator page uses the profile-column layout (profile, tip action and commission list pinned beside the artwork).
 - D7 Home is artworks and artists at wave 1 and gains a commission grid when commission intake is enabled; the package page is
@@ -311,8 +354,68 @@ previews, safe-by-default discovery and a dedicated legal/compliance review firs
 sexual content is prohibited without exception. A published prohibited-content policy and a documented moderation and appeals process are
 required before launch. Pawket never represents a mediated outcome as a guaranteed recovery of funds.
 
-## Monetization (inactive)
+## Pawket as merchant and creator identity (Increments 14–15)
 
-Free during MVP validation. Future owner-configurable, audited fee percentage (accrued-balance model with periodic statements, since Pawket
-does not hold funds), creator subscriptions and paid promotion, each snapshotted into existing orders. Overdue balances may restrict monetized
-capabilities but never rewrite history.
+Owner decisions, 2026-11-21, in conversation; spec `plans/2026-11-21-pawket-merchant-model-design.md`, approved by the owner
+the same day ("Duyệt"). Reason given by the owner: Pawket must earn a platform fee, and many artists will not create a SePay
+account of their own.
+
+- M1 Change the platform model so Pawket collects payments and pays creators out, to charge a fee and to remove per-artist
+  payment setup.
+- M2 SePay is the collection integration; money lands in Pawket's company account. SePay only reads that account, so in law
+  Pawket receives the money.
+- M3 Creator information collection follows the law: electronic identity verification under E-commerce Law 122/2025/QH15 and
+  Decree 248/2026/NĐ-CP (Increment 14, built before the full switch-on). Switching it on is deferred by the owner's
+  2026-11-24 decision "Go live without creator identity verification" below.
+- M4 Pawket is the seller of record for commissions; creators are Pawket's service providers under a versioned creator
+  service contract.
+- M5 Tips also go to Pawket's account; creators request withdrawals when they need them (replaces the owner's earlier pick of
+  tips paid directly to the artist).
+- M6 Build approach A: change payments, orders and resolutions in place; lock `payment_model` (`direct` or `merchant`), the
+  fee rate and the tax rules per order and per tip.
+- M7 Creators may be Vietnamese individuals, household businesses and foreign artists.
+- M8 The creator's price is what the buyer pays, VAT included; wherever a creator sets a price, and on each order and tip,
+  their dashboard shows price, VAT portion, Pawket fee, estimated tax withheld and estimated amount received.
+- M9 Suspension, removal and closure do not freeze a balance; the owner may hold it only during an open dispute, trust case or
+  fraud check, with a recorded reason; the withdrawal minimum is waived at closure.
+- Balance rules (anti-goal A1, so the balance is never an e-wallet): no top-ups, no user-to-user transfers, no spending on
+  Pawket, withdrawals only to the creator's own proven Vietnamese account that passed the name check.
+- Gates before any merchant switch: lawyer sign-off on the seller structure, contract, buyer terms, tip framing and balance
+  rules; accountant sign-off on VAT, invoicing, PIT withholding, retention and exports; identity-data processing documented;
+  a dedicated company account linked to Pawket's SePay with incoming and outgoing events verified; database backups running
+  with one restore verified; per-switch owner approvals in the `go-live.md` format.
+- Agent calls accepted with the spec approval (spec §11): Increment 14 gates the full switch-on, which runs on the direct model
+  as the interim; commission credit at the order's terminal outcome, tip credit at confirmation; percentage fee deducted from
+  creator earnings; owner sends payouts and refunds manually and SePay outgoing events reconcile them; foreign artists need a
+  Vietnamese bank account in their own name until cross-border payouts are designed; on-time is judged by the bank's
+  transaction time, and late, wrong-amount or unreferenced transfers become Pawket transfer refunds (no revival); dedicated
+  company account; the owner reads the sender name from the bank statement for the name check; second factor mandatory for
+  withdrawals; buyer confirm-or-deny and refund deadlines stay for Pawket-paid refunds; one creator account per verified
+  identity; owner-initiated final payout at closure; a negative balance at closure is written off.
+- Open before the merchant switch-on (not before planning): initial fee rates and whether launch is fee-free (Q-O2).
+- Increment 14 plan `plans/2026-11-21-increment-14-creator-identity-plan.md` approved by the owner as written on 2026-11-21
+  ("Duyệt plan"), with plan calls P1–P9: `CREATOR_IDENTITY_MODE=disabled` keeps today's behaviour and config refuses
+  publishing, tips or intake in staging and production unless identity is enabled (P1); fake provider only, refused when
+  deployed, real adapter after OS-ID-1 (P2); owner sees the identity in the step-up application detail (P3); 3 sessions per
+  user per 24 hours, 30-minute sessions (P4); sender-name mismatch becomes an unmatched deposit owed back (P5); duplicate
+  identities listed for the owner (P6); failed, expired and superseded attempts minimized after 30 days under
+  `RETENTION_MODE` (P7); one encrypted identity envelope per verification (P8); creators approved earlier get a banner and
+  stay gated until they pass (P9).
+- **Go live without creator identity verification** (owner decision 2026-11-24, in chat: "hiện tại production sẽ go live mà
+  không xác minh danh tính, cũng như không thu thập thông tin cá nhân cho đến khi tui go legal và ký hợp đồng sau").
+  - The full switch-on keeps `CREATOR_IDENTITY_MODE=disabled`. Production shows no verification step and collects and
+    stores no creator identity data. The sender name is not checked or kept at deposit reconciliation.
+  - This lifts plan call P1, the config refusal of publishing, tips or intake in staging and production while identity is
+    disabled. It also lifts the "Increment 14 gates the full switch-on" call of spec §11. The fake provider stays refused
+    when deployed.
+  - OS-ID-1, the real provider adapter, the retention choice and switching identity on are tracked as Jira PAW-150
+    ("Later — not scheduled").
+  - The identity-processing text drafted for the privacy notice and creator terms waits until then.
+  - Increment 15's merchant switches still wait for identity, because withdrawals go only to a verified account.
+  - The creator application keeps its earlier date-of-birth field for the age check while identity is disabled.
+
+## Monetization
+
+Superseded on 2026-11-21 by "Pawket as merchant" above: the fee is a percentage deducted from creator earnings when Pawket
+collects the payment, not an accrued balance billed to artists. Free (rate 0) until the owner sets rates (Q-O2). Creator
+subscriptions and paid promotion stay future ideas, each snapshotted into existing orders; history is never rewritten.

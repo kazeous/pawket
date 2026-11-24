@@ -4,15 +4,28 @@ Consolidated 2026-10-09. Replaces about 30 specs and implementation plans for in
 are built and merged (the code, migrations and tracked runbooks are now the record). Status and open gates live in
 [../progress/current-status.md](../progress/current-status.md).
 
-## Product boundary (unchanged since August)
+## Product boundary (changed by the owner on 2026-11-21)
 
 Creator-commerce platform for artists: creator pages, tips and commissions in the first release; merchandise is deferred.
-Vietnam-first (VND, domestic bank transfer, VietQR). Pawket never holds funds: no wallet, escrow, stored value or automatic
-fund movement. The only exception is the small creator-funded receiving-account verification deposit, recorded as a refundable
-liability. Payments do not depend on Stripe. Payment confirmation is hybrid: SePay may auto-reconcile when the artist has
-connected it; the artist may manually confirm; a buyer's "I transferred" claim is evidence only. Free during the MVP validation
-period; monetization (fee percentage, subscriptions, boosts) is designed but inactive. Full detail:
-`2026-08-23-pawket-mvp-foundation-design.md` (kept as the umbrella design for I9 and I10).
+Vietnam-first (VND, domestic bank transfer, VietQR). Payments do not depend on Stripe or a payment gateway.
+
+**Target model (Increment 15, `2026-11-21-pawket-merchant-model-design.md`):** Pawket is the seller of commissions. Buyers pay
+commissions and tips into Pawket's dedicated company account; SePay on that account confirms automatically. Creators are
+Pawket's service providers, accrue an earnings balance (money Pawket owes them, never a wallet) and request withdrawals to
+their own verified account. Pawket deducts a percentage fee, withholds tax by the accountant's rule and pays refunds. No real
+money flows under this model until the lawyer and accountant sign off and database backups run.
+
+**Interim model (in force until Increment 15 is switched on, and for every order or tip locked as `direct`):** Pawket never
+holds funds; buyers pay the artist directly; the artist confirms manually (per-creator SePay stays inert); refunds go from
+the artist to the buyer; free. The creator-funded receiving-account verification deposit is the one inbound flow to Pawket
+in both models.
+
+**Creator identity (Increment 14):** creators (Vietnamese individuals, household businesses, foreign artists) are verified
+electronically before approval and before listing, as the E-commerce Law requires. Built behind `CREATOR_IDENTITY_MODE`. By
+owner decision 2026-11-24 it stays disabled at go-live until the legal review and provider contract are done (Jira PAW-150).
+
+`2026-08-23-pawket-mvp-foundation-design.md` stays as the umbrella design for I9 and I10; its §2.2 custody and fee non-goals,
+§3 platform role and §21 monetization are superseded by the merchant-model design.
 
 ## Remaining work
 
@@ -68,6 +81,12 @@ Spec: `2026-10-30-increment-10-hardening-go-live-design.md` (decisions H1–H11,
 
 SePay stays closed and retention enforcement stays `report_only` in both waves.
 
+**Re-sequenced by the owner on 2026-11-21** (`../decisions/active-decisions.md`, "Full switch-on before the rest of Increment
+10"): the two waves become one switch deploy of every product switch, SePay ingress included (`sepay_optional` payments),
+retention still `report_only`. It follows I11 R3 and the CAT-1 fix; backups and the read-only audit are no longer gates before
+it, and policies are published after it. The remaining Stage A owner steps, Stage B and the Stage C audit come after the
+switch-on. The settings presence check and the `config-check` dry run still gate the deploy.
+
 ### Increment 11 — artist-platform redesign (spec and R1 plan approved 2026-11-14; R1 merged as PR #59 and deployed 2026-11-19; R2 merged as PR #60 and deployed 2026-11-19)
 
 Spec: `2026-11-14-increment-11-artist-platform-redesign-design.md` (owner decisions D1–D8, recorded in
@@ -79,9 +98,45 @@ A5) waits for it.
 - **R2:** art-first public pages: home, `/artworks` feed, artist directory rows with artwork thumbs, creator page in the
   profile-column layout with tabs, a page per artwork, and the read models behind them. Visible only with publishing enabled.
 - **R3:** package card, two-column package page, `/packages` browse and the home commission section. Visible only with
-  commission intake enabled. Built and opened as PR #63 (2026-11-21).
+  commission intake enabled. Built 2026-11-21 and merged as PR #63 (`e08ae95`).
 
 Behaviour of money, dispute and trust flows does not change; no switch is enabled by this increment.
+
+### Increment 14 — creator identity verification (spec and P1–P9 plan approved 2026-11-21; built and verified locally 2026-11-24)
+
+Spec: `2026-11-21-pawket-merchant-model-design.md` §6. Built **before** the full switch-on (a gate added to the 2026-11-21
+switch-on decision). Creator type (Vietnamese individual, household business, foreign individual); electronic verification
+through a provider-neutral port with a fake provider for tests; verified fields encrypted, owner-only reveal with step-up and
+an access log; one creator account per verified identity; the bank account name check uses the sender name the owner reads
+from the bank statement at deposit reconciliation; publishing, listing, tips and orders require a passed verification. The
+switch defaults to disabled.
+
+Local verification at `83cff5c` on `claude/i14-creator-identity` passed lint, typecheck, 2,299 unit tests, 1,998 integration
+tests and build. Browser passes in CI order were 19 + 3 + 23 base, 25 Increment 4, 7 auth SSO, 6 Increment 5, 55 Increment 6,
+4 Increment 14 and 22 UI regression. Gitleaks found zero leaks across 431 commits. The branch awaits merge.
+
+**Owner decision 2026-11-24:** production goes live with `CREATOR_IDENTITY_MODE=disabled`, with no verification step and no
+collection of creator identity data, until the owner has done the legal review and signed the provider contract. The P1
+config gate is lifted, so identity no longer gates the full switch-on.
+
+The rest is tracked as Jira PAW-150 ("Later — not scheduled"):
+- owner step OS-ID-1: the lawyer reads the official texts of Law 122/2025 and Decree 248/2026, and the owner selects and
+  contracts the identity provider;
+- the real adapter;
+- the retention choice;
+- switching identity on.
+
+Increment 15's merchant switches still wait for it.
+
+### Increment 15 — Pawket as merchant (spec approved 2026-11-21; after the full switch-on; plan after Increment 14)
+
+Spec: `2026-11-21-pawket-merchant-model-design.md` §7. `payment_model` locked per order and tip; merchant payments into the
+dedicated company account with one platform SePay connection (PAY-1 to PAY-3 fixed for it); on-time judged by bank time,
+everything else becomes a Pawket transfer refund; append-only creator earnings ledger with holds; creator withdrawals
+(mandatory second factor) paid manually by the owner and reconciled by SePay outgoing events; percentage fee and deduction
+preview; PIT withholding rule per creator type; Pawket-paid refunds; creator service contract; accountant exports. Gates
+before any merchant switch: G-L1 to G-L4 (lawyer, accountant, privacy), G-O1 dedicated account and SePay verified, G-O2
+database backups with a verified restore, G-O3 per-switch approvals.
 
 ### Increments 12 and 13 — social features (owner decision D2/D3, 2026-11-14; after go-live; no spec yet)
 
@@ -239,9 +294,10 @@ unexercised in production. See the [account follow-ups](../progress/current-stat
 
 ### Later, not scheduled
 
-Moderator role and case assignment; tip refunds and late tip payments; detecting outgoing refunds through SePay (needs I5
-provider evidence); adult content (stays behind a disabled flag until a dedicated Vietnam legal, compliance, privacy and
-moderation review); phone/SMS verification; AWS SES as mail provider; merchandise; international payments; active monetization;
+Moderator role and case assignment; tip refunds and late tip payments; adult content (stays behind a disabled flag until a
+dedicated Vietnam legal, compliance, privacy and moderation review); phone/SMS verification; AWS SES as mail provider;
+merchandise; buyer payments from abroad; cross-border creator payouts (foreign artists need a Vietnamese account until then);
+bank disbursement APIs for automatic payouts; VAT e-invoice provider integration; creator subscriptions and paid promotion;
 multipart uploads if single-PUT of 250 MiB proves unreliable.
 
 ## Process rules that still apply
@@ -264,5 +320,7 @@ the real suites, not against a handoff's claims.
 - `2026-10-30-increment-10-stage-a-plan.md`: I10 Stage A plan (14 tasks), owner-approved 2026-10-30.
 - `2026-11-14-increment-11-artist-platform-redesign-design.md`: approved I11 spec (D1–D8), owner-approved 2026-11-14.
 - `2026-11-14-increment-11-r1-retheme-plan.md`: I11 R1 plan (5 tasks: tokens, font, legacy rules, QR plate, snapshots and verification), owner-approved 2026-11-14; built 2026-11-19, merged as PR #59 (`ac0a2b9`).
+- `2026-11-21-pawket-merchant-model-design.md`: approved spec for Increments 14 (creator identity) and 15 (Pawket as merchant), M1–M9, owner-approved 2026-11-21.
+- `2026-11-21-increment-14-creator-identity-plan.md`: Increment 14 plan (10 tasks, plan calls P1–P9), approved by the owner 2026-11-21.
 - `2026-11-19-increment-11-r2-public-pages-plan.md`: I11 R2 plan (7 tasks: artwork feed query and index, home and directory read models, shared public UI and header, home/feed/directory pages, creator and artwork pages with the shared preview, browser tests, verification), approved by the owner 2026-11-19.
 - `2026-11-20-increment-11-r3-packages-plan.md`: I11 R3 plan (6 tasks: cross-creator package listing and batch page reader, package card and Commission header link, `/packages` with the home and creator-page commission surfaces, two-column package page, browser tests, verification), approved by the owner 2026-11-20.

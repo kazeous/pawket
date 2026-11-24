@@ -13,6 +13,7 @@
     "./increment-seven": "./src/increment-seven.ts",
     "./increment-eight": "./src/increment-eight.ts",
     "./increment-nine": "./src/increment-nine.ts",
+    "./increment-fourteen": "./src/increment-fourteen.ts",
     "./oidc": "./src/oidc.ts"
   },
   "scripts": {

@@ -1,4 +1,5 @@
 import { loadServerEnv, parseOidcSessionEnv, resolveRevisionAttestation } from "@pawket/config";
+import { minimizeStaleCreatorIdentities } from "@pawket/identity";
 import {
   createLogger,
   metricsRegistry,
@@ -81,6 +82,7 @@ const worker = await startWorker({
     enforcementPaused: env.RETENTION_ENFORCEMENT_PAUSED,
     batchSize: env.RETENTION_BATCH_SIZE,
     scanIntervalMs: env.RETENTION_SCAN_INTERVAL_MS,
+    minimizeCreatorIdentities: (db, at) => minimizeStaleCreatorIdentities(db, at, env.RETENTION_MODE === "enforce"),
   },
 });
 

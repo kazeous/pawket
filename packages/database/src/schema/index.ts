@@ -43,6 +43,7 @@ export {
   identityVerifications,
 } from "./identity-core.js";
 export { creatorApplications, creatorApplicationRevisions, creatorApplicationAttestations, creatorApplicationDecisions, identityCreatorCapabilities, identityCreatorCapabilityEvents } from "./creator-applications.js";
+export { creatorIdentityVerifications } from "./creator-identity.js";
 export {
   creatorDiscoveryProjections,
   creatorHandleClaims,

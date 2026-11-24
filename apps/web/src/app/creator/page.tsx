@@ -7,6 +7,7 @@ import { notFound, redirect } from "next/navigation";
 
 import { getPlatformRuntime } from "../../platform/runtime";
 import { AppShell } from "../../ui/app-shell";
+import { CreatorIdentityDashboardBanner } from "../../ui/creator-identity";
 import { CreatorPageWorkbench } from "./creator-page-workbench";
 import { PartyWarnings } from "@/ui/trust/party-warnings";
 
@@ -23,6 +24,7 @@ export default async function CreatorShellPage() {
   if (loadServerEnv().CREATOR_PUBLISHING_MODE === "disabled") {
     return (
       <AppShell width="narrow" context="Creator" action={{ href: "/settings/security", label: "Bảo mật" }}>
+        <CreatorIdentityDashboardBanner />
         {loadServerEnv().TRUST_ENFORCEMENT_MODE === "enabled" ? <PartyWarnings incoming={new Headers(requestHeaders)} actorUserId={session.userId} /> : null}
         <section className="work-surface reveal stack">
           <p className="eyebrow">Creator workspace</p>
@@ -39,6 +41,7 @@ export default async function CreatorShellPage() {
   });
   return (
     <AppShell context="Creator" action={{ href: "/settings/security", label: "Bảo mật" }}>
+      <CreatorIdentityDashboardBanner />
       {loadServerEnv().TRUST_ENFORCEMENT_MODE === "enabled" ? <PartyWarnings incoming={new Headers(requestHeaders)} actorUserId={session.userId} /> : null}
       <header className="workspace-header reveal">
         <div>

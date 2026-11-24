@@ -31,8 +31,8 @@ import {
   TAXONOMY_VERSION,
   type Discipline,
 } from "./catalog-policy.js";
-import type { CreatorSeed, IdentityCreatorSeedPort, MediaCatalogPort, MediaReference, OwnedMedia, ReadyMedia, VisibilityReadPort } from "./catalog-ports.js";
-import { readExactNativeMap, readExactNativeStringSet, readExactOwnRecord } from "./runtime-boundary.js";
+import type { IdentityCreatorSeedPort, MediaCatalogPort, MediaReference, OwnedMedia, ReadyMedia, VisibilityReadPort } from "./catalog-ports.js";
+import { readCreatorSeed, readExactNativeMap, readExactNativeStringSet, readExactOwnRecord } from "./runtime-boundary.js";
 
 export const HANDLE_RECENT_AUTH_MS = 15 * 60_000;
 export const HANDLE_RENAME_COOLDOWN_MS = 30 * 24 * 60 * 60_000;
@@ -131,7 +131,7 @@ export type SuspensionPublicationClear = Readonly<{
 }>;
 
 export class CatalogServiceError extends Error {
-  constructor(readonly code: "NOT_FOUND" | "VERSION_CONFLICT" | "IDEMPOTENCY_CONFLICT" | "HANDLE_UNAVAILABLE" | "RECENT_AUTH_REQUIRED" | "RENAME_COOLDOWN" | "POLICY_VIOLATION" | "PUBLISHING_DISABLED") {
+  constructor(readonly code: "NOT_FOUND" | "VERSION_CONFLICT" | "IDEMPOTENCY_CONFLICT" | "HANDLE_UNAVAILABLE" | "RECENT_AUTH_REQUIRED" | "RENAME_COOLDOWN" | "POLICY_VIOLATION" | "PUBLISHING_DISABLED" | "IDENTITY_UNVERIFIED") {
     super(code);
   }
 }
@@ -245,14 +245,6 @@ function exactOwnedMap(references: readonly MediaReference[], resolved: unknown,
   return result;
 }
 
-function exactCreatorSeed(value: unknown, userId: string): CreatorSeed | null {
-  const seed = readExactOwnRecord(value, ["userId", "capabilityState", "capabilityVersion", "approvedRevisionId", "displayName", "introduction"]);
-  if (!seed || seed.userId !== userId || (seed.capabilityState !== "active" && seed.capabilityState !== "suspended")
-    || !Number.isInteger(seed.capabilityVersion) || (seed.capabilityVersion as number) <= 0 || !validUuid(seed.approvedRevisionId)
-    || typeof seed.displayName !== "string" || typeof seed.introduction !== "string") return null;
-  return { userId, capabilityState: seed.capabilityState, capabilityVersion: seed.capabilityVersion as number, approvedRevisionId: seed.approvedRevisionId, displayName: seed.displayName, introduction: seed.introduction };
-}
-
 function exactHolds(value: unknown, showcaseIds: readonly string[]): { pageHeld: boolean; heldShowcaseIds: Set<string> } | null {
   const holds = readExactOwnRecord(value, ["pageHeld", "heldShowcaseIds"]);
   if (!holds || typeof holds.pageHeld !== "boolean") return null;
@@ -315,7 +307,7 @@ export function createCatalogService(input: CatalogServiceInput) {
   const id = input.idFactory ?? randomUUID;
 
   async function requireCreator(database: PawketDatabase | PawketTransaction, userId: string, activeOnly: boolean) {
-    const seed = exactCreatorSeed(await input.creatorSeeds.getCreatorSeed(database, userId), userId);
+    const seed = readCreatorSeed(await input.creatorSeeds.getCreatorSeed(database, userId), userId);
     if (!seed || (activeOnly && seed.capabilityState !== "active")) fail("NOT_FOUND");
     return seed;
   }
@@ -591,7 +583,8 @@ export function createCatalogService(input: CatalogServiceInput) {
         }
         if (started.kind !== "acquired") fail("IDEMPOTENCY_CONFLICT");
         if (input.publishingMode !== "general_audience") fail("PUBLISHING_DISABLED");
-        await requireCreator(tx, command.actor.userId, true);
+        const seed = await requireCreator(tx, command.actor.userId, true);
+        if (!seed.identityVerified) fail("IDENTITY_UNVERIFIED");
         if (!input.mediaCatalog || !input.visibility) fail("POLICY_VIOLATION");
         if (page.draftVersion !== command.expectedVersion) fail("VERSION_CONFLICT");
 

@@ -35,6 +35,11 @@ import {
   createIdentitySePayAssurancePort,
   createCreatorApplicationHttpHandlers,
   createCreatorApplicationService,
+  createCreatorIdentityHttpHandlers,
+  createCreatorIdentityHolderNamePort,
+  createCreatorIdentityService,
+  createFakeCreatorIdentityProvider,
+  type CreatorIdentityMode,
   getIdentityUserSummary,
   listUserSessions,
   recordSecurityThrottleAttempt,
@@ -117,6 +122,9 @@ export type WebPlatformRuntime = {
   pendingCommands: ReturnType<typeof createOidcCommandHttp>;
   handlers: ReturnType<typeof createOidcAccountHttpHandlers>;
   creatorHandlers: ReturnType<typeof createCreatorApplicationHttpHandlers>;
+  creatorIdentityHandlers: ReturnType<typeof createCreatorIdentityHttpHandlers>;
+  creatorIdentityMode: CreatorIdentityMode;
+  creatorIdentityFakeProviderConfigured: boolean;
   paymentsHandlers: ReturnType<typeof createPaymentsHttpHandlers>;
   creatorReviewHandlers: ReturnType<typeof createCreatorReviewHttpHandlers>;
   creatorReview: ReturnType<typeof createCreatorReviewService>;
@@ -244,6 +252,7 @@ export function getPlatformRuntime(): WebPlatformRuntime {
   const creatorService = createCreatorApplicationService({
     db: database.db,
     keyring,
+    identityMode: env.CREATOR_IDENTITY_MODE,
     commandFingerprintKey: lookupHmacKey,
     receivingAccountReferences: createCreatorReceivingAccountReferenceValidator({
       db: database.db,
@@ -256,7 +265,7 @@ export function getPlatformRuntime(): WebPlatformRuntime {
       },
     },
   });
-  const identityCreatorSeeds = createIdentityCreatorSeedPort();
+  const identityCreatorSeeds = createIdentityCreatorSeedPort({ identityMode: env.CREATOR_IDENTITY_MODE });
   const configuredStorage = env.PUBLIC_MEDIA_S3_ENDPOINT &&
     env.PUBLIC_MEDIA_S3_REGION &&
     env.PUBLIC_MEDIA_S3_ACCESS_KEY_ID &&
@@ -329,6 +338,7 @@ export function getPlatformRuntime(): WebPlatformRuntime {
   const creatorReview = createCreatorReviewService({
     db: database.db,
     keyring,
+    identityMode: env.CREATOR_IDENTITY_MODE,
     commandFingerprintKey: lookupHmacKey,
     consumeStepUpProof,
     authorizeCommand,
@@ -356,6 +366,7 @@ export function getPlatformRuntime(): WebPlatformRuntime {
     },
     calendarVersion: env.VN_BUSINESS_CALENDAR_VERSION,
     consumeStepUpProof,
+    identity: { mode: env.CREATOR_IDENTITY_MODE, holderNames: createCreatorIdentityHolderNamePort({ keyring }) },
   });
 
   async function authenticate(headers: Headers, allowExpiredLease = false) {
@@ -403,6 +414,18 @@ export function getPlatformRuntime(): WebPlatformRuntime {
     authenticate,
     service: creatorService,
   });
+  const identityWebhookSecret = env.CREATOR_IDENTITY_WEBHOOK_SECRET;
+  const fakeIdentityProvider = env.CREATOR_IDENTITY_PROVIDER === "fake" && identityWebhookSecret
+    ? { webhookSecret: identityWebhookSecret }
+    : null;
+  const creatorIdentityHandlers = createCreatorIdentityHttpHandlers({
+    service: fakeIdentityProvider ? createCreatorIdentityService({
+      db: database.db, keyring, lookupHmacKey, mode: env.CREATOR_IDENTITY_MODE, appBaseUrl: env.APP_BASE_URL,
+      provider: createFakeCreatorIdentityProvider({ appBaseUrl: env.APP_BASE_URL, ...fakeIdentityProvider }),
+    }) : null,
+    sessions: { authenticate, trustedOrigins: env.AUTH_TRUSTED_ORIGINS },
+    fakeProvider: fakeIdentityProvider,
+  });
   const paymentsHandlers = createPaymentsHttpHandlers({
     trustedOrigins: env.AUTH_TRUSTED_ORIGINS,
     authenticate,
@@ -429,7 +452,7 @@ export function getPlatformRuntime(): WebPlatformRuntime {
   const tipSettings = createCreatorTipSettingsService({
     authorizeCommand,
     applicationRevision: env.APP_REVISION,
-    db: database.db, visibility: publicCatalog, creatorAccount: createIdentityCreatorTipAccountPort(),
+    db: database.db, visibility: publicCatalog, creatorAccount: createIdentityCreatorTipAccountPort({ identityMode: env.CREATOR_IDENTITY_MODE }),
     receivingAccount: createTipReceivingAccountEligibilityPort({ keyring, lookupHmacKey, paymentsMode: env.TIP_PAYMENTS_MODE }),
     paymentsMode: env.TIP_PAYMENTS_MODE, publishingMode: env.CREATOR_PUBLISHING_MODE,
     platformPolicy: tipPolicy,
@@ -499,7 +522,7 @@ export function getPlatformRuntime(): WebPlatformRuntime {
   const resolutionOrders = createCommissionResolutionOrderPort({ applicationRevision: env.APP_REVISION, newId: randomUUID });
   const refunds = createCommissionRefundPort({ keyring, calendarVersion: env.VN_BUSINESS_CALENDAR_VERSION });
   const resolutionPayments = createCommissionPaymentFactsPort(); const cases = createTrustCasePort();
-  const standing = createCreatorStandingPort();
+  const standing = createCreatorStandingPort({ identityMode: env.CREATOR_IDENTITY_MODE });
   const resolutionFiles = createCommissionEvidenceAttachmentPort({ keyring, mode: env.COMMISSION_RESOLUTION_MODE });
   const intakeFence = createCommissionIntakeFencePort({ mode: env.COMMISSION_RESOLUTION_MODE, refunds });
   const contentHides = createContentHideReadPort();
@@ -747,6 +770,9 @@ export function getPlatformRuntime(): WebPlatformRuntime {
     pendingCommands: commandHttp,
     handlers,
     creatorHandlers,
+    creatorIdentityHandlers,
+    creatorIdentityMode: env.CREATOR_IDENTITY_MODE,
+    creatorIdentityFakeProviderConfigured: fakeIdentityProvider !== null,
     paymentsHandlers: commandHttp.wrap(paymentsHandlers),
     creatorReviewHandlers: commandHttp.wrap(creatorReviewHandlers),
     creatorReview,

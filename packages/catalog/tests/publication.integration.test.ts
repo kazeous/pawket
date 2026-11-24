@@ -58,6 +58,7 @@ function harness(input: {
   mutateHolds?: (snapshot: { pageHeld: boolean; heldShowcaseIds: ReadonlySet<string> }) => unknown;
 } = {}) {
   let capabilityState = input.capabilityState === undefined ? "active" : input.capabilityState;
+  let identityVerified = true;
   let pageHeld = input.pageHeld ?? false;
   let heldShowcaseIds = input.heldShowcaseIds ?? new Set<string>();
   let seedInterceptor: (() => Promise<void>) | null = null;
@@ -73,6 +74,7 @@ function harness(input: {
       return {
         userId,
         capabilityState: stateAtRead,
+        identityVerified,
         capabilityVersion: 7,
         approvedRevisionId: randomUUID(),
         displayName: "Approved Artist",
@@ -81,7 +83,7 @@ function harness(input: {
     },
     async getCreatorSeeds(_database: unknown, userIds: readonly string[]) {
       return new Map(userIds.map((userId) => [userId, capabilityState === null ? null : {
-        userId, capabilityState, capabilityVersion: 7, approvedRevisionId: randomUUID(), displayName: "Approved Artist", introduction: "Approved introduction",
+        userId, capabilityState, capabilityVersion: 7, identityVerified, approvedRevisionId: randomUUID(), displayName: "Approved Artist", introduction: "Approved introduction",
       }] as const));
     },
   };
@@ -141,6 +143,7 @@ function harness(input: {
     query,
     media,
     setCapability(value: CreatorSeed["capabilityState"] | null) { capabilityState = value; },
+    setIdentityVerified(value: boolean) { identityVerified = value; },
     setHolds(value: { pageHeld: boolean; heldShowcaseIds: ReadonlySet<string> }) { pageHeld = value.pageHeld; heldShowcaseIds = new Set(value.heldShowcaseIds); },
     setSeedInterceptor(value: (() => Promise<void>) | null) { seedInterceptor = value; },
     setMediaMutationEnabled(value: boolean) { mediaMutationEnabled = value; },
@@ -295,6 +298,17 @@ afterAll(async () => {
 });
 
 describe("creator publication", () => {
+  test("refuses a new publication without a verified identity and allows it after verification", async () => {
+    const fixture = harness();
+    const page = await preparedPage(fixture, "identity-gated");
+    fixture.setIdentityVerified(false);
+    const command = publishCommand(page, "identity");
+    await expect(fixture.service.publish(command)).rejects.toMatchObject({ code: "IDENTITY_UNVERIFIED" });
+    expect((await authoritativePublication(page.pageId, page.userId)).revisions).toHaveLength(0);
+    fixture.setIdentityVerified(true);
+    await expect(fixture.service.publish(command)).resolves.toMatchObject({ pageId: page.pageId, revisionNumber: 1 });
+  });
+
   test("publishes one coherent immutable snapshot and leaves later draft edits private", async () => {
     // Break caught: publication reads mutable drafts after commit or exposes storage/private media data.
     const testHarness = harness();

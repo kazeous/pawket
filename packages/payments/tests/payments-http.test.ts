@@ -224,6 +224,7 @@ describe("Payments HTTP boundary", () => {
           receivedAt: "2026-08-25T02:00:00.000Z",
           sourceBankBin: "970436",
           sourceAccountNumber: "001234567890",
+          senderName: "NGUYEN VAN AN",
           privateNote: "matched against ledger",
         },
         headers: { origin, "idempotency-key": "reconcile-one" },
@@ -233,6 +234,7 @@ describe("Payments HTTP boundary", () => {
     expect(deposits.reconcile).toHaveBeenCalledWith(
       expect.objectContaining({
         stepUpProofId: "server-proof:owner.verification_deposit_reconciliation",
+        senderName: "NGUYEN VAN AN",
       }),
     );
   });

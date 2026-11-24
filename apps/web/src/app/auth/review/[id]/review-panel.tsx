@@ -9,6 +9,7 @@ import { EvidenceView } from "@/ui/cases/evidence-tabs";
 import { openCaseFile, formatTipTime, evidenceLabels, type EvidenceSection } from "@/ui/cases/case-client";
 import { penaltyKindLabels, penaltyReasonLabels, penaltyTargetLabels, restrictionLabels, policyKindLabels } from "@/ui/trust/owner-trust-client";
 import { reportReasonLabels, targetKindLabels } from "@/ui/trust/trust-client";
+import { OwnerCreatorIdentityPanel, type OwnerCreatorIdentityDetail } from "@/ui/owner-creator-identity-panel";
 
 type Review = { title: string; body: string; ready: boolean; returnPath: string; expiresAt: string };
 const labels: Record<string, string> = { observedAmountVnd: "Số tiền đã nhận (VND)", observedTransferReference: "Nội dung chuyển khoản", observedBankTransactionId: "Mã giao dịch ngân hàng",
@@ -42,6 +43,12 @@ function PrivateDetails({ value }: { value: unknown }) {
   if (!record(value)) return <span className="whitespace-pre-wrap break-words">{detail(value)}</span>;
   return <dl className="flex flex-col gap-3">{Object.entries(value).filter(([name]) => !["id", "userId", "sessionId", "authorizationVersion", "requestId"].includes(name)).map(([name, item]) =>
     <div key={name}><dt className="text-sm font-medium">{labels[name] ?? name}</dt><dd className="text-sm text-muted-foreground"><PrivateDetails value={item} /></dd></div>)}</dl>;
+}
+
+function ApplicationDetails({ value }: { value: unknown }) {
+  if (!record(value)) return <PrivateDetails value={value} />;
+  const { identity, ...application } = value;
+  return <><PrivateDetails value={application} /><OwnerCreatorIdentityPanel detail={identity as OwnerCreatorIdentityDetail | null} /></>;
 }
 export function CommandReview({ id, accountPortalUrl }: { id: string; accountPortalUrl: string }) {
   const [review, setReview] = useState<Review | null>(null); const [message, setMessage] = useState<string | null>(null);
@@ -118,7 +125,7 @@ export function CommandReview({ id, accountPortalUrl }: { id: string; accountPor
       </section> : null}
       {result ? ["challenge", "destination", "detail"].map((name) => result[name] ? <section key={name} className="flex flex-col gap-3">
         <h2 className="font-medium">{name === "challenge" ? "Hướng dẫn xác minh — chỉ hiển thị lần này" : name === "destination" ? "Tài khoản hoàn tiền" : "Hồ sơ nghệ sĩ"}</h2>
-        <PrivateDetails value={result[name]} />
+        {name === "detail" ? <ApplicationDetails value={result[name]} /> : <PrivateDetails value={result[name]} />}
         <Button variant="outline" onClick={() => setResult((current) => current ? { ...current, [name]: null } : null)}>Ẩn thông tin</Button>
       </section> : null) : null}
       {result && "evidence" in result ? <section className="flex flex-col gap-3"><h2 className="font-medium">Bằng chứng của vụ việc</h2>

@@ -47,6 +47,15 @@ type StepUpInput = {
   now: Date;
 };
 
+type UnmatchedDepositReason =
+  | "amount_mismatch"
+  | "reference_mismatch"
+  | "source_mismatch"
+  | "unidentified_source"
+  | "late"
+  | "duplicate"
+  | "sender_name_mismatch";
+
 type VerificationDepositServiceInput = {
   db: PawketDatabase;
   keyring: EncryptionKeyring;
@@ -61,6 +70,10 @@ type VerificationDepositServiceInput = {
   };
   calendarVersion: string;
   consumeStepUpProof: (tx: PawketTransaction, input: StepUpInput) => Promise<boolean>;
+  identity?: {
+    mode: "disabled" | "enabled";
+    holderNames: { senderNameMatches(tx: PawketTransaction, applicantUserId: string, senderName: string): Promise<boolean> };
+  };
   idFactory?: () => string;
   challengeTokenFactory?: () => string;
   now?: () => Date;
@@ -264,7 +277,7 @@ export function createVerificationDepositService(input: VerificationDepositServi
       sourceBankBin: string | null;
       sourceAccountFingerprint: string | null;
       sourceMaskedSuffix: string | null;
-      reason: "amount_mismatch" | "reference_mismatch" | "source_mismatch" | "unidentified_source" | "late" | "duplicate";
+      reason: UnmatchedDepositReason;
       privateNote: string;
       ownerUserId: string;
       ownerSessionId: string;
@@ -648,6 +661,7 @@ export function createVerificationDepositService(input: VerificationDepositServi
       receivedAt: Date;
       sourceBankBin?: string;
       sourceAccountNumber?: string;
+      senderName?: string;
       privateNote: string;
     }): Promise<VerificationDepositReconciliationProjection> {
       const at = now();
@@ -673,6 +687,19 @@ export function createVerificationDepositService(input: VerificationDepositServi
         "Receipt facts are invalid",
       );
       const privateNote = requireBoundedText(command.privateNote, 1, 1_000, "Receipt note is invalid");
+      const holderNames = input.identity?.mode === "enabled" ? input.identity.holderNames : undefined;
+      let senderName: string | undefined;
+      if (holderNames) {
+        if (typeof command.senderName !== "string" || /\p{Cc}/u.test(command.senderName)) {
+          throw new VerificationDepositServiceError("Receipt facts are invalid");
+        }
+        senderName = requireBoundedText(command.senderName, 2, 100, "Receipt facts are invalid");
+      }
+      const senderNameFingerprint = senderName === undefined ? [] : [createLookupHmac({
+        value: senderName,
+        context: "deposit-sender-name",
+        key: input.lookupHmacKey,
+      })];
       const sourceBankBin = command.sourceBankBin?.trim() ?? null;
       const sourceAccountNumber = command.sourceAccountNumber?.trim() ?? null;
       const sourceValid = Boolean(
@@ -715,6 +742,7 @@ export function createVerificationDepositService(input: VerificationDepositServi
           sourceBankBin,
           sourceAccountFingerprint,
           privateNote,
+          ...senderNameFingerprint,
         ],
         lookupHmacKey: input.lookupHmacKey,
       });
@@ -838,14 +866,7 @@ export function createVerificationDepositService(input: VerificationDepositServi
               .limit(1)
               .for("update")
           : [];
-        let unmatchedReason:
-          | "amount_mismatch"
-          | "reference_mismatch"
-          | "source_mismatch"
-          | "unidentified_source"
-          | "late"
-          | "duplicate"
-          | null = null;
+        let unmatchedReason: UnmatchedDepositReason | null = null;
         if (challenge?.state === "verified") unmatchedReason = "duplicate";
         else if (challenge && command.actualAmountVnd !== challenge.amountVnd) unmatchedReason = "amount_mismatch";
         else if (!challenge || actualReferenceHash !== challenge.referenceHash) unmatchedReason = "reference_mismatch";
@@ -857,6 +878,9 @@ export function createVerificationDepositService(input: VerificationDepositServi
           account.bankBin !== sourceBankBin
         ) {
           unmatchedReason = "source_mismatch";
+        } else if (holderNames && senderName !== undefined &&
+          !(await holderNames.senderNameMatches(tx, account.applicantUserId, senderName))) {
+          unmatchedReason = "sender_name_mismatch";
         }
 
         if (unmatchedReason) {

@@ -3,6 +3,7 @@
 import { type FormEvent, useEffect, useState } from "react";
 
 import { AppShell } from "../../../ui/app-shell";
+import { CreatorIdentityStep, useCreatorIdentityStatus } from "../../../ui/creator-identity";
 import { StatusBanner, StatusTag } from "../../../ui/status-banner";
 import { redirectToOidcReview } from "@/auth/oidc-review-redirect";
 
@@ -93,6 +94,8 @@ type DepositStatus = {
 };
 
 export default function CreatorApplyPage() {
+  const identityStatus = useCreatorIdentityStatus();
+  const identityEnabled = identityStatus?.mode === "enabled";
   const [application, setApplication] = useState<Application | null>(null);
   const [form, setForm] = useState(empty);
   const [dobAcknowledged, setDobAcknowledged] = useState(false);
@@ -139,8 +142,12 @@ export default function CreatorApplyPage() {
         setAccount(receivingAccount);
         const revision = item?.revision;
         setForm((current) => ({
-          ...current,
-          ...(revision ?? {}),
+          artistDisplayName: revision?.artistDisplayName ?? current.artistDisplayName,
+          shortIntroduction: revision?.shortIntroduction ?? current.shortIntroduction,
+          dateOfBirth: revision?.dateOfBirth ?? current.dateOfBirth,
+          primaryArtDiscipline: revision?.primaryArtDiscipline ?? current.primaryArtDiscipline,
+          practiceDescription: revision?.practiceDescription ?? current.practiceDescription,
+          contentIntent: revision?.contentIntent ?? current.contentIntent,
           proposedReceivingAccountId:
             receivingAccount?.referenceId ??
             revision?.proposedReceivingAccountId ??
@@ -239,6 +246,7 @@ export default function CreatorApplyPage() {
 
   const currentSnapshot = () => ({
     ...form,
+    dateOfBirth: identityEnabled ? undefined : form.dateOfBirth,
     portfolioUrls: form.portfolioUrls
       .split("\n")
       .map((value) => value.trim())
@@ -265,11 +273,10 @@ export default function CreatorApplyPage() {
       });
       setMessage("Đã gửi hồ sơ.");
     } catch (error) {
-      setMessage(
-        error instanceof Error && error.message === "policies_unpublished"
-          ? "Pawket chưa công bố đủ chính sách cho nghệ sĩ. Vui lòng thử lại sau."
-          : "Chưa thể gửi hồ sơ. Vui lòng hoàn tất các xác nhận và thông tin bắt buộc.",
-      );
+      const code = error instanceof Error ? error.message : null;
+      if (code === "policies_unpublished") setMessage("Pawket chưa công bố đủ chính sách cho nghệ sĩ. Vui lòng thử lại sau.");
+      else if (code === "identity_unverified") setMessage("Bạn cần xác minh danh tính trước khi gửi hồ sơ.");
+      else setMessage("Chưa thể gửi hồ sơ. Vui lòng hoàn tất các xác nhận và thông tin bắt buộc.");
     }
   };
 
@@ -316,6 +323,9 @@ export default function CreatorApplyPage() {
       <div className="creator-workspace">
       <nav className="task-rail" aria-label="Các bước hồ sơ"><a href="#creator-profile"><span>01</span>Hồ sơ nghề nghiệp</a><a href="#portfolio"><span>02</span>Portfolio</a><a href="#receiving-account"><span>03</span>Tài khoản nhận tiền</a><a href="#attestations"><span>04</span>Xác nhận chính sách</a><a href="#review-submit"><span>05</span>Kiểm tra &amp; gửi</a>{showDeposit ? <a href="#deposit"><span>06</span>Xác minh &amp; hoàn trả</a> : null}</nav>
       <div className="stack">
+      {identityEnabled ? <CreatorIdentityStep status={identityStatus} ready={!depositLoading} ensureApplication={async () => {
+        if (!application) await call("/api/v1/creator-application", currentSnapshot());
+      }} /> : null}
       <section className="work-surface stack" id="receiving-account">
         <p className="eyebrow">03 · Tài khoản nhận tiền đề xuất</p>
         <h2>Chứng minh quyền kiểm soát mà không tải giấy tờ tùy thân</h2>
@@ -445,7 +455,7 @@ export default function CreatorApplyPage() {
             onChange={(event) => setForm({ ...form, shortIntroduction: event.target.value })}
           />
         </label>
-        <label>
+        {identityStatus !== undefined && !identityEnabled ? <label>
           Ngày sinh
           <input
             required
@@ -454,7 +464,7 @@ export default function CreatorApplyPage() {
             value={form.dateOfBirth}
             onChange={(event) => setForm({ ...form, dateOfBirth: event.target.value })}
           />
-        </label>
+        </label> : null}
         <label id="portfolio">
           Liên kết portfolio công khai HTTPS (mỗi dòng một liên kết)
           <textarea

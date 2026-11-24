@@ -343,6 +343,7 @@ export function createPaymentsHttpHandlers(input: PaymentsHttpInput) {
             receivedAt,
             sourceBankBin: asString(payload.sourceBankBin, 6, 6) ?? undefined,
             sourceAccountNumber: asString(payload.sourceAccountNumber, 6, 20) ?? undefined,
+            senderName: typeof payload.senderName === "string" ? payload.senderName : undefined,
             privateNote,
           }),
         });

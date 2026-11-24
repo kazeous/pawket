@@ -516,6 +516,14 @@ describe("creator catalog HTTP exact schemas and command routing", () => {
 });
 
 describe("creator catalog HTTP failures and safe projections", () => {
+  test("publishing refuses an active creator without a passed identity with a stable policy response", async () => {
+    const service = serviceFixture({ publish: vi.fn(async () => { throw new CatalogServiceError("IDENTITY_UNVERIFIED"); }) });
+    const { handlers } = fixture({ service });
+    const response = await handlers.publish(mutationRequest({ body: { pageId } }));
+    expect(response.status).toBe(403);
+    expect(await json(response)).toEqual({ code: "IDENTITY_UNVERIFIED" });
+  });
+
   test.each([
     ["NOT_FOUND", 404],
     ["VERSION_CONFLICT", 409],

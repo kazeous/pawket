@@ -4,11 +4,11 @@ import { readdir, readFile } from "node:fs/promises";
 import { drizzle } from "drizzle-orm/postgres-js";
 import { sql } from "drizzle-orm";
 import postgres from "postgres";
-import { afterAll, beforeAll, beforeEach, describe, expect, test } from "vitest";
+import { afterAll, beforeAll, beforeEach, describe, expect, test, vi } from "vitest";
 
 import * as schema from "@pawket/database";
 import { type PawketDatabase } from "@pawket/database";
-import { CREATOR_APPLICATION_ATTESTATION_VERSIONS, createIdentityEnforcementPort, createEnforcementNoticePort } from "@pawket/identity";
+import { CREATOR_APPLICATION_ATTESTATION_VERSIONS, createIdentityEnforcementPort, createEnforcementNoticePort, identityFingerprints, type VerifiedIdentity } from "@pawket/identity";
 import { canonicalizeEmailAddress } from "@pawket/identity/email-address";
 import { createEncryptionKeyring, encryptSensitiveField } from "@pawket/security";
 import { createPenaltyService, createHelpLinkService } from "@pawket/trust";
@@ -19,7 +19,7 @@ const databaseUrl = process.env.TEST_DATABASE_URL;
 if (!databaseUrl) throw new Error("TEST_DATABASE_URL is required for admin integration tests");
 
 const schemaName = `admin_creator_review_${process.pid}_${Date.now()}`;
-const client = postgres(databaseUrl, { max: 5, connection: { search_path: `${schemaName},public` } });
+const client = postgres(databaseUrl, { max: 5, connection: { search_path: `${schemaName},public` }, onnotice: () => undefined });
 const db = drizzle(client, { schema }) as PawketDatabase;
 const migrationsDirectory = new URL("../../database/migrations/", import.meta.url);
 const now = new Date("2026-08-25T03:00:00.000Z");
@@ -49,6 +49,25 @@ const keyring = createEncryptionKeyring({
 const noCatalogCapabilityTransition = {
   async apply() { return { pageId: null, previousPublishedRevisionId: null }; },
 };
+const verifiedIdentity = {
+  creatorType: "vn_individual", legalName: "Nguyễn Văn An", dateOfBirth: "2002-08-25", residentialAddress: "Địa chỉ thử nghiệm",
+  personalIdNumber: "001234567789", nationality: null, documentNumber: null,
+  businessName: null, businessRegistrationNumber: null, businessAddress: null,
+} satisfies VerifiedIdentity;
+const identityTestKey = new Uint8Array(32).fill(3);
+
+async function seedPassedIdentity(userId: string): Promise<string> {
+  const id = randomUUID();
+  await db.insert(schema.creatorIdentityVerifications).values({
+    id, userId, creatorType: verifiedIdentity.creatorType, provider: "fake", providerSessionRef: `fake_${id}`, providerResultRef: `pass_${id}`,
+    state: "passed", personFingerprint: identityFingerprints(verifiedIdentity, identityTestKey).person,
+    identityEnvelope: encryptSensitiveField({
+      keyring, plaintext: JSON.stringify(verifiedIdentity), binding: { recordType: "creator_identity_verification", recordId: id, fieldName: "identity" },
+    }),
+    startedAt: now, completedAt: now, createdAt: now, updatedAt: now,
+  });
+  return id;
+}
 
 async function executeMigration(filename: string): Promise<void> {
   const migration = await readFile(new URL(filename, migrationsDirectory), "utf8");
@@ -57,7 +76,7 @@ async function executeMigration(filename: string): Promise<void> {
   }
 }
 
-async function seedSubmittedApplication(): Promise<void> {
+async function seedSubmittedApplication(verificationUserId?: string) {
   await client`
     insert into identity_users (
       id, name, email, canonical_email, email_verified, email_verified_at,
@@ -70,6 +89,7 @@ async function seedSubmittedApplication(): Promise<void> {
       ('review-artist', 'Artist', 'artist@pawket.test', 'artist@pawket.test', true, ${at},
        'password_email_challenge', 'active', 1, ${at}, ${at})
   `;
+  const identityVerificationId = verificationUserId ? await seedPassedIdentity(verificationUserId) : null;
   await client`
     insert into creator_applications (
       id, user_id, state, version, current_revision_id, created_at, updated_at
@@ -79,12 +99,12 @@ async function seedSubmittedApplication(): Promise<void> {
     insert into creator_application_revisions (
       id, application_id, revision_number, artist_display_name, short_introduction, applicant_email,
       dob_envelope, portfolio_urls, primary_art_discipline, practice_description, content_intent, proposed_receiving_account_id,
-      age_at_submission, age_evaluated_on, submitted_at, created_at, updated_at
+      age_at_submission, age_evaluated_on, submitted_at, created_at, updated_at, identity_verification_id
     ) values (
       ${revisionId}, ${applicationId}, 2, 'Test Artist', 'A working artist.', 'artist@pawket.test',
       ${JSON.stringify(encryptSensitiveField({ plaintext: "2002-08-25", binding: { recordType: "creator_application_revision", recordId: revisionId, fieldName: "date_of_birth" }, keyring }))}::jsonb,
       ${JSON.stringify(["https://portfolio.example/artist"]) }::jsonb, 'illustration', 'A disciplined daily practice.',
-      'general_audience_only', ${accountVersionId}, 23, '2026-08-25', null, ${at}, ${at}
+      'general_audience_only', ${accountVersionId}, 23, '2026-08-25', null, ${at}, ${at}, ${identityVerificationId}
     )
   `;
   for (const [kind, id] of [["privacy", privacyPolicyRevisionId], ["creator_terms", creatorTermsPolicyRevisionId]]) {
@@ -184,6 +204,7 @@ async function seedSubmittedApplication(): Promise<void> {
       '2026-09-01', '2026-09-03', 'pending_window', ${at}, ${at}
     )
   `;
+  return identityVerificationId;
 }
 
 beforeAll(async () => {
@@ -197,7 +218,6 @@ beforeEach(async () => {
     select tablename from pg_tables where schemaname = ${schemaName}
   `;
   for (const { tablename } of tables) await client.unsafe(`truncate table "${schemaName}"."${tablename}" cascade`);
-  await seedSubmittedApplication();
 });
 
 afterAll(async () => {
@@ -205,7 +225,105 @@ afterAll(async () => {
   await client.end();
 });
 
+describe("owner review of verified creators", () => {
+  const owner = { ownerUserId: "review-owner", ownerSessionId: "owner-session" };
+
+  function review(consumeStepUpProof: Parameters<typeof admin.createCreatorReviewService>[0]["consumeStepUpProof"] = async () => true) {
+    const options = {
+      db, keyring, commandFingerprintKey: identityTestKey, now: () => now, consumeStepUpProof,
+      catalogCapabilityTransition: noCatalogCapabilityTransition, identityMode: "enabled" as const,
+    };
+    return admin.createCreatorReviewService(options);
+  }
+
+  test.each(["missing", "superseded", "different user"] as const)("approval rejects a %s verification", async (scenario) => {
+    const verificationId = await seedSubmittedApplication(scenario === "different user" ? "other-owner" :
+      scenario === "superseded" ? "review-artist" : undefined);
+    if (scenario === "superseded") {
+      await client`update creator_identity_verifications set state = 'superseded' where id = ${verificationId}`;
+    }
+    const service = review();
+    const claim = await service.claim({ ...owner, applicationId, expectedVersion: 2, requestId: "identity-approval-claim" });
+    await expect(service.decide({
+      ...owner, applicationId, revisionId, stepUpProofId: proofId, expectedVersion: claim.version,
+      idempotencyKey: "identity-approval-check", requestId: "identity-approval-check", action: "approve",
+      reasonCode: "other", applicantExplanation: "Approved.",
+    })).rejects.toMatchObject({ code: "identity_unverified" });
+    const [capability] = await client`select id from identity_creator_capabilities where user_id = 'review-artist'`;
+    expect(capability).toBeUndefined();
+  });
+
+  test("approves the applicant's linked passed verification", async () => {
+    await seedSubmittedApplication("review-artist");
+    const service = review();
+    const claim = await service.claim({ ...owner, applicationId, expectedVersion: 2, requestId: "identity-approval-claim" });
+    await expect(service.decide({
+      ...owner, applicationId, revisionId, stepUpProofId: proofId, expectedVersion: claim.version,
+      idempotencyKey: "identity-approval-check", requestId: "identity-approval-check", action: "approve",
+      reasonCode: "other", applicantExplanation: "Approved.",
+    })).resolves.toEqual({ state: "approved" });
+  });
+
+  test("reveals the linked identity after step-up and audits only the disclosure fact", async () => {
+    await seedSubmittedApplication("review-artist");
+    const service = review(async (_tx, proof) => proof.actionClass === "owner.creator_application_detail" && proof.proofId === proofId);
+    await expect(service.getDetail({
+      ...owner, applicationId, stepUpProofId: "wrong-proof", requestId: "identity-detail-denied",
+    })).rejects.toMatchObject({ code: "owner_totp_required" });
+    const detail = await service.getDetail({ ...owner, applicationId, stepUpProofId: proofId, requestId: "identity-detail-revealed" });
+    expect(detail).toHaveProperty("identity", { creatorType: "vn_individual", state: "passed", verifiedAt: now, identity: verifiedIdentity });
+    const audits = await client`select request_id, after_state from admin_audit_events where request_id like 'identity-detail-%'`;
+    expect(audits).toEqual([{ request_id: "identity-detail-revealed", after_state: { applicationId, revisionId, identityRevealed: true } }]);
+  });
+
+  test("duplicates GET shows only recent identity_in_use attempts to owners without step-up", async () => {
+    await seedSubmittedApplication("review-artist");
+    const day = 24 * 60 * 60_000;
+    const recent = new Date(now.getTime() - day);
+    const earlier = new Date(now.getTime() - 3 * day);
+    const duplicate = async (userId: string, completedAt: Date, failureReason = "identity_in_use") => {
+      const id = randomUUID();
+      const startedAt = new Date(completedAt.getTime() - 60_000);
+      await db.insert(schema.creatorIdentityVerifications).values({
+        id, userId, creatorType: "foreign_individual", provider: "fake", providerSessionRef: `fake_${id}`,
+        state: "failed", failureReason, startedAt, completedAt, createdAt: startedAt, updatedAt: completedAt,
+        rawResultEnvelope: encryptSensitiveField({
+          keyring, plaintext: JSON.stringify(verifiedIdentity), binding: { recordType: "creator_identity_verification", recordId: id, fieldName: "raw_result" },
+        }),
+      });
+    };
+    await duplicate("review-artist", earlier);
+    await duplicate("other-owner", recent);
+    await duplicate("review-owner", new Date(now.getTime() - 31 * day));
+    await duplicate("review-owner", recent, "provider_rejected");
+    await duplicate("review-owner", new Date(now.getTime() + day));
+
+    const issueOwnerStepUpProof = vi.fn(async () => { throw new Error("Unexpected step-up for duplicates list"); });
+    const authorization = vi.fn<() => Promise<"authorized" | "forbidden" | "unauthenticated">>(async () => "authorized");
+    const handlers = admin.createCreatorReviewHttpHandlers({
+      trustedOrigins: ["https://pawket.example.test"], authorizeOwner: authorization,
+      authenticate: async () => ({ userId: owner.ownerUserId, sessionId: owner.ownerSessionId, primaryAuthenticatedAt: now }),
+      issueOwnerStepUpProof, review: review(),
+    });
+    const request = () => new Request("https://pawket.example.test/api/v1/admin/creator-identity/duplicates");
+    const response = await handlers.identityDuplicates(request());
+    expect(response.status).toBe(200);
+    expect(await response.json()).toEqual({ items: [
+      { userId: "other-owner", creatorType: "foreign_individual", attemptedAt: recent.toISOString() },
+      { userId: "review-artist", creatorType: "foreign_individual", attemptedAt: earlier.toISOString() },
+    ] });
+    authorization.mockResolvedValue("forbidden");
+    const forbidden = await handlers.identityDuplicates(request());
+    expect(forbidden.status).toBe(403);
+    expect(await forbidden.json()).toEqual({ code: "OWNER_REQUIRED" });
+    authorization.mockResolvedValue("unauthenticated");
+    expect((await handlers.identityDuplicates(request())).status).toBe(401);
+    expect(issueOwnerStepUpProof).not.toHaveBeenCalled();
+  });
+});
+
 describe("owner creator review", () => {
+  beforeEach(async () => { await seedSubmittedApplication(); });
   test.each([
     { kind: "removal", target: "creator_capability" },
     { kind: "removal", target: "account" },
@@ -440,6 +558,7 @@ describe("owner creator review", () => {
     });
     expect(detail).toMatchObject({
       application: { id: applicationId, creatorUserId: "review-artist", state: "submitted", version: 2 },
+      identity: null,
       revision: { id: revisionId, artistDisplayName: "Test Artist", dateOfBirth: "2002-08-25" },
       payment: { receivingAccountVersionId: accountVersionId, challengeId, refundObligationId: obligationId, bankName: "Vietcombank", maskedSuffix: "•••• 7890", proofState: "verified", refundState: "pending_window" },
       priorOutcomes: [{ applicationId: priorApplicationId, action: "rejected", reasonCode: "portfolio_insufficient" }],
