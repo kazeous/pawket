@@ -101,15 +101,21 @@ A5) waits for it.
 
 Behaviour of money, dispute and trust flows does not change; no switch is enabled by this increment.
 
-### Increment 14 — creator identity verification (spec approved 2026-11-21; plan `2026-11-21-increment-14-creator-identity-plan.md` approved 2026-11-21 with P1–P9; in build)
+### Increment 14 — creator identity verification (spec and P1–P9 plan approved 2026-11-21; built and verified locally 2026-11-24)
 
 Spec: `2026-11-21-pawket-merchant-model-design.md` §6. Built **before** the full switch-on (a gate added to the 2026-11-21
 switch-on decision). Creator type (Vietnamese individual, household business, foreign individual); electronic verification
 through a provider-neutral port with a fake provider for tests; verified fields encrypted, owner-only reveal with step-up and
 an access log; one creator account per verified identity; the bank account name check uses the sender name the owner reads
-from the bank statement at deposit reconciliation; publishing, listing, tips and orders require a passed verification. Owner
-step OS-ID-1: the lawyer reads Law 122/2025 and Decree 248/2026, and the provider is chosen and contracted. New switch, default
-disabled.
+from the bank statement at deposit reconciliation; publishing, listing, tips and orders require a passed verification. The
+switch defaults to disabled.
+
+Local verification at `83cff5c` on `claude/i14-creator-identity` passed lint, typecheck, 2,299 unit tests, 1,998 integration
+tests and build. Browser passes in CI order were 19 + 3 + 23 base, 25 Increment 4, 7 auth SSO, 6 Increment 5, 55 Increment 6,
+4 Increment 14 and 22 UI regression. Gitleaks found zero leaks across 431 commits. The branch awaits merge.
+
+Owner step OS-ID-1 remains open. The lawyer reads the official texts of Law 122/2025 and Decree 248/2026, and the owner
+selects and contracts the identity provider. The real adapter follows and is required before deploying with commerce enabled.
 
 ### Increment 15 — Pawket as merchant (spec approved 2026-11-21; after the full switch-on; plan after Increment 14)
 
