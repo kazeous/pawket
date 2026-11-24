@@ -1,6 +1,6 @@
 "use client";
 
-import type { CreatorType } from "@pawket/identity";
+import type { CreatorIdentityMode, CreatorType } from "@pawket/identity";
 import Link from "next/link";
 import { type FormEvent, useCallback, useEffect, useState } from "react";
 
@@ -35,11 +35,13 @@ async function requestApi(path: string, init?: RequestInit) {
 }
 
 function post(body: Record<string, unknown>, extra?: HeadersInit): RequestInit { return { method: "POST", headers: { "content-type": "application/json", ...extra }, body: JSON.stringify(body) }; }
-export function OwnerWorkbench({ initialActorUserId, selectedApplicant, selectedApplication }: {
+export function OwnerWorkbench({ initialActorUserId, creatorIdentityMode, selectedApplicant, selectedApplication }: {
   initialActorUserId: string;
+  creatorIdentityMode: CreatorIdentityMode;
   selectedApplicant: string | null;
   selectedApplication: { id: string; state: string } | null;
 }) {
+  const showSenderName = creatorIdentityMode === "enabled";
   const api = useCallback((path: string, init?: RequestInit) => {
     const headers = new Headers(init?.headers);
     if (init?.method === "POST") headers.set("x-pawket-actor", initialActorUserId);
@@ -165,7 +167,7 @@ export function OwnerWorkbench({ initialActorUserId, selectedApplicant, selected
         receivedAt: new Date(String(values.get("receivedAt"))).toISOString(),
         sourceBankBin: values.get("sourceBankBin") || undefined,
         sourceAccountNumber: values.get("sourceAccountNumber") || undefined,
-        senderName: values.get("senderName") || undefined,
+        ...(showSenderName ? { senderName: values.get("senderName") || undefined } : {}),
         privateNote: values.get("privateNote"),
       }, { "idempotency-key": idempotencyKey }));
       setNotice(reconciliationNotice(payload));
@@ -228,7 +230,7 @@ export function OwnerWorkbench({ initialActorUserId, selectedApplicant, selected
         <Field htmlFor="received-at" label="Thời điểm nhận" required><input id="received-at" name="receivedAt" type="datetime-local" required /></Field>
         <Field htmlFor="source-bin" label="BIN ngân hàng nguồn"><input id="source-bin" name="sourceBankBin" inputMode="numeric" minLength={6} maxLength={6} /></Field>
         <Field htmlFor="source-account" label="Số tài khoản nguồn"><input id="source-account" name="sourceAccountNumber" inputMode="numeric" /></Field>
-        <Field htmlFor="sender-name" label="Tên người gửi (theo sao kê)"><input id="sender-name" name="senderName" /></Field>
+        {showSenderName ? <Field htmlFor="sender-name" label="Tên người gửi (theo sao kê)"><input id="sender-name" name="senderName" /></Field> : null}
         <Field htmlFor="reconcile-note" label="Ghi chú riêng" required><textarea id="reconcile-note" name="privateNote" required /></Field>
         <button disabled={working}>Đối soát giao dịch</button>
       </form>

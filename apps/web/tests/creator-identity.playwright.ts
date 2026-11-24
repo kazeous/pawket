@@ -196,6 +196,13 @@ test("an approved creator without a pass can start from the dashboard banner", a
   await startVerification(page, "Cá nhân (có CCCD Việt Nam)");
 });
 
+test("the owner reconciliation form shows the sender-name field when identity is enabled", async ({ page }) => {
+  await signIn(page, "owner");
+  await page.goto("/admin/creator-applications");
+  await page.getByRole("button", { name: "Đối soát", exact: true }).click();
+  await expect(page.getByLabel("Tên người gửi (theo sao kê)", { exact: true })).toBeVisible();
+});
+
 test("an owner can follow a duplicate attempt to its application without revealing identity", async ({ page }) => {
   await signIn(page, "owner");
   const database = createDatabase(browserDatabaseUrl);
