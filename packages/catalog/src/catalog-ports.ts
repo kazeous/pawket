@@ -11,6 +11,7 @@ export type CreatorSeed = Readonly<{
   userId: string;
   capabilityState: "active" | "suspended";
   capabilityVersion: number;
+  identityVerified: boolean;
   approvedRevisionId: string;
   displayName: string;
   introduction: string;

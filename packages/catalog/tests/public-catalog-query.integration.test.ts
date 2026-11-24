@@ -98,7 +98,7 @@ function mutateAssetMap(result: Map<string, ReadyMedia>): unknown {
 
 function mutateSeed(seed: CreatorSeed): CreatorSeed {
   if (identityValueMode === "extra") return { ...seed, unexpected: true } as unknown as CreatorSeed;
-  if (identityValueMode === "prototype") return Object.assign(Object.create({ capabilityState: seed.capabilityState }), { userId: seed.userId, capabilityVersion: seed.capabilityVersion, approvedRevisionId: seed.approvedRevisionId, displayName: seed.displayName, introduction: seed.introduction }) as CreatorSeed;
+  if (identityValueMode === "prototype") return Object.assign(Object.create({ capabilityState: seed.capabilityState }), { userId: seed.userId, capabilityVersion: seed.capabilityVersion, identityVerified: seed.identityVerified, approvedRevisionId: seed.approvedRevisionId, displayName: seed.displayName, introduction: seed.introduction }) as CreatorSeed;
   if (identityValueMode === "accessor") {
     const value = { ...seed } as Record<string, unknown>;
     Object.defineProperty(value, "capabilityState", { enumerable: true, get() { boundaryGetterCalls += 1; return seed.capabilityState; } });
@@ -128,13 +128,13 @@ const creatorSeeds = {
     providerCalls.identitySingle += 1;
     const capabilityState = capabilities.get(userId);
     if (!capabilityState) return null;
-    return mutateSeed({ userId, capabilityState, capabilityVersion: 1, approvedRevisionId: randomUUID(), displayName: "Seed", introduction: "Seed intro" });
+    return mutateSeed({ userId, capabilityState, capabilityVersion: 1, identityVerified: true, approvedRevisionId: randomUUID(), displayName: "Seed", introduction: "Seed intro" });
   },
   async getCreatorSeeds(_database: unknown, userIds: readonly string[]) {
     providerCalls.identityBatch += 1;
     const result = new Map(userIds.map((userId) => {
       const capabilityState = capabilities.get(userId);
-      return [userId, capabilityState ? mutateSeed({ userId, capabilityState, capabilityVersion: 1, approvedRevisionId: randomUUID(), displayName: "Seed", introduction: "Seed intro" }) : null] as const;
+      return [userId, capabilityState ? mutateSeed({ userId, capabilityState, capabilityVersion: 1, identityVerified: true, approvedRevisionId: randomUUID(), displayName: "Seed", introduction: "Seed intro" }) : null] as const;
     }));
     return spoofMap(result, identityBatchMode, `foreign-${randomUUID()}`, null) as ReadonlyMap<string, CreatorSeed | null>;
   },

@@ -47,4 +47,11 @@ describe("owner acceptance feedback", () => {
     );
     expect(ownerActionMessage("unsafe detail")).toBe("Chưa thể hoàn tất thao tác owner.");
   });
+
+  test("tells the owner that a sender-name mismatch needs a refund", () => {
+    expect(reconciliationNotice({ reconciliation: { kind: "unmatched", reason: "sender_name_mismatch" } })).toEqual({
+      tone: "warning",
+      text: "Tên người gửi không khớp với danh tính đã xác minh. Giao dịch được ghi là chưa khớp và cần hoàn trả.",
+    });
+  });
 });

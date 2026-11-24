@@ -53,7 +53,8 @@ beforeEach(() => {
   platform.commissionHandlers.publicPackages.mockImplementation(async () => Response.json({ packages: [1, 2, 3].map((n) => ({ ...offering, id: id.slice(0, -1) + n })) }));
   platform.resolutionHandlers.myCases.mockImplementation(async () => Response.json({ controls: { trustMode: "enabled" }, cases: { disputes: [], refunds: [], lateClaims: [], penalties: [], hides: [], appeals: [], reportsFiled: [] } }));
   platform.partyTrust.listForUser.mockReset().mockResolvedValue({ penalties: [], hides: [], appeals: [], reportsFiled: [] });
-  fetch = vi.fn(async () => Response.json({ user: { id: actor.userId } })); vi.stubGlobal("fetch", fetch);
+  fetch = vi.fn(async (path: string) => Response.json(path === "/api/v1/creator-identity/status"
+    ? { mode: "disabled", state: "none" } : { user: { id: actor.userId } })); vi.stubGlobal("fetch", fetch);
   container = document.createElement("div"); document.body.append(container); root = createRoot(container);
 });
 afterEach(async () => { await act(async () => root.unmount()); container.remove(); vi.useRealTimers(); vi.unstubAllGlobals(); vi.restoreAllMocks(); });
@@ -79,7 +80,8 @@ test.each(["enabled", "disabled"])("creator publishing %s without warnings has n
   const tree = await serverTree(await CreatorShellPage());
   expect(renderToStaticMarkup(tree)).not.toContain("Đang kiểm tra phiên đăng nhập…");
   await mount(tree);
-  expect(container.textContent).not.toContain("Đang kiểm tra phiên đăng nhập…"); expect(container.querySelector('[role="alert"]')).toBeNull(); expect(fetch).not.toHaveBeenCalled();
+  expect(container.textContent).not.toContain("Đang kiểm tra phiên đăng nhập…"); expect(container.querySelector('[role="alert"]')).toBeNull();
+  expect(fetch.mock.calls.map(([path]) => path)).toEqual(["/api/v1/creator-identity/status"]);
 });
 test("identity failure preserves public packages", async () => {
   platform.authenticate.mockRejectedValue(new Error("Identity unavailable"));
@@ -115,7 +117,9 @@ test.each(["authentication_required", "AUTHENTICATION_REQUIRED", "not_authorized
 test("creator warning acknowledges without a new session boundary", async () => {
   platform.resolutionHandlers.myCases.mockImplementation(async () => new Response(null, { status: 403 }));
   platform.partyTrust.listForUser.mockResolvedValue({ penalties: [warning], hides: [], appeals: [], reportsFiled: [] });
-  await mount(await CreatorShellPage()); expect(fetch).not.toHaveBeenCalled();
+  await mount(await CreatorShellPage());
+  expect(fetch.mock.calls.map(([path]) => path)).toEqual(["/api/v1/creator-identity/status"]);
+  fetch.mockClear();
   expect(platform.partyTrust.listForUser).toHaveBeenCalledWith(actor.userId);
   fetch.mockImplementation(async () => Response.json({ acknowledged: true }));
   await act(async () => Array.from(container.querySelectorAll("button")).find((b) => b.textContent === "Tôi đã hiểu")!.click());

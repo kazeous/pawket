@@ -16,6 +16,7 @@ export default defineConfig({
     schemaPath("notifications.ts"),
     schemaPath("identity-oidc.ts"),
     schemaPath("creator-applications.ts"),
+    schemaPath("creator-identity.ts"),
     schemaPath("creator-catalog.ts"),
     schemaPath("public-media.ts"),
     schemaPath("public-trust.ts"),

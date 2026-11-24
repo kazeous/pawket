@@ -11,7 +11,9 @@ import { afterAll, beforeAll, beforeEach, expect, test } from "vitest";
 import * as schema from "@pawket/database";
 import { createEncryptionKeyring, createLookupHmac, encryptSensitiveField } from "@pawket/security";
 import { createCommissionPackageService, type PublicCommissionPackage } from "../src/commission-packages.js";
+import type { CreatorSeed } from "../src/catalog-ports.js";
 import type { Discipline } from "../src/catalog-policy.js";
+import { createPublicCatalogQuery } from "../src/public-catalog-query.js";
 
 const url = process.env.TEST_DATABASE_URL;
 if (!url) throw new Error("TEST_DATABASE_URL is required");
@@ -237,6 +239,49 @@ async function reserveOnlySlot(artist: Awaited<ReturnType<typeof seedCreator>>) 
   });
   receivingAccounts.set(creatorUserId, accountVersionId);
 }
+
+test("requires a passed creator identity across the public package lists", async () => {
+  const artist = await seedCreator("identity-artist", [{ title: "Identity-gated package" }]);
+  const packageId = artist.packages[0]!.id;
+  const seed: CreatorSeed = {
+    userId: artist.userId, capabilityState: "active", capabilityVersion: 1, identityVerified: false,
+    approvedRevisionId: randomUUID(), displayName: artist.displayName, introduction: "Synthetic artist",
+  };
+  let identityVerified = seed.identityVerified;
+  function seedFor(userId: string) {
+    return userId === seed.userId ? { ...seed, identityVerified } : null;
+  }
+  const visibility = createPublicCatalogQuery({
+    db, publishingMode: "general_audience",
+    creatorSeeds: {
+      async getCreatorSeed(_db, userId) { return seedFor(userId); },
+      async getCreatorSeeds(_db, userIds) { return new Map(userIds.map((userId) => [userId, seedFor(userId)])); },
+    },
+    mediaCatalog: {
+      async resolveReadyAssets() { return new Map(); },
+      async resolveReadyAssetsBatch(_db, requests) { return new Map(requests.map(({ ownerUserId }) => [ownerUserId, new Map()])); },
+    },
+    visibility: {
+      async readHolds() { return { pageHeld: false, heldShowcaseIds: new Set() }; },
+      async readHoldsBatch(_db, requests) {
+        return new Map(requests.map(({ pageId }) => [pageId, { pageHeld: false, heldShowcaseIds: new Set<string>() }]));
+      },
+    },
+  });
+  const service = catalog({ visibility });
+  const readPackageIds = async () => [
+    (await service.listPublicPackages(browse)).items.map(({ package: item }) => item.id),
+    (await service.listAcceptingPackages()).map(({ package: item }) => item.id),
+    (await service.listPublic(artist.handle)).map(({ id }) => id),
+  ];
+
+  expect(await readPackageIds()).toEqual([[], [], []]);
+  expect((await visibility.readPublicPages([artist.pageId])).has(artist.pageId)).toBe(false);
+
+  identityVerified = true;
+  expect(await readPackageIds()).toEqual([[packageId], [packageId], [packageId]]);
+  expect((await visibility.readPublicPages([artist.pageId])).has(artist.pageId)).toBe(true);
+});
 
 test("lists packages newest first by first publication; a new revision does not move a package", async () => {
   const first = await seedCreator("first-artist", [{ title: "Republished", revisions: [{ publishedAt: at }, { publishedAt: publishedAt(2) }] }]);

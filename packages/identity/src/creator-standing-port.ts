@@ -1,8 +1,10 @@
 import { identityCreatorCapabilities, identityUsers, type PawketTransaction } from "@pawket/database";
 import { eq } from "drizzle-orm";
+import type { CreatorIdentityMode } from "./creator-identity-policy.js";
+import { hasPassedCreatorIdentity } from "./creator-identity-service.js";
 
 /** Called under the commission creator fence; never waits for a capability held by suspension. */
-export function createCreatorStandingPort() {
+export function createCreatorStandingPort({ identityMode }: { identityMode?: CreatorIdentityMode } = {}) {
   return {
     async readCreatorStanding(tx: PawketTransaction, userId: string): Promise<"active" | "suspended" | "none"> {
       // Suspension locks capability -> page -> user. Session readers may already hold the user share lock.
@@ -16,7 +18,9 @@ export function createCreatorStandingPort() {
       const [user] = await tx.select({ accessStatus: identityUsers.accessStatus }).from(identityUsers)
         .where(eq(identityUsers.id, userId)).limit(1).for("share");
       if (locked?.state === "suspended" || locked?.state === "removed" || user?.accessStatus === "access_suspended" || user?.accessStatus === "closed") return "suspended";
-      return locked?.state === "active" && user?.accessStatus === "active" ? "active" : "none";
+      if (locked?.state !== "active" || user?.accessStatus !== "active") return "none";
+      if (identityMode === "enabled" && !await hasPassedCreatorIdentity(tx, userId)) return "none";
+      return "active";
     },
   };
 }

@@ -92,6 +92,7 @@ function failureResponse(input: Input, operation: string, error: unknown): Respo
       IDEMPOTENCY_CONFLICT: { status: 409, code: "IDEMPOTENCY_CONFLICT" },
       HANDLE_UNAVAILABLE: { status: 409, code: "HANDLE_UNAVAILABLE" },
       RECENT_AUTH_REQUIRED: { status: 403, code: "RECENT_AUTH_REQUIRED" },
+      IDENTITY_UNVERIFIED: { status: 403, code: "IDENTITY_UNVERIFIED" },
       RENAME_COOLDOWN: { status: 409, code: "RENAME_COOLDOWN" },
       POLICY_VIOLATION: { status: 400, code: "POLICY_VIOLATION" },
       PUBLISHING_DISABLED: { status: 503, code: "PUBLISHING_DISABLED" },

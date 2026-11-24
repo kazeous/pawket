@@ -17,6 +17,7 @@ import {
   readBackupHealth,
   readOperationalBacklogMetrics,
   runRetentionSweep,
+  type PawketDatabase,
 } from "@pawket/database";
 import {
   deliverSecurityEmailHandoff,
@@ -314,6 +315,7 @@ export type StartWorkerOptions = {
     enforcementPaused: boolean;
     batchSize: number;
     scanIntervalMs: number;
+    minimizeCreatorIdentities?: (db: PawketDatabase, at: Date) => Promise<number>;
   };
   dependencies?: Partial<WorkerRuntimeDependencies>;
 };
@@ -1084,14 +1086,19 @@ export async function startWorker(options: StartWorkerOptions): Promise<WorkerHa
     lastRetentionScanAt = scanAt;
     setWorkerScanHealthMetric({ scan: "retention", healthy: false });
     try {
+      const at = new Date(scanAt);
       const retention = await dependencies.runRetention({
         db: database.db,
-        now: new Date(scanAt),
+        now: at,
         mode: options.retention.mode,
         policyVersion: options.retention.policyVersion,
         enforcementPaused: options.retention.enforcementPaused,
         batchSize: options.retention.batchSize,
       });
+      if (options.retention.minimizeCreatorIdentities) {
+        const count = await options.retention.minimizeCreatorIdentities(database.db, at);
+        logger.info({ count }, "Creator identity retention scan completed");
+      }
       for (const result of retention) {
         recordRetentionMetrics({
           dataset: result.dataset,

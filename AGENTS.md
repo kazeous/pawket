@@ -2,7 +2,7 @@
 
 ## Project intent
 
-Pawket is a creator-commerce platform for artists. Its first-release product surface is creator pages, tips, and commissions (merchandise is deferred). Payments must not depend on Stripe or a platform-held wallet. The initial direction is seller-owned QR payment details, with SePay as an optional integration where automation is needed.
+Pawket is a creator-commerce platform for artists. Its first-release product surface is creator pages, tips, and commissions (merchandise is deferred). Payments do not depend on Stripe or a payment gateway. By owner decision (2026-11-21, `docs/plans/2026-11-21-pawket-merchant-model-design.md`) the target model is Pawket as merchant: buyers pay commissions and tips into Pawket's dedicated company account, SePay on that account confirms payments, and creators accrue an earnings balance they withdraw to their own verified account. Until Increment 15 is switched on, the interim direct model applies: buyers pay the artist's own QR details directly.
 
 ## Working phase: one increment at a time (discovery, spec, plan, build)
 
@@ -47,7 +47,9 @@ Increments 1–8 Stage A are built and merged with every commerce switch disable
 
 - Never commit secrets, credentials, private keys, payment tokens, raw webhook secrets, personal payment data, or production exports.
 - Never expose a seller's private banking data beyond the fields they explicitly publish for receiving payment.
-- Do not invent custody, escrow, stored-value balances, or automatic fund movement. Any such change requires a separate legal, compliance, security, and product review.
+- Creator balances under the merchant model are money Pawket owes the creator, never a wallet: no top-ups, no user-to-user transfers, no spending on Pawket, withdrawals only to the creator's own proven account. No merchant switch turns on before the lawyer, accountant, backup and bank-account gates in the merchant-model design pass.
+- Do not invent other custody, escrow, stored-value or automatic fund movement beyond the approved merchant-model design. Any such change requires a separate legal, compliance, security, and product review.
+- Creator identity data (identification numbers, addresses, verified names) is encrypted, owner-only, revealed with step-up and logged, and never public.
 - Treat payment confirmation as untrusted input until the approved design defines verification and reconciliation behavior.
 - Prefer least privilege, explicit authorization, auditable state transitions, and idempotent payment-event processing.
 

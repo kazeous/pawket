@@ -8,17 +8,22 @@ import { afterAll, beforeAll, describe, expect, test } from "vitest";
 import {
   creatorApplicationRevisions,
   creatorApplications,
+  creatorIdentityVerifications,
   identityCreatorCapabilities,
   identityUsers,
   type PawketDatabase,
 } from "@pawket/database";
-import { createIdentityCreatorSeedPort } from "../src/index.js";
+import { createIdentityCreatorSeedPort, createIdentityCreatorTipAccountPort, createIdentityTipBuyerAccountPort } from "../src/index.js";
+import { insertPassedCreatorIdentity } from "./creator-identity-test-fixture.js";
 
 const databaseUrl = process.env.TEST_DATABASE_URL;
 if (!databaseUrl) throw new Error("TEST_DATABASE_URL is required for identity integration tests");
 
 const schemaName = `identity_creator_catalog_port_${process.pid}_${Date.now()}`;
-const client = postgres(databaseUrl, { max: 1 });
+let verificationLookups = 0;
+const client = postgres(databaseUrl, { max: 1, debug(_connection, query) {
+  if (/^select .* from "creator_identity_verifications"/iu.test(query)) verificationLookups += 1;
+} });
 const db = drizzle(client) as PawketDatabase;
 const migrationsDirectory = new URL("../../database/migrations/", import.meta.url);
 
@@ -43,57 +48,62 @@ afterAll(async () => {
   await client.end();
 });
 
+const at = new Date("2026-08-29T03:00:00.000Z");
+
+async function seedApprovedCreator() {
+  const userId = `catalog-seed-user-${randomUUID()}`;
+  const applicationId = randomUUID();
+  const revisionId = randomUUID();
+  await db.insert(identityUsers).values({
+    id: userId,
+    name: "Catalog Seed Artist",
+    email: `${userId}@example.test`,
+    canonicalEmail: `${userId}@example.test`,
+    emailVerified: true,
+    emailVerifiedAt: at,
+    emailVerificationProvenance: "password_email_challenge",
+    createdAt: at,
+    updatedAt: at,
+  });
+  await db.insert(creatorApplications).values({
+    id: applicationId,
+    userId,
+    state: "approved",
+    version: 3,
+    currentRevisionId: revisionId,
+    createdAt: at,
+    updatedAt: at,
+  });
+  await db.insert(creatorApplicationRevisions).values({
+    id: revisionId,
+    applicationId,
+    revisionNumber: 1,
+    artistDisplayName: "Seed Artist",
+    shortIntroduction: "A safe public introduction.",
+    applicantEmail: "private-applicant@example.test",
+    portfolioUrls: ["https://portfolio.example.test/private"],
+    proposedReceivingAccountId: "receiving-account-private-reference",
+    createdAt: at,
+    updatedAt: at,
+  });
+  await db.insert(identityCreatorCapabilities).values({
+    id: randomUUID(),
+    userId,
+    state: "active",
+    version: 7,
+    approvedApplicationId: applicationId,
+    approvedRevisionId: revisionId,
+    suspendedAt: null,
+    createdAt: at,
+    updatedAt: at,
+  });
+  return { userId, revisionId };
+}
+
 describe("Identity creator catalog seed port", () => {
   test("projects only approved public creator seed fields", async () => {
     // Break caught: Catalog obtaining a whole application revision or any applicant/payment/review data.
-    const userId = `catalog-seed-user-${randomUUID()}`;
-    const applicationId = randomUUID();
-    const revisionId = randomUUID();
-    const at = new Date("2026-08-29T03:00:00.000Z");
-    await db.insert(identityUsers).values({
-      id: userId,
-      name: "Catalog Seed Artist",
-      email: "catalog-seed@example.test",
-      canonicalEmail: "catalog-seed@example.test",
-      emailVerified: true,
-      emailVerifiedAt: at,
-      emailVerificationProvenance: "password_email_challenge",
-      createdAt: at,
-      updatedAt: at,
-    });
-    await db.insert(creatorApplications).values({
-      id: applicationId,
-      userId,
-      state: "approved",
-      version: 3,
-      currentRevisionId: revisionId,
-      createdAt: at,
-      updatedAt: at,
-    });
-    await db.insert(creatorApplicationRevisions).values({
-      id: revisionId,
-      applicationId,
-      revisionNumber: 1,
-      artistDisplayName: "Seed Artist",
-      shortIntroduction: "A safe public introduction.",
-      applicantEmail: "private-applicant@example.test",
-      portfolioUrls: ["https://portfolio.example.test/private"],
-      proposedReceivingAccountId: "receiving-account-private-reference",
-      createdAt: at,
-      updatedAt: at,
-    });
-    await db.insert(identityCreatorCapabilities).values({
-      id: randomUUID(),
-      userId,
-      state: "active",
-      version: 7,
-      approvedApplicationId: applicationId,
-      approvedRevisionId: revisionId,
-      suspendedAt: null,
-      createdAt: at,
-      updatedAt: at,
-    });
-
+    const { userId, revisionId } = await seedApprovedCreator();
     const port = createIdentityCreatorSeedPort();
     const seed = await port.getCreatorSeed(db, userId);
 
@@ -101,6 +111,7 @@ describe("Identity creator catalog seed port", () => {
       userId,
       capabilityState: "active",
       capabilityVersion: 7,
+      identityVerified: true,
       approvedRevisionId: revisionId,
       displayName: "Seed Artist",
       introduction: "A safe public introduction.",
@@ -110,6 +121,7 @@ describe("Identity creator catalog seed port", () => {
       "capabilityState",
       "capabilityVersion",
       "displayName",
+      "identityVerified",
       "introduction",
       "userId",
     ]);
@@ -120,9 +132,48 @@ describe("Identity creator catalog seed port", () => {
     expect(typeof batchPort.getCreatorSeeds).toBe("function");
     const seeds = await batchPort.getCreatorSeeds!(db, [userId, "not-a-creator"]);
     expect([...seeds.entries()]).toEqual([
-      [userId, { userId, capabilityState: "active", capabilityVersion: 7, approvedRevisionId: revisionId, displayName: "Seed Artist", introduction: "A safe public introduction." }],
+      [userId, { userId, capabilityState: "active", capabilityVersion: 7, identityVerified: true, approvedRevisionId: revisionId, displayName: "Seed Artist", introduction: "A safe public introduction." }],
       ["not-a-creator", null],
     ]);
+  });
+
+  test("batches enabled identity checks and treats only passed verifications as verified", async () => {
+    const { userId } = await seedApprovedCreator();
+    const { userId: otherUserId } = await seedApprovedCreator();
+    const enabled = createIdentityCreatorSeedPort({ identityMode: "enabled" });
+    await expect(enabled.getCreatorSeed(db, userId)).resolves.toMatchObject({ identityVerified: false });
+    await expect(createIdentityCreatorSeedPort({ identityMode: "disabled" }).getCreatorSeed(db, userId))
+      .resolves.toMatchObject({ identityVerified: true });
+    await insertPassedCreatorIdentity(db, userId, at);
+    await expect(enabled.getCreatorSeed(db, userId)).resolves.toMatchObject({ identityVerified: true });
+    await db.insert(creatorIdentityVerifications).values({
+      id: randomUUID(), userId: otherUserId, creatorType: "vn_individual", provider: "fake", providerSessionRef: `fake_${randomUUID()}`,
+      state: "pending", startedAt: at, createdAt: at, updatedAt: at,
+    });
+
+    const before = verificationLookups;
+    const results = await enabled.getCreatorSeeds(db, [otherUserId, userId, "no-creator", userId]);
+    expect(results.get(userId)).toMatchObject({ identityVerified: true });
+    expect(results.get(otherUserId)).toMatchObject({ identityVerified: false });
+    expect(results.get("no-creator")).toBeNull();
+    expect(verificationLookups - before).toBe(1);
+  });
+
+  test("gates the tip recipient but still allows a verified-email buyer without creator identity", async () => {
+    const { userId } = await seedApprovedCreator();
+    const buyerId = randomUUID();
+    await db.insert(identityUsers).values({ id: buyerId, name: "Tip buyer", email: `${buyerId}@example.test`,
+      canonicalEmail: `${buyerId}@example.test`, emailVerified: true, emailVerifiedAt: at,
+      emailVerificationProvenance: "password_email_challenge" });
+    const recipient = createIdentityCreatorTipAccountPort({ identityMode: "enabled" });
+    const buyers = createIdentityTipBuyerAccountPort();
+    await db.transaction(async (tx) => {
+      expect(await buyers.isActiveTipBuyerAccount(tx, buyerId)).toBe(true);
+      expect(await createIdentityCreatorTipAccountPort({ identityMode: "disabled" }).isActiveTipCreatorAccount(tx, userId)).toBe(true);
+      expect(await recipient.isActiveTipCreatorAccount(tx, userId)).toBe(false);
+    });
+    await insertPassedCreatorIdentity(db, userId, at);
+    await expect(db.transaction((tx) => recipient.isActiveTipCreatorAccount(tx, userId))).resolves.toBe(true);
   });
 
   test("returns null when the user has no authoritative creator capability", async () => {
@@ -165,7 +216,7 @@ describe("Identity creator catalog seed port", () => {
     await expect(createIdentityCreatorSeedPort().getCreatorSeed(db, userId)).resolves.toBeNull();
   });
 
-  test("returns a suspended capability's exact six-field seed", async () => {
+  test("projects a suspended capability for private remediation", async () => {
     // Break caught: hiding suspended capability state instead of letting the later private remediation flow decide it.
     const userId = `suspended-catalog-seed-user-${randomUUID()}`;
     const applicationId = randomUUID();
@@ -192,6 +243,7 @@ describe("Identity creator catalog seed port", () => {
       userId,
       capabilityState: "suspended",
       capabilityVersion: 4,
+      identityVerified: true,
       approvedRevisionId: revisionId,
       displayName: "Suspended Artist",
       introduction: "A public seed awaiting private remediation.",

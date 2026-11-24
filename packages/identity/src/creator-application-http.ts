@@ -44,9 +44,8 @@ function expectedVersion(request: Request): number | null {
 }
 
 function serviceFailure(error: unknown): Response {
-  // An unpublished platform policy is not the applicant's fault, so it is the one readable refusal.
-  if (error instanceof CreatorApplicationPolicyError && error.reason === "policies_unpublished") {
-    return json(409, { code: "policies_unpublished" });
+  if (error instanceof CreatorApplicationPolicyError && (error.reason === "policies_unpublished" || error.reason === "identity_unverified")) {
+    return json(409, { code: error.reason });
   }
   return error instanceof CreatorApplicationPolicyError
     ? json(422, { code: "POLICY_REJECTED" })

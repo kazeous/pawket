@@ -1,10 +1,11 @@
 import { randomUUID } from "node:crypto";
 
-import { CreatorReviewError, type CreatorDecisionAction } from "./creator-review-service.js";
+import { CreatorReviewError, type CreatorDecisionAction, type createCreatorReviewService } from "./creator-review-service.js";
 
 type Session = { userId: string; sessionId: string; primaryAuthenticatedAt: Date };
 type ReviewService = {
   listSubmitted(ownerUserId?: string, at?: Date): Promise<unknown>;
+  listIdentityDuplicates: ReturnType<typeof createCreatorReviewService>["listIdentityDuplicates"];
   listCapabilities(): Promise<unknown>;
   getDetail(input: { ownerUserId: string; ownerSessionId: string; stepUpProofId: string; applicationId: string; requestId: string }): Promise<unknown>;
   claim(input: { ownerUserId: string; ownerSessionId: string; applicationId: string; expectedVersion: number; requestId: string }): Promise<unknown>;
@@ -48,6 +49,11 @@ export function createCreatorReviewHttpHandlers(input: Input) {
       if (request.method !== "GET") return json(405, { code: "METHOD_NOT_ALLOWED" });
       const actor = await owner(request); if (actor instanceof Response) return actor;
       try { return json(200, { applications: await input.review.listSubmitted(actor.userId, now()) }); } catch (error) { return failure(error); }
+    },
+    async identityDuplicates(request: Request): Promise<Response> {
+      if (request.method !== "GET") return json(405, { code: "METHOD_NOT_ALLOWED" });
+      const actor = await owner(request); if (actor instanceof Response) return actor;
+      try { return json(200, { items: await input.review.listIdentityDuplicates() }); } catch (error) { return failure(error); }
     },
     async capabilities(request: Request): Promise<Response> {
       if (request.method !== "GET") return json(405, { code: "METHOD_NOT_ALLOWED" });

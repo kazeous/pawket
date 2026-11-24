@@ -103,6 +103,7 @@ export {
   creatorApplicationRevisions,
   creatorApplicationAttestations,
   creatorApplicationDecisions,
+  creatorIdentityVerifications,
   creatorDiscoveryProjections,
   creatorHandleClaims,
   creatorPageDrafts,

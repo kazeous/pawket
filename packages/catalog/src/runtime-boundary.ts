@@ -1,10 +1,12 @@
 import { types as nodeTypes } from "node:util";
+import type { CreatorSeed } from "./catalog-ports.js";
 
 const mapSize = Object.getOwnPropertyDescriptor(Map.prototype, "size")?.get;
 const mapKeys = Map.prototype.keys;
 const mapGet = Map.prototype.get;
 const setSize = Object.getOwnPropertyDescriptor(Set.prototype, "size")?.get;
 const setValues = Set.prototype.values;
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/iu;
 
 export function readExactOwnRecord(value: unknown, expectedKeys: readonly string[]): Readonly<Record<string, unknown>> | null {
   if (!value || typeof value !== "object" || nodeTypes.isProxy(value)) return null;
@@ -23,6 +25,19 @@ export function readExactOwnRecord(value: unknown, expectedKeys: readonly string
   } catch {
     return null;
   }
+}
+
+export function readCreatorSeed(value: unknown, userId: string): CreatorSeed | null {
+  const seed = readExactOwnRecord(value, ["userId", "capabilityState", "capabilityVersion", "identityVerified", "approvedRevisionId", "displayName", "introduction"]);
+  if (!seed || seed.userId !== userId || (seed.capabilityState !== "active" && seed.capabilityState !== "suspended")
+    || !Number.isInteger(seed.capabilityVersion) || (seed.capabilityVersion as number) <= 0
+    || typeof seed.identityVerified !== "boolean" || typeof seed.approvedRevisionId !== "string" || !UUID.test(seed.approvedRevisionId)
+    || typeof seed.displayName !== "string" || typeof seed.introduction !== "string") return null;
+  return {
+    userId, capabilityState: seed.capabilityState, capabilityVersion: seed.capabilityVersion as number,
+    identityVerified: seed.identityVerified, approvedRevisionId: seed.approvedRevisionId,
+    displayName: seed.displayName, introduction: seed.introduction,
+  };
 }
 
 export function readExactNativeMap(value: unknown, expectedKeys: readonly string[]): Map<string, unknown> | null {

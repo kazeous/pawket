@@ -7,6 +7,7 @@ import {
 } from "@pawket/database";
 import { createEncryptionKeyring, encryptSensitiveField } from "@pawket/security";
 import { insertTestPenalty, penaltyAt, seedPenaltySubject } from "./enforcement-test-fixture.js";
+import { insertPassedCreatorIdentity } from "./creator-identity-test-fixture.js";
 import { createIdentityEnforcementPort } from "../src/enforcement-port.js";
 import { createCreatorStandingPort } from "../src/creator-standing-port.js";
 import { createOidcAssurancePort } from "../src/oidc-assurance-port.js";
@@ -126,7 +127,19 @@ describe("identity enforcement port", () => {
     const fixture = await seedPenaltySubject(client); const held = Promise.withResolvers<void>(); const release = Promise.withResolvers<void>();
     const writer = db.transaction(async (tx) => { await tx.select().from(identityCreatorCapabilities).where(eq(identityCreatorCapabilities.id, fixture.capabilityId)).for("update"); held.resolve(); await release.promise; });
     await held.promise;
-    try { await expect(db.transaction((tx) => createCreatorStandingPort().readCreatorStanding(tx, fixture.userId))).rejects.toMatchObject({ name: "CommissionEligibilityBusyError" }); }
+    try { await expect(db.transaction((tx) => createCreatorStandingPort({ identityMode: "enabled" }).readCreatorStanding(tx, fixture.userId))).rejects.toMatchObject({ name: "CommissionEligibilityBusyError" }); }
     finally { release.resolve(); await writer; }
+  });
+  test("requires a passed identity only when enabled and creator standing would be active", async () => {
+    const fixture = await seedPenaltySubject(client);
+    const enabled = createCreatorStandingPort({ identityMode: "enabled" });
+    const read = (standing = enabled) => db.transaction((tx) => standing.readCreatorStanding(tx, fixture.userId));
+    expect(await read(createCreatorStandingPort({ identityMode: "disabled" }))).toBe("active");
+    expect(await read()).toBe("none");
+    await db.update(identityCreatorCapabilities).set({ state: "suspended", suspendedAt: penaltyAt }).where(eq(identityCreatorCapabilities.id, fixture.capabilityId));
+    expect(await read()).toBe("suspended");
+    await db.update(identityCreatorCapabilities).set({ state: "active", suspendedAt: null }).where(eq(identityCreatorCapabilities.id, fixture.capabilityId));
+    await insertPassedCreatorIdentity(db, fixture.userId, penaltyAt);
+    expect(await read()).toBe("active");
   });
 });
