@@ -8,6 +8,7 @@ import { resolvePublicCreatorWithMetric } from "@/platform/public-creator-resolu
 import { getPlatformRuntime } from "@/platform/runtime";
 import { AppShell } from "@/ui/app-shell";
 import { ArtworkGrid, ArtworkTile } from "@/ui/public/artwork-tile";
+import { browseProps } from "@/ui/public/browse-props";
 import { fromPublicPage, selectArtwork } from "@/ui/public/creator-profile";
 import { DISCIPLINE_LABELS } from "@/ui/public/discipline-labels";
 import { publicMediaSrc } from "@/ui/public/public-media";
@@ -35,7 +36,8 @@ export async function generateMetadata({ params }: ArtworkPageProps): Promise<Me
 }
 
 export default async function PublicArtworkPage({ params }: ArtworkPageProps) {
-  if (loadServerEnv().CREATOR_PUBLISHING_MODE !== "general_audience") notFound();
+  const browse = browseProps();
+  if (!browse.browse) notFound();
   const { handle, showcaseId } = await params;
   const result = await resolvePublicCreatorWithMetric(getPlatformRuntime().publicCatalog, handle);
   if (result.kind === "redirect") permanentRedirect(`/creators/${result.canonicalHandle}/works/${encodeURIComponent(showcaseId)}`);
@@ -47,7 +49,7 @@ export default async function PublicArtworkPage({ params }: ArtworkPageProps) {
   const relatedHeading = `Thêm từ ${page.displayName}`;
 
   return (
-    <AppShell browse context={`@${page.canonicalHandle}`}>
+    <AppShell {...browse} context={`@${page.canonicalHandle}`}>
       <article className="stack">
         <header className="public-intro stack compact">
           <Link className="text-link" href={`/creators/${page.canonicalHandle}`}>Trang của {page.displayName}</Link>

@@ -1,37 +1,34 @@
-import { DISCIPLINES } from "@pawket/catalog";
+import { DISCIPLINES, type PublicCreatorPage, type PublicPackageListItem } from "@pawket/catalog";
+import { COMMISSION_ROUTES } from "@pawket/orders";
 import { VIETQR_REFUND_BANKS } from "@pawket/payments";
 import { loadServerEnv } from "@pawket/config";
 import { headers } from "next/headers";
-import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
 import type { z } from "zod";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
-import { buttonVariants } from "@/components/ui/button";
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { getPlatformRuntime } from "@/platform/runtime";
 import { AppShell } from "@/ui/app-shell";
-import { formatVnd, isRecord, TipRequestError } from "@/ui/tips/tip-client";
-import { commissionErrorText, commissionPath, detailSchema, ordersSchema, parseCommission, publicPackagesSchema, routeLabels, workspaceSchema, type Role } from "./commission-client";
+import { ArtworkGrid } from "@/ui/public/artwork-tile";
+import { PackageCard, toPackageCard } from "@/ui/public/package-card";
+import { isRecord, TipRequestError } from "@/ui/tips/tip-client";
+import { commissionErrorText, commissionPath, detailSchema, ordersSchema, parseCommission, publicPackagesSchema, workspaceSchema, type Role } from "./commission-client";
 import { CommissionDetail } from "./commission-detail";
 import { CommissionList } from "./commission-list";
-import { CommissionRequest } from "./commission-request";
 import { CommissionSession } from "./commission-session";
-import { CommissionTerms } from "./commission-terms";
 import { PackageWorkbench } from "./package-workbench";
 import { resolutionSchema, type ResolutionView } from "../resolutions/resolution-client";
 import { PartyWarnings } from "../trust/party-warnings";
-import { ReportDialog } from "../trust/report-dialog";
 
-async function pageContext() {
+export async function pageContext() {
   const incoming = new Headers(await headers()); const platform = getPlatformRuntime(); const env = loadServerEnv();
   return { platform, env, incoming, request: (path: string) => new Request(new URL(path, env.APP_BASE_URL), { headers: incoming }) };
 }
-async function read<T>(response: Response, schema: z.ZodType<T>): Promise<T> {
+export async function read<T>(response: Response, schema: z.ZodType<T>): Promise<T> {
   const value: unknown = await response.json(); if (!response.ok) throw new TipRequestError(isRecord(value) && typeof value.code === "string" ? value.code : "dependency_unavailable");
   return parseCommission(schema, value);
 }
 function errorCode(error: unknown) { return error instanceof TipRequestError ? error.code : "dependency_unavailable"; }
-function PageFailure({ code, href }: Readonly<{ code: string; href: string }>) {
+export function PageFailure({ code, href }: Readonly<{ code: string; href: string }>) {
   return <Alert variant="destructive"><AlertTitle>Chưa tải được nội dung commission</AlertTitle><AlertDescription><p>{commissionErrorText(code)}</p><a href={href} className="underline">Tải lại trang</a></AlertDescription></Alert>;
 }
 export async function CommissionListPage({ role }: Readonly<{ role: Role }>) {
@@ -71,39 +68,30 @@ export async function readPublicCommissionPackages(handle: string): Promise<Publ
   catch { return "unavailable"; }
 }
 
-export async function PublicCommissionPackages({ handle, result }: Readonly<{ handle: string; result?: PublicCommissionPackagesResult }>) {
+export function toListedPackageCard({ package: pkg, creator }: PublicPackageListItem, page: PublicCreatorPage | undefined) {
+  const route = COMMISSION_ROUTES.find((value) => value === pkg.route);
+  if (!route) throw new Error("Unrecognized published commission route");
+  return toPackageCard({ handle: creator.canonicalHandle, displayName: creator.displayName, pkg: { ...pkg, route }, page, withCreator: true });
+}
+
+export async function PublicCommissionPackages({ handle, result, page }: Readonly<{
+  handle: string;
+  result?: PublicCommissionPackagesResult;
+  page?: PublicCreatorPage;
+}>) {
   const current = result === undefined ? await readPublicCommissionPackages(handle) : result;
   if (current === "unavailable") return <Alert><AlertTitle>Chưa tải được gói commission</AlertTitle><AlertDescription>Vui lòng quay lại sau để xem các gói nhận việc.</AlertDescription></Alert>;
   if (!current?.packages.length) return null;
-  let reportActor: Awaited<ReturnType<ReturnType<typeof getPlatformRuntime>["authenticate"]>> = null;
-  if (loadServerEnv().TRUST_ENFORCEMENT_MODE === "enabled") {
-    const ctx = await pageContext();
-    try { reportActor = await ctx.platform.authenticate(ctx.incoming); }
-    catch { /* Public packages remain available during an identity outage. */ }
-  }
-  return <section data-commission-surface className="flex min-w-0 flex-col gap-4" aria-label="Gói commission"><h2>Commission</h2><div className="grid min-w-0 gap-4 md:grid-cols-2">{current.packages.map((p) => <Card key={p.id}><CardHeader><CardTitle role="heading" aria-level={3} className="wrap-anywhere"><a href={`/creators/${handle}/commissions/${p.id}`} className="underline underline-offset-4">{p.title}</a></CardTitle><CardDescription>{routeLabels[p.route]}</CardDescription></CardHeader><CardContent className="flex flex-col gap-2"><p>{p.terms ? formatVnd(p.terms.amountVnd) : "Giá theo brief"}</p><p className="text-sm text-muted-foreground">{!p.accepting ? "Tạm ngưng nhận đơn" : p.capacityAvailable ? "Đang nhận yêu cầu" : p.route === "fixed_immediate" ? "Đã hết suất" : "Nhận yêu cầu · chưa giữ suất"}</p><PublicPackageReport packageId={p.id} revisionId={p.revisionId} actorUserId={reportActor?.userId ?? null} /></CardContent></Card>)}</div></section>;
-}
-export async function PublicCommissionPackagePage({ handle, packageId }: Readonly<{ handle: string; packageId: string }>) {
-  const ctx = await pageContext(); let result;
-  const browse = ctx.env.CREATOR_PUBLISHING_MODE === "general_audience";
-  try { result = await read(await ctx.platform.commissionHandlers.publicPackages(ctx.request(`/api/v1/public/creators/${encodeURIComponent(handle)}/commissions`), handle), publicPackagesSchema); }
-  catch { return <AppShell browse={browse} context="Commission"><h1>Gói commission</h1><PageFailure code="dependency_unavailable" href={`/creators/${encodeURIComponent(handle)}/commissions/${encodeURIComponent(packageId)}`} /></AppShell>; }
-  const offering = result.packages.find((p) => p.id === packageId); if (!offering) notFound();
-  const actor = await ctx.platform.authenticate(ctx.incoming);
-  return <AppShell browse={browse} context={`@${handle}`} action={{ href: `/creators/${handle}`, label: "Trang nghệ sĩ" }}><article data-commission-surface className="flex min-w-0 flex-col gap-6"><header className="flex min-w-0 flex-col gap-3"><p className="eyebrow">{routeLabels[offering.route]}</p><h1 className="wrap-anywhere">{offering.title}</h1><p className="lede whitespace-pre-wrap wrap-anywhere">{offering.description}</p></header>
-    <Card><CardHeader><CardTitle role="heading" aria-level={2}>Nội dung và điều khoản</CardTitle><CardDescription>Đọc kỹ nội dung trước khi gửi brief.</CardDescription></CardHeader><CardContent><CommissionTerms terms={offering.terms} policy={offering.policy?.document} /></CardContent></Card>
-    {offering.showcaseId ? <a href={`/creators/${handle}/works/${offering.showcaseId}`} className="underline">Xem tác phẩm tham khảo</a> : null}
-    <PublicPackageReport packageId={offering.id} revisionId={offering.revisionId} actorUserId={actor?.userId ?? null} />
-    {!offering.accepting ? <Alert><AlertTitle>Tạm ngưng nhận đơn</AlertTitle><AlertDescription>Gói này hiện chưa nhận yêu cầu mới.</AlertDescription></Alert> : null}
-    {actor ? <CommissionSession key={`${actor.userId}:${offering.revisionId}`} actorUserId={actor.userId}><CommissionRequest offering={offering} /></CommissionSession> : <Alert><AlertTitle>Đăng nhập để đặt commission</AlertTitle><AlertDescription><p>Dùng tài khoản đã xác minh email để gửi brief và theo dõi đơn riêng tư.</p><a href="/sign-in" className={buttonVariants({ variant: "outline" })}>Đăng nhập</a></AlertDescription></Alert>}
-    <Link prefetch={false} href="/commissions" className="text-sm underline">Xem commission của bạn</Link>
-  </article></AppShell>;
-}
-
-async function PublicPackageReport({ packageId, revisionId, actorUserId }: Readonly<{ packageId: string; revisionId: string; actorUserId: string | null }>) {
-  if (loadServerEnv().TRUST_ENFORCEMENT_MODE !== "enabled") return null;
-  try {
-    if (actorUserId && await getPlatformRuntime().isOwnCommissionPackage(actorUserId, packageId)) return null;
-  } catch { return null; }
-  return <ReportDialog mode="enabled" guest={!actorUserId} {...(actorUserId ? { actorUserId } : {})} target={{ kind: "commission_package", packageId, revisionId }} />;
+  return (
+    <section data-commission-surface className="flex min-w-0 flex-col gap-4" aria-label="Gói commission">
+      <h2>Commission</h2>
+      <ArtworkGrid label="Gói commission">
+        {current.packages.map((pkg) => (
+          <PackageCard key={pkg.id} headingLevel={3} card={toPackageCard({
+            handle, displayName: page?.displayName ?? handle, pkg, page, withCreator: false,
+          })} />
+        ))}
+      </ArtworkGrid>
+    </section>
+  );
 }

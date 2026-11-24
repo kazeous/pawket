@@ -333,9 +333,19 @@ next to VGen, Pipipen and Draw Market, the three reference sites the owner named
 - R2 plan `plans/2026-11-19-increment-11-r2-public-pages-plan.md`: approved by the owner as written on 2026-11-19
   ("Duyệt plan R2"). The approval covers the plan's copy table (home headline "Tìm nghệ sĩ cho ý tưởng của bạn.", lede,
   navigation and Vietnamese discipline labels) and its seven agent calls: the browse header (nav, handle lookup,
-  "Tôi là nghệ sĩ") only on public pages; the header's page label as a breadcrumb after the wordmark; the Commission tab
-  keeps today's package list until R3; artwork pages stay out of the sitemap in R2; Vietnamese discipline labels on public
-  pages only; preview tiles are not links; home with publishing off keeps today's headline and lede.
+  "Tôi là nghệ sĩ") only on public pages; the header's page label as a breadcrumb after the wordmark; artwork pages stay
+  out of the sitemap; Vietnamese discipline labels on public pages only; preview tiles are not links; home with
+  publishing off keeps today's headline and lede. R2 is merged (PR #60).
+- R3 plan `plans/2026-11-20-increment-11-r3-packages-plan.md`: approved by the owner as written on 2026-11-20
+  ("Duyệt plan R3"), including its copy table, its owner visual-pass list and its nine agent calls: the per-package report
+  button moves from the creator page to the package page; the request form stays below the terms and "Gửi yêu cầu" links
+  to it; the fourth price-panel tile is "Quyền sử dụng" linking to the full section; the cross-creator package listing
+  reuses the per-creator evaluation (batches of 24, at most 48 candidates per request); home shows accepting packages only
+  (up to 8, at most 2 per artist) while `/packages` also lists paused ones with their badge; "Commission" sits between
+  "Tác phẩm" and "Nghệ sĩ" via a `browseCommissions` prop; cards on the artist's own page omit the artist line; the
+  package gallery is server-rendered with an avatar fallback; `/packages` stays out of the sitemap.
+  In the R3 visual pass (2026-11-21) the owner decided that a package that is not accepting shows its status badge
+  ("Tạm ngưng nhận đơn") in the price panel instead of the "Gửi yêu cầu" link.
 
 ## Content policy direction
 

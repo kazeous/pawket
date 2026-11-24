@@ -15,6 +15,7 @@ vi.mock("../src/platform/runtime", () => ({ getPlatformRuntime: () => platform }
 vi.mock("next/headers", () => ({ headers: async () => new Headers({ "sec-fetch-site": "cross-site" }) }));
 vi.mock("next/navigation", () => ({ useRouter: () => ({ push: vi.fn() }), redirect: vi.fn(), notFound: vi.fn() }));
 vi.mock("../src/ui/app-shell", () => ({ AppShell: ({ children }: { children: ReactNode }) => children }));
+vi.mock("../src/ui/public/browse-props", () => ({ browseProps: () => ({ browse: false, browseCommissions: false }) }));
 vi.mock("../src/app/creator/creator-page-workbench", () => ({ CreatorPageWorkbench: () => null }));
 vi.mock("../src/app/creators/[handle]/report-proof", () => ({ solveReportChallenge: solve }));
 vi.mock("../src/ui/commissions/reference-files", () => ({ ReferenceFilePicker: () => null }));
@@ -22,6 +23,7 @@ import CreatorShellPage from "../src/app/creator/page";
 import { PublicCommissionPackages } from "../src/ui/commissions/commission-pages";
 import { CommissionSession } from "../src/ui/commissions/commission-session";
 import { CommissionRequest } from "../src/ui/commissions/commission-request";
+import { PublicPackageReport } from "../src/ui/commissions/public-package-page";
 import { ReportDialog } from "../src/ui/trust/report-dialog";
 import type { PublicPackage } from "../src/ui/commissions/commission-client";
 import type { PenaltyView } from "../src/ui/trust/trust-client";
@@ -30,6 +32,7 @@ const id = "10000000-0000-4000-8000-000000000001";
 const actor = { userId: "synthetic-actor", sessionId: "synthetic-session" };
 const offering: PublicPackage = { id, revisionId: id, title: "Synthetic package", description: "Description", discipline: "illustration", route: "custom_quote",
   briefInstructions: "Instructions", terms: null, showcaseId: null, policy: { revisionId: id, checksum: "synthetic", document: null }, accepting: true, capacityAvailable: true };
+const reportPackage = { packageId: offering.id, revisionId: offering.revisionId };
 const warning: PenaltyView = { penaltyId: id, kind: "warning", restriction: null, target: null, reasonCategoryLabel: "Spam", explanation: "Warning explanation",
   startsAt: "2026-10-10T00:00:00.000Z", endsAt: null, endedAt: null, acknowledgedAt: null, state: "active", canAppeal: false, appealDeadline: null, appealState: null };
 
@@ -67,7 +70,7 @@ test("several public packages mount no session alerts or report polling, includi
   const tree = await serverTree(await PublicCommissionPackages({ handle: "artist" }));
   expect(renderToStaticMarkup(tree)).not.toContain("Đang kiểm tra phiên đăng nhập…");
   await mount(tree);
-  expect(container.querySelectorAll("button")).toHaveLength(3);
+  expect(container.querySelectorAll("button")).toHaveLength(0);
   expect(container.textContent).not.toContain("Đang kiểm tra phiên đăng nhập…"); expect(container.querySelector('[role="alert"]')).toBeNull();
   await act(async () => { await vi.advanceTimersByTimeAsync(60_000); window.dispatchEvent(new Event("focus")); document.dispatchEvent(new Event("visibilitychange")); });
   expect(fetch).not.toHaveBeenCalled(); expect(vi.getTimerCount()).toBe(0);
@@ -80,21 +83,26 @@ test.each(["enabled", "disabled"])("creator publishing %s without warnings has n
   expect(container.textContent).not.toContain("Đang kiểm tra phiên đăng nhập…"); expect(container.querySelector('[role="alert"]')).toBeNull();
   expect(fetch.mock.calls.map(([path]) => path)).toEqual(["/api/v1/creator-identity/status"]);
 });
-test("identity failure preserves public packages and degrades to the guest report flow", async () => {
+test("identity failure preserves public packages", async () => {
   platform.authenticate.mockRejectedValue(new Error("Identity unavailable"));
   await mount(await PublicCommissionPackages({ handle: "artist" }));
   expect(container.textContent).toContain(offering.title);
+  expect(platform.authenticate).not.toHaveBeenCalled();
+});
+test("the package report offers the guest report flow", async () => {
+  await mount(await PublicPackageReport({ ...reportPackage, actorUserId: null }));
   fetch.mockImplementation(async (path: string) => Response.json(path.endsWith("challenge") ? { token: "synthetic-proof", difficulty: 18 } : { accepted: true, reportReference: "report:synthetic" }));
   const dialog = await openReport(); await submitReport(dialog);
   expect(fetch.mock.calls.map((call) => call[0])).toEqual(["/api/v1/reports/challenge", "/api/v1/reports"]);
 });
 test("own public packages do not offer reporting", async () => {
   platform.isOwnCommissionPackage.mockResolvedValue(true);
-  await mount(await PublicCommissionPackages({ handle: "artist" }));
-  expect(container.textContent).toContain(offering.title); expect(container.textContent).not.toContain("Báo cáo"); expect(fetch).not.toHaveBeenCalled();
+  await mount(await PublicPackageReport({ ...reportPackage, actorUserId: actor.userId }));
+  expect(platform.isOwnCommissionPackage).toHaveBeenCalledWith(actor.userId, offering.id);
+  expect(container.textContent).not.toContain("Báo cáo"); expect(fetch).not.toHaveBeenCalled();
 });
 test.each(["authentication_required", "AUTHENTICATION_REQUIRED", "not_authorized"])("public authenticated report shows sign-in in the dialog after %s and retries the same request", async (code) => {
-  await mount(await PublicCommissionPackages({ handle: "artist" })); fetch.mockClear();
+  await mount(await PublicPackageReport({ ...reportPackage, actorUserId: actor.userId })); fetch.mockClear();
   fetch.mockImplementation(async () => Response.json({ code }, { status: 401 }));
   const dialog = await openReport(); await submitReport(dialog);
   expect(fetch.mock.calls[0]![0]).toBe("/api/v1/reports"); expect(fetch.mock.calls).toHaveLength(1);
@@ -120,7 +128,7 @@ test("creator warning acknowledges without a new session boundary", async () => 
   expect(container.textContent).not.toContain("Tài khoản của bạn đã nhận một cảnh cáo.");
 });
 test("trust feedback keeps its own invalid_request copy", async () => {
-  await mount(await PublicCommissionPackages({ handle: "artist" }));
+  await mount(await PublicPackageReport({ ...reportPackage, actorUserId: actor.userId }));
   fetch.mockImplementation(async () => Response.json({ code: "invalid_request" }, { status: 400 }));
   const dialog = await openReport(); await submitReport(dialog);
   expect(dialog.textContent).toContain("Kiểm tra nội dung và giới hạn ký tự trước khi gửi.");

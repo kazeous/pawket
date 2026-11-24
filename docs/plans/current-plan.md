@@ -86,7 +86,7 @@ retention still `report_only`. It follows I11 R3 and the CAT-1 fix; backups and 
 it, and policies are published after it. The remaining Stage A owner steps, Stage B and the Stage C audit come after the
 switch-on. The settings presence check and the `config-check` dry run still gate the deploy.
 
-### Increment 11 — artist-platform redesign (spec and R1 plan approved 2026-11-14; R1 merged as PR #59 and deployed 2026-11-19; R2 plan approved and R2 built 2026-11-19, pull request open)
+### Increment 11 — artist-platform redesign (spec and R1 plan approved 2026-11-14; R1 merged as PR #59 and deployed 2026-11-19; R2 merged as PR #60 and deployed 2026-11-19)
 
 Spec: `2026-11-14-increment-11-artist-platform-redesign-design.md` (owner decisions D1–D8, recorded in
 `../decisions/active-decisions.md`). By owner decision D4 it is built **before** the wave 1 switch-on, so wave 1 (I10 Stage A,
@@ -97,7 +97,7 @@ A5) waits for it.
 - **R2:** art-first public pages: home, `/artworks` feed, artist directory rows with artwork thumbs, creator page in the
   profile-column layout with tabs, a page per artwork, and the read models behind them. Visible only with publishing enabled.
 - **R3:** package card, two-column package page, `/packages` browse and the home commission section. Visible only with
-  commission intake enabled.
+  commission intake enabled. Built 2026-11-21 and merged as PR #63 (`e08ae95`).
 
 Behaviour of money, dispute and trust flows does not change; no switch is enabled by this increment.
 
@@ -306,3 +306,4 @@ the real suites, not against a handoff's claims.
 - `2026-11-21-pawket-merchant-model-design.md`: approved spec for Increments 14 (creator identity) and 15 (Pawket as merchant), M1–M9, owner-approved 2026-11-21.
 - `2026-11-21-increment-14-creator-identity-plan.md`: Increment 14 plan (10 tasks, plan calls P1–P9), approved by the owner 2026-11-21.
 - `2026-11-19-increment-11-r2-public-pages-plan.md`: I11 R2 plan (7 tasks: artwork feed query and index, home and directory read models, shared public UI and header, home/feed/directory pages, creator and artwork pages with the shared preview, browser tests, verification), approved by the owner 2026-11-19.
+- `2026-11-20-increment-11-r3-packages-plan.md`: I11 R3 plan (6 tasks: cross-creator package listing and batch page reader, package card and Commission header link, `/packages` with the home and creator-page commission surfaces, two-column package page, browser tests, verification), approved by the owner 2026-11-20.

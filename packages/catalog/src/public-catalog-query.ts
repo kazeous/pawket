@@ -8,6 +8,7 @@ import {
 } from "@pawket/database";
 import { CONTENT_POLICY_VERSION, DISCIPLINES, TAXONOMY_VERSION, type Discipline } from "./catalog-policy.js";
 import type { IdentityCreatorSeedPort, MediaCatalogPort, MediaReference, ReadyMedia, VisibilityReadPort } from "./catalog-ports.js";
+import { decodeTimeCursor, encodeTimeCursor, isUuid } from "./keyset-cursor.js";
 import { readCreatorSeed, readExactNativeMap, readExactNativeStringSet, readExactOwnRecord } from "./runtime-boundary.js";
 
 export type PublicDerivative = Readonly<{ derivativeId: string; width: number; height: number }>;
@@ -70,11 +71,9 @@ export const DIRECTORY_ARTWORK_THUMBS = 4;
 const PUBLIC_ARTWORK_CANDIDATE_SCAN_BUDGET = 96;
 export class PublicCatalogQueryError extends Error { constructor(readonly code: "INVALID_QUERY" | "INVALID_CURSOR") { super(code); } }
 
-const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/iu;
 const PUBLIC_HANDLE = /^[a-z0-9]+(?:-[a-z0-9]+)*$/u;
 const HANDLE_PREFIX = /^[a-z0-9-]{1,30}$/u;
 const VARIANTS = ["display", "large", "thumb"] as const;
-function isUuid(value: unknown): value is string { return typeof value === "string" && UUID.test(value); }
 function isDiscipline(value: unknown): value is Discipline { return typeof value === "string" && (DISCIPLINES as readonly string[]).includes(value); }
 function isVariant(value: unknown): value is Variant { return value === "thumb" || value === "display" || value === "large"; }
 function publicHandle(value: unknown): value is string { return typeof value === "string" && value.length >= 3 && value.length <= 30 && PUBLIC_HANDLE.test(value); }
@@ -89,20 +88,12 @@ function decodeCursor(value: string): { handle: string; pageId: string } {
   } catch { throw new PublicCatalogQueryError("INVALID_CURSOR"); }
 }
 function encodeArtworkCursor({ firstPublishedAt, sourceShowcaseId }: ArtworkCursor): string {
-  return Buffer.from(JSON.stringify(["a1", firstPublishedAt.toISOString(), sourceShowcaseId]), "utf8").toString("base64url");
+  return encodeTimeCursor("a1", firstPublishedAt, sourceShowcaseId);
 }
 function decodeArtworkCursor(value: string): ArtworkCursor {
-  try {
-    const decoded: unknown = JSON.parse(Buffer.from(value, "base64url").toString("utf8"));
-    if (!Array.isArray(decoded) || decoded.length !== 3 || decoded[0] !== "a1") throw new Error("invalid");
-    const [, timestamp, sourceShowcaseId] = decoded;
-    // PostgreSQL's timestamp input has no year zero or ISO expanded-year syntax.
-    if (typeof timestamp !== "string" || !/^(?!0000)[0-9]{4}-/u.test(timestamp) || !isUuid(sourceShowcaseId)) throw new Error("invalid");
-    const firstPublishedAt = new Date(timestamp);
-    const cursor = { firstPublishedAt, sourceShowcaseId };
-    if (firstPublishedAt.toISOString() !== timestamp || encodeArtworkCursor(cursor) !== value) throw new Error("invalid");
-    return cursor;
-  } catch { throw new PublicCatalogQueryError("INVALID_CURSOR"); }
+  const cursor = decodeTimeCursor("a1", value);
+  if (!cursor) throw new PublicCatalogQueryError("INVALID_CURSOR");
+  return { firstPublishedAt: cursor.at, sourceShowcaseId: cursor.id };
 }
 function exactMedia(reference: MediaReference, value: unknown, ownerUserId: string): ReadyMedia | null {
   const item = readExactOwnRecord(value, ["assetId", "ownerUserId", "purpose", "derivatives"]);
@@ -339,6 +330,13 @@ export function createPublicCatalogQuery(input: Input) {
     } catch { return null; }
   }
   return {
+    async readPublicPages(pageIds: readonly string[]): Promise<ReadonlyMap<string, PublicCreatorPage>> {
+      if (pageIds.length > PUBLIC_CATALOG_QUERY_BATCH_SIZE || !Array.from(pageIds).every(isUuid)) {
+        throw new PublicCatalogQueryError("INVALID_QUERY");
+      }
+      const evaluated = await loadEffectiveBatch(input.db, pageIds);
+      return new Map([...evaluated].map(([pageId, { page }]) => [pageId, page]));
+    },
     async resolvePublicCreator(handle: string): Promise<PublicCreatorResolution> {
       if (input.publishingMode !== "general_audience" || !publicHandle(handle)) return { kind: "not_found" };
       const [claim] = await input.db.select().from(creatorHandleClaims).where(eq(creatorHandleClaims.normalizedHandle, handle)).limit(1);
