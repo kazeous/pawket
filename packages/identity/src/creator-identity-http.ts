@@ -11,6 +11,12 @@ import { signFakeIdentityResult } from "./fake-creator-identity-provider.js";
 type Sessions = Pick<Parameters<typeof createCreatorApplicationHttpHandlers>[0], "authenticate" | "trustedOrigins">;
 type Service = Pick<ReturnType<typeof createCreatorIdentityService>,
   "start" | "getOwnStatus" | "acceptProviderResult" | "sessionBelongsTo">;
+type CreatorIdentityHttpHandlers = {
+  status(request: Request): Promise<Response>;
+  start(request: Request): Promise<Response>;
+  webhook(request: Request): Promise<Response>;
+  fakeResult(request: Request): Promise<Response>;
+};
 
 const privateHeaders = { "cache-control": "no-store", "referrer-policy": "no-referrer" };
 const MAX_WEBHOOK_BODY_BYTES = 1_048_576;
@@ -116,7 +122,7 @@ export function createCreatorIdentityHttpHandlers(input: {
   service: Service | null;
   sessions: Sessions;
   fakeProvider: { webhookSecret: string } | null;
-}) {
+}): CreatorIdentityHttpHandlers {
   const { service, sessions, fakeProvider } = input;
 
   async function applicant(request: Request) {
