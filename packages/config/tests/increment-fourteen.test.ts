@@ -5,9 +5,6 @@ import { incrementFourteenEnvShape, resolveIncrementFourteenEnv } from "../src/i
 
 const shape = z.object(incrementFourteenEnvShape);
 const dependencies = {
-  CREATOR_PUBLISHING_MODE: "disabled",
-  TIP_PAYMENTS_MODE: "disabled",
-  COMMISSION_INTAKE_MODE: "disabled",
   PII_ACTIVE_KEY_ID: "test-pii",
   PII_KEYRING_JSON: { "test-pii": Buffer.alloc(32, 1).toString("base64") },
   PII_LOOKUP_HMAC_KEY: Buffer.alloc(32, 2).toString("base64"),
@@ -16,6 +13,11 @@ const enabled = {
   CREATOR_IDENTITY_MODE: "enabled",
   CREATOR_IDENTITY_PROVIDER: "fake",
   CREATOR_IDENTITY_WEBHOOK_SECRET: "x".repeat(32),
+} as const;
+const commerce = {
+  CREATOR_PUBLISHING_MODE: "general_audience",
+  TIP_PAYMENTS_MODE: "manual_only",
+  COMMISSION_INTAKE_MODE: "enabled",
 } as const;
 type Settings = z.input<typeof shape> & Partial<Omit<
   Parameters<typeof resolveIncrementFourteenEnv>[0],
@@ -55,25 +57,12 @@ describe("increment fourteen config", () => {
       .toThrow("CREATOR_IDENTITY_PROVIDER fake is allowed only in local and test");
   });
 
-  it.each([
-    ["CREATOR_PUBLISHING_MODE", "general_audience"],
-    ["TIP_PAYMENTS_MODE", "manual_only"],
-    ["TIP_PAYMENTS_MODE", "sepay_optional"],
-    ["COMMISSION_INTAKE_MODE", "enabled"],
-  ] as const)("gates %s=%s in deployed environments", (field, mode) => {
-    for (const appEnv of ["staging", "production"] as const) {
-      expect(() => resolve({ [field]: mode }, appEnv))
-        .toThrow("CREATOR_IDENTITY_MODE must be enabled before publishing, tips or commission intake in deployed environments");
-    }
+  it.each(["staging", "production"] as const)("allows commerce with identity disabled in %s", (appEnv) => {
+    expect(resolve({ ...commerce, CREATOR_IDENTITY_MODE: "disabled" }, appEnv).CREATOR_IDENTITY_MODE).toBe("disabled");
   });
 
   it.each(["local", "test"] as const)("keeps existing commerce available while disabled in %s", (appEnv) => {
-    const commerce = {
-      CREATOR_PUBLISHING_MODE: "general_audience",
-      TIP_PAYMENTS_MODE: "manual_only",
-      COMMISSION_INTAKE_MODE: "enabled",
-    } as const;
-    expect(resolve(commerce, appEnv).CREATOR_IDENTITY_MODE).toBe("disabled");
+    expect(resolve({ ...commerce, CREATOR_IDENTITY_MODE: "disabled" }, appEnv).CREATOR_IDENTITY_MODE).toBe("disabled");
     expect(resolve({ ...commerce, ...enabled }, appEnv)).toEqual(enabled);
   });
 

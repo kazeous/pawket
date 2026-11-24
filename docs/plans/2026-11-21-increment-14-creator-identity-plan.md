@@ -8,9 +8,9 @@ name at deposit reconciliation.
 
 **Architecture:** A new `creator_identity_verifications` aggregate in the identity module, fed by a provider port (fake
 provider for local and test; the real adapter follows owner step OS-ID-1). A new switch `CREATOR_IDENTITY_MODE`: `disabled`
-keeps today's behaviour exactly; `enabled` makes verification a precondition for submission, approval, the deposit name
-check and the creator ports that gate publishing, tips and commission intake. Config refuses publishing, tips or intake in
-deployed environments unless identity is enabled.
+keeps the existing application and commerce flows available; `enabled` makes verification a precondition for submission,
+approval, the deposit name check and the creator ports that gate publishing, tips and commission intake. The owner lifted
+the deployed config gate on 2026-11-24 (Jira PAW-150).
 
 **Tech Stack:** TypeScript, Next.js 16 App Router, PostgreSQL 18 with Drizzle (hand-checked migrations), Zod config,
 Vitest (unit and PostgreSQL integration), Playwright.
@@ -142,22 +142,22 @@ describe("increment fourteen config", () => {
     .toThrow("CREATOR_IDENTITY_MODE requires the validated encryption keyring and lookup HMAC key"));
   it("refuses the fake provider when deployed", () => expect(() => resolve(enabled, "production"))
     .toThrow("CREATOR_IDENTITY_PROVIDER fake is allowed only in local and test"));
-  it.each(["CREATOR_PUBLISHING_MODE", "TIP_PAYMENTS_MODE", "COMMISSION_INTAKE_MODE"])("gates %s in production", (field) =>
-    expect(() => resolve({ [field]: field === "CREATOR_PUBLISHING_MODE" ? "general_audience" : field === "TIP_PAYMENTS_MODE" ? "manual_only" : "enabled" }, "production"))
-      .toThrow("CREATOR_IDENTITY_MODE must be enabled before publishing, tips or commission intake in deployed environments"));
-  it("does not gate local and test", () => expect(resolve({ CREATOR_PUBLISHING_MODE: "general_audience" }, "test").CREATOR_IDENTITY_MODE).toBe("disabled"));
+  it("allows deployed commerce while identity is disabled", () => expect(resolve({
+    CREATOR_IDENTITY_MODE: "disabled", CREATOR_PUBLISHING_MODE: "general_audience",
+    TIP_PAYMENTS_MODE: "manual_only", COMMISSION_INTAKE_MODE: "enabled",
+  }, "production").CREATOR_IDENTITY_MODE).toBe("disabled"));
 });
 ```
 
-`resolve` is a local helper calling `resolveIncrementFourteenEnv` with a valid keyring and the three other modes
-`disabled` unless overridden; `enabled` = `{ CREATOR_IDENTITY_MODE: "enabled", CREATOR_IDENTITY_PROVIDER: "fake",
+`resolve` is a local helper calling `resolveIncrementFourteenEnv` with a valid keyring;
+`enabled` = `{ CREATOR_IDENTITY_MODE: "enabled", CREATOR_IDENTITY_PROVIDER: "fake",
 CREATOR_IDENTITY_WEBHOOK_SECRET: "x".repeat(32) }`.
 
 - [ ] **Step 2: Run to verify failure** — `pnpm test packages/config/tests/increment-fourteen.test.ts` → FAIL (module missing).
 - [ ] **Step 3: Implement** `increment-fourteen.ts` in the style of `increment-five.ts`: `CREATOR_IDENTITY_MODE`
   `z.enum(["disabled","enabled"]).default("disabled")`; `CREATOR_IDENTITY_PROVIDER` optional `z.enum(["fake"])`;
   `CREATOR_IDENTITY_WEBHOOK_SECRET` optional string 32–4096, no whitespace or control characters. The resolver receives
-  `CREATOR_PUBLISHING_MODE`, `TIP_PAYMENTS_MODE`, `COMMISSION_INTAKE_MODE` and the PII key fields; "deployed" means
+  the identity mode, provider, webhook secret and PII key fields; "deployed" means
   `appEnv` is `staging` or `production`. Wire into `index.ts`.
 - [ ] **Step 4: Compose and CI** — add `CREATOR_IDENTITY_MODE: disabled` to web and worker in `compose.prod.yaml`, and
   `CREATOR_IDENTITY_PROVIDER: ${CREATOR_IDENTITY_PROVIDER:-}` and `CREATOR_IDENTITY_WEBHOOK_SECRET: ${CREATOR_IDENTITY_WEBHOOK_SECRET:-}`

@@ -96,14 +96,15 @@ describe("config check", () => {
     }
   });
 
-  test("refuses production commerce on web and worker while identity verification is disabled", () => {
-    const environment = { ...productionEnvironment, CREATOR_PUBLISHING_MODE: "general_audience" };
+  test("prints ok for production commerce on web and worker while identity verification is disabled", () => {
+    const environment = {
+      ...productionEnvironment,
+      CREATOR_PUBLISHING_MODE: "general_audience",
+      TIP_PAYMENTS_MODE: "manual_only",
+      COMMISSION_INTAKE_MODE: "enabled",
+    };
     for (const service of ["web", "worker"]) {
-      expect(check([`--service=${service}`], environment)).toMatchObject({
-        code: 1,
-        out: [],
-        err: ["CREATOR_IDENTITY_MODE must be enabled before publishing, tips or commission intake in deployed environments"],
-      });
+      expect(check([`--service=${service}`], environment), service).toMatchObject({ code: 0, out: ["ok"], err: [] });
     }
   });
 
