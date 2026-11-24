@@ -84,6 +84,18 @@ Code, migrations and `ops/runbooks/` carry the implementation detail. A decision
 - Reports bind to the exact published revision, use a closed reason list, never auto-hide, and are triaged by the owner; reporter identity
   is not shown to the creator.
 
+Audit CAT-1 fix, approved by the owner on 2026-11-24 ("Approve as written"). Plan:
+`docs/plans/2026-11-24-cat-1-showcase-hold-fix-plan.md`.
+
+- C1 A showcase hide also covers every image that showcase had in the reported revision, wherever the creator puts that
+  image later, until the owner restores the hold. Text is not carried over: a new showcase with copied text and a new
+  image is new content and needs a new report.
+- C2 A showcase that contains a held image stays public without that image (text-only if it was the only one); the
+  showcase itself is not hidden.
+- C3 Re-uploading the same picture as a new file is not blocked by this fix; the owner answers it with a new report and
+  the penalty ladder. An exact-hash check stays a follow-up.
+- C4 No UI or copy change: a publish refused for a held image shows the existing generic policy message.
+
 ## Payments and tips (Increments 4–5)
 
 - Dynamic VietQR built locally (NAPAS 247 profile); no QR image service sees account data. Exact text fallback always shown.

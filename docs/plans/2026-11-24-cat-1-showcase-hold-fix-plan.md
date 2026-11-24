@@ -13,6 +13,9 @@ migration.
 
 **Tech Stack:** TypeScript, PostgreSQL 18 with Drizzle, Vitest (PostgreSQL integration).
 
+**Status:** approved by the owner as written on 2026-11-24, with C1–C4 as recommended (recorded in
+`docs/decisions/active-decisions.md`).
+
 **Source:** finding CAT-1 (High) of the local pre-deployment code audit (2026-11-14/15, at `5070998`). The report
 is the untracked file `D:\GitHub\pawket\docs\AUDIT_REPORT.md` (§2 row, §2.1 re-check, §3 details, §6.2 item 7). This plan
 restates what the build needs, so the report is not required to build it.
@@ -113,8 +116,8 @@ Each needs the owner's "OK" with the plan approval. On approval, Claude records 
 - Fail closed. In publish, a malformed answer → `POLICY_VIOLATION`, and a thrown error aborts the transaction as today. In
   the read model, a malformed answer or a thrown error makes the whole batch invisible (the existing `return result` /
   `catch` paths).
-- Process: Codex implements without git writes; Claude reviews, verifies and commits each task. Run gitleaks before any
-  push. Never `gh pr merge --auto`.
+- Process (owner rule of 2026-11-21): Codex implements and commits each task on the build branch; Claude reviews each
+  task against this plan and re-runs its checks. Run gitleaks before any push. Never `gh pr merge --auto`.
 
 ## Review Focus
 
