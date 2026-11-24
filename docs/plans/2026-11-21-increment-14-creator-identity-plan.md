@@ -526,7 +526,10 @@ Copy (Vietnamese, exact):
 
 **Files:**
 - Modify: `docs/progress/current-status.md` (Increment 14 row and next actions), `ops/runbooks/go-live.md` (the identity
-  switch and its provider prerequisite), `docs/plans/current-plan.md` (status line), `ops/runbooks/unmatched-deposits.md`
+  switch and its provider prerequisite; added after the Task 8 review: switching the mode on at once hides every creator
+  approved before Increment 14 who has no pass, meaning their page, artworks, packages, tip offering and new commission
+  orders, until they verify, so tell those creators before the switch and check the count of approved creators without a
+  pass), `docs/plans/current-plan.md` (status line), `ops/runbooks/unmatched-deposits.md`
   (added after the Task 7 review: the `sender_name_mismatch` reason, and that a mistyped sender name followed by a correct
   re-entry leaves an earlier unmatched row for the same bank transaction, which is resolved without sending a second refund)
 
