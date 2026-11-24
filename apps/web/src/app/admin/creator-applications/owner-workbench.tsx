@@ -1,10 +1,13 @@
 "use client";
 
+import type { CreatorType } from "@pawket/identity";
 import Link from "next/link";
 import { type FormEvent, useCallback, useEffect, useState } from "react";
 
 import { EmptyState, LoadingState, RetryState } from "../../../ui/async-state";
+import { creatorTypeLabels } from "../../../ui/creator-identity";
 import { Field } from "../../../ui/field";
+import { OwnerCreatorIdentityPanel, type OwnerCreatorIdentityDetail } from "../../../ui/owner-creator-identity-panel";
 import { StatusBanner, StatusTag } from "../../../ui/status-banner";
 import { SummaryList } from "../../../ui/summary-list";
 import { ownerActionMessage, reconciliationNotice } from "./owner-feedback";
@@ -16,6 +19,11 @@ type Capability = { userId: string; artistDisplayName: string | null; state: str
 type Obligation = { id: string; applicantUserId: string; artistDisplayName: string | null; amountVnd: number; bankName: string; maskedSuffix: string; refundNotBefore: string; refundDue: string; state: string; updatedAt: string };
 type IssuedChallenge = { id: string; amountVnd: number; reference: string; expiresAt: string; operatingAccount: { bankName: string; accountNumber: string; accountHolderLabel: string } };
 type Tab = "queue" | "refunds" | "capabilities" | "reconcile";
+type Duplicate = { userId: string; creatorType: CreatorType; attemptedAt: string };
+const applicationStateLabels: Record<string, string> = {
+  draft: "Bản nháp", submitted: "Đã gửi", under_review: "Đang xét duyệt", changes_requested: "Cần cập nhật",
+  approved: "Đã phê duyệt", rejected: "Đã từ chối", withdrawn: "Đã rút",
+};
 
 class OwnerApiError extends Error { constructor(readonly code: string) { super(code); } }
 
@@ -27,7 +35,11 @@ async function requestApi(path: string, init?: RequestInit) {
 }
 
 function post(body: Record<string, unknown>, extra?: HeadersInit): RequestInit { return { method: "POST", headers: { "content-type": "application/json", ...extra }, body: JSON.stringify(body) }; }
-export function OwnerWorkbench({ initialActorUserId }: { initialActorUserId: string }) {
+export function OwnerWorkbench({ initialActorUserId, selectedApplicant, selectedApplication }: {
+  initialActorUserId: string;
+  selectedApplicant: string | null;
+  selectedApplication: { id: string; state: string } | null;
+}) {
   const api = useCallback((path: string, init?: RequestInit) => {
     const headers = new Headers(init?.headers);
     if (init?.method === "POST") headers.set("x-pawket-actor", initialActorUserId);
@@ -35,9 +47,10 @@ export function OwnerWorkbench({ initialActorUserId }: { initialActorUserId: str
   }, [initialActorUserId]);
   const [tab, setTab] = useState<Tab>("queue");
   const [queue, setQueue] = useState<QueueItem[]>([]);
+  const [duplicates, setDuplicates] = useState<Duplicate[]>([]);
   const [capabilities, setCapabilities] = useState<Capability[]>([]);
   const [obligations, setObligations] = useState<Obligation[]>([]);
-  const [detail, setDetail] = useState<Detail | null>(null);
+  const [detail, setDetail] = useState<(Detail & { identity: OwnerCreatorIdentityDetail | null }) | null>(null);
   const [destination, setDestination] = useState<{ obligationId: string; data: Record<string, unknown> } | null>(null);
   const [issuedChallenge, setIssuedChallenge] = useState<IssuedChallenge | null>(null);
   const [loading, setLoading] = useState(true);
@@ -48,10 +61,14 @@ export function OwnerWorkbench({ initialActorUserId }: { initialActorUserId: str
   const load = useCallback(async () => {
     setLoading(true); setLoadError(false);
     try {
-      const [queuePayload, capabilityPayload, refundPayload] = await Promise.all([api("/api/v1/admin/creator-applications"), api("/api/v1/admin/creator-capabilities"), api("/api/v1/admin/refund-obligations")]);
+      const [queuePayload, capabilityPayload, refundPayload, duplicatePayload] = await Promise.all([
+        api("/api/v1/admin/creator-applications"), api("/api/v1/admin/creator-capabilities"), api("/api/v1/admin/refund-obligations"),
+        api("/api/v1/admin/creator-identity/duplicates").catch(() => null),
+      ]);
       setQueue(Array.isArray(queuePayload.applications) ? queuePayload.applications as QueueItem[] : []);
       setCapabilities(Array.isArray(capabilityPayload.capabilities) ? capabilityPayload.capabilities as Capability[] : []);
       setObligations(Array.isArray(refundPayload.obligations) ? refundPayload.obligations as Obligation[] : []);
+      setDuplicates(Array.isArray(duplicatePayload?.items) ? duplicatePayload.items as Duplicate[] : []);
     } catch { setLoadError(true); } finally { setLoading(false); }
   }, [api]);
 
@@ -68,6 +85,7 @@ export function OwnerWorkbench({ initialActorUserId }: { initialActorUserId: str
 
   async function openApplication(item: QueueItem) {
     setWorking(true); setNotice(null);
+    setDetail(null); setIssuedChallenge(null);
     let version = item.version;
     try {
       if (!item.claimedByCurrentOwner) {
@@ -83,7 +101,7 @@ export function OwnerWorkbench({ initialActorUserId }: { initialActorUserId: str
     setWorking(false);
     const action = async () => {
       const payload = await api(`/api/v1/admin/creator-applications/${item.id}/detail`, post({}));
-      const next = payload.detail as Detail;
+      const next = payload.detail as Detail & { identity: OwnerCreatorIdentityDetail | null };
       setIssuedChallenge(null);
       setDetail({ ...next, application: { ...next.application, version } });
       setNotice({ tone: "success", text: "Hồ sơ đã được claim và mở trong workspace riêng tư." });
@@ -157,6 +175,7 @@ export function OwnerWorkbench({ initialActorUserId }: { initialActorUserId: str
 
   if (loading) return <LoadingState label="Đang tải owner workspace…" />;
   if (loadError) return <RetryState title="Chưa tải được owner workspace" onRetry={() => void load()}><p>Không có thao tác nào được thực hiện.</p></RetryState>;
+  const visibleQueue = selectedApplicant ? queue.filter((item) => item.id === selectedApplication?.id) : queue;
 
   return <div className="owner-workspace">
     <div className="button-row"><Link className="button-link secondary" href="/admin/content-reports">Mở hàng đợi báo cáo nội dung</Link></div>
@@ -164,8 +183,37 @@ export function OwnerWorkbench({ initialActorUserId }: { initialActorUserId: str
     {notice ? <StatusBanner tone={notice.tone}><p>{notice.text}</p></StatusBanner> : null}
     {issuedChallenge ? <StatusBanner tone="warning" title="Hướng dẫn thử thách chỉ hiển thị một lần"><p>Mã tham chiếu: <code className="mono">{issuedChallenge.reference}</code></p><p>Chuyển đúng {issuedChallenge.amountVnd.toLocaleString("vi-VN")} VND đến {issuedChallenge.operatingAccount.bankName} · {issuedChallenge.operatingAccount.accountNumber} · {issuedChallenge.operatingAccount.accountHolderLabel}. Hết hạn {new Date(issuedChallenge.expiresAt).toLocaleString("vi-VN", { timeZone: "Asia/Ho_Chi_Minh" })}.</p><p>Sao chép hướng dẫn này cho creator qua kênh đã xác minh trước khi đóng hồ sơ. Pawket chỉ lưu hash và không thể hiển thị lại mã.</p></StatusBanner> : null}
 
-    {tab === "queue" ? <div className="review-layout"><section className="work-surface stack"><div><p className="eyebrow">Hàng đợi</p><h2>Hồ sơ cần xử lý</h2></div>{queue.length === 0 ? <EmptyState title="Không có hồ sơ đang chờ" /> : <div className="queue-list">{queue.map((item) => <article key={item.id} className="queue-item"><div className="section-heading"><div><h3>{item.artistDisplayName ?? "Chưa có tên"}</h3><p className="muted">{item.primaryArtDiscipline ?? "Chưa có chuyên ngành"}</p></div><StatusTag tone={item.claimedByCurrentOwner ? "warning" : "info"}>{item.claimedByCurrentOwner ? "Claim của bạn" : "Đang chờ"}</StatusTag></div><p>{item.emailVerified ? "Email đã xác minh" : "Email chưa xác minh"} · {item.ageEligible ? "Đủ tuổi" : "Chưa đủ tuổi"} · {item.bankName ?? "Chưa có ngân hàng"} {item.maskedSuffix ?? ""}</p><button type="button" disabled={working} onClick={() => openApplication(item)}>{item.claimedByCurrentOwner ? "Tiếp tục xét duyệt" : "Claim & mở hồ sơ"}</button></article>)}</div>}</section>
-      <section className="work-surface stack review-detail">{detail ? <><div className="section-heading"><div><p className="eyebrow">Chi tiết đã step-up</p><h2>{detail.revision.artistDisplayName}</h2></div><button type="button" className="quiet" onClick={() => { setDetail(null); setIssuedChallenge(null); }}>Đóng</button></div><SummaryList items={[{ label: "Email", value: detail.revision.applicantEmail }, { label: "Ngày sinh", value: detail.revision.dateOfBirth }, { label: "Chuyên ngành", value: detail.revision.primaryArtDiscipline }, { label: "Tài khoản", value: `${detail.payment.bankName ?? "—"} ${detail.payment.maskedSuffix ?? ""}` }, { label: "Xác minh", value: detail.payment.proofState }]} /><div><h3>Giới thiệu</h3><p>{detail.revision.shortIntroduction}</p><h3>Thực hành</h3><p>{detail.revision.practiceDescription}</p><h3>Portfolio</h3><ul>{detail.revision.portfolioUrls.map((url) => <li key={url}><a className="text-link" href={url} target="_blank" rel="noopener noreferrer">{url}</a></li>)}</ul></div>{!detail.payment.challengeId && detail.payment.receivingAccountVersionId ? <button type="button" className="secondary" disabled={working} onClick={issueChallenge}>Phát hành thử thách chuyển khoản</button> : null}<form className="stack" onSubmit={decide}><h3>Quyết định</h3><Field htmlFor="decision-action" label="Hành động" required><select id="decision-action" name="action" required><option value="request_changes">Yêu cầu chỉnh sửa</option><option value="approve">Phê duyệt</option><option value="reject">Từ chối</option></select></Field><Field htmlFor="reason-code" label="Lý do" required><select id="reason-code" name="reasonCode" required><option value="portfolio_insufficient">Portfolio chưa đủ</option><option value="receiving_account_unverified">Tài khoản nhận tiền chưa xác minh</option><option value="information_inconsistent">Thông tin chưa nhất quán</option><option value="eligibility_not_met">Chưa đạt điều kiện</option><option value="other">Lý do khác</option></select></Field><Field htmlFor="applicant-explanation" label="Giải thích cho creator (creator sẽ thấy)" required><textarea id="applicant-explanation" name="applicantExplanation" required /></Field><Field htmlFor="private-note" label="Ghi chú riêng (creator không thấy)"><textarea id="private-note" name="privateNote" /></Field><button disabled={working}>Xác nhận quyết định</button></form></> : <EmptyState title="Chọn một hồ sơ để xét duyệt"><p>Thông tin nhạy cảm chỉ mở sau xác thực với Astralyth Account.</p></EmptyState>}</section></div> : null}
+    {tab === "queue" ? <div className="review-layout">
+      <section className="work-surface stack">
+        <div><p className="eyebrow">Hàng đợi</p><h2>Hồ sơ cần xử lý</h2></div>
+        {selectedApplicant ? <section className="stack compact" aria-label="Hồ sơ của người đăng ký">
+          <h3>Hồ sơ của người đăng ký</h3>
+          {selectedApplication ? <>
+            <p className="mono">{selectedApplication.id}</p>
+            <StatusTag>{applicationStateLabels[selectedApplication.state]}</StatusTag>
+          </> : <p>Không tìm thấy hồ sơ.</p>}
+          <Link prefetch={false} className="text-link" href="/admin/creator-applications">Xem toàn bộ hàng đợi</Link>
+        </section> : null}
+        {visibleQueue.length === 0 ? <EmptyState title="Không có hồ sơ đang chờ" /> : <div className="queue-list">
+          {visibleQueue.map((item) => <article key={item.id} className="queue-item">
+            <div className="section-heading"><div><h3>{item.artistDisplayName ?? "Chưa có tên"}</h3><p className="muted">{item.primaryArtDiscipline ?? "Chưa có chuyên ngành"}</p></div>
+              <StatusTag tone={item.claimedByCurrentOwner ? "warning" : "info"}>{item.claimedByCurrentOwner ? "Claim của bạn" : "Đang chờ"}</StatusTag></div>
+            <p>{item.emailVerified ? "Email đã xác minh" : "Email chưa xác minh"} · {item.ageEligible ? "Đủ tuổi" : "Chưa đủ tuổi"} · {item.bankName ?? "Chưa có ngân hàng"} {item.maskedSuffix ?? ""}</p>
+            <button type="button" disabled={working} onClick={() => openApplication(item)}>{item.claimedByCurrentOwner ? "Tiếp tục xét duyệt" : "Claim & mở hồ sơ"}</button>
+          </article>)}
+        </div>}
+        {duplicates.length > 0 ? <section className="stack compact" aria-labelledby="identity-duplicates-heading">
+          <h3 id="identity-duplicates-heading">Danh tính trùng (30 ngày)</h3>
+          <ul className="stack compact">
+            {duplicates.map((item, index) => <li key={`${item.userId}-${item.attemptedAt}-${index}`} className="stack compact">
+              <Link prefetch={false} className="text-link" href={{ pathname: "/admin/creator-applications", query: { applicant: item.userId } }}>{item.userId}</Link>
+              <span>{creatorTypeLabels[item.creatorType]}</span>
+              <time dateTime={item.attemptedAt}>{new Date(item.attemptedAt).toLocaleString("vi-VN", { timeZone: "Asia/Ho_Chi_Minh" })}</time>
+            </li>)}
+          </ul>
+        </section> : null}
+      </section>
+      <section className="work-surface stack review-detail">{detail ? <><div className="section-heading"><div><p className="eyebrow">Chi tiết đã step-up</p><h2>{detail.revision.artistDisplayName}</h2></div><button type="button" className="quiet" onClick={() => { setDetail(null); setIssuedChallenge(null); }}>Đóng</button></div><SummaryList items={[{ label: "Email", value: detail.revision.applicantEmail }, { label: "Ngày sinh", value: detail.revision.dateOfBirth }, { label: "Chuyên ngành", value: detail.revision.primaryArtDiscipline }, { label: "Tài khoản", value: `${detail.payment.bankName ?? "—"} ${detail.payment.maskedSuffix ?? ""}` }, { label: "Xác minh", value: detail.payment.proofState }]} /><OwnerCreatorIdentityPanel detail={detail.identity} /><div><h3>Giới thiệu</h3><p>{detail.revision.shortIntroduction}</p><h3>Thực hành</h3><p>{detail.revision.practiceDescription}</p><h3>Portfolio</h3><ul>{detail.revision.portfolioUrls.map((url) => <li key={url}><a className="text-link" href={url} target="_blank" rel="noopener noreferrer">{url}</a></li>)}</ul></div>{!detail.payment.challengeId && detail.payment.receivingAccountVersionId ? <button type="button" className="secondary" disabled={working} onClick={issueChallenge}>Phát hành thử thách chuyển khoản</button> : null}<form className="stack" onSubmit={decide}><h3>Quyết định</h3><Field htmlFor="decision-action" label="Hành động" required><select id="decision-action" name="action" required><option value="request_changes">Yêu cầu chỉnh sửa</option><option value="approve">Phê duyệt</option><option value="reject">Từ chối</option></select></Field><Field htmlFor="reason-code" label="Lý do" required><select id="reason-code" name="reasonCode" required><option value="portfolio_insufficient">Portfolio chưa đủ</option><option value="receiving_account_unverified">Tài khoản nhận tiền chưa xác minh</option><option value="information_inconsistent">Thông tin chưa nhất quán</option><option value="eligibility_not_met">Chưa đạt điều kiện</option><option value="other">Lý do khác</option></select></Field><Field htmlFor="applicant-explanation" label="Giải thích cho creator (creator sẽ thấy)" required><textarea id="applicant-explanation" name="applicantExplanation" required /></Field><Field htmlFor="private-note" label="Ghi chú riêng (creator không thấy)"><textarea id="private-note" name="privateNote" /></Field><button disabled={working}>Xác nhận quyết định</button></form></> : <EmptyState title="Chọn một hồ sơ để xét duyệt"><p>Thông tin nhạy cảm chỉ mở sau xác thực với Astralyth Account.</p></EmptyState>}</section></div> : null}
 
     {tab === "capabilities" ? <section className="work-surface stack"><div><p className="eyebrow">Quyền creator</p><h2>Trạng thái capability</h2></div>{capabilities.length === 0 ? <EmptyState title="Chưa có capability" /> : capabilities.map((item) => <div className="item-row" key={item.userId}><span><strong>{item.artistDisplayName ?? "Creator chưa có tên"}</strong><small className="muted mono">{item.userId}</small><small className="muted">Cập nhật {new Date(item.updatedAt).toLocaleString("vi-VN")}</small></span><div className="button-row"><StatusTag tone={item.state === "active" ? "success" : "warning"}>{item.state}</StatusTag><button type="button" className="secondary" disabled={working} onClick={() => changeCapability(item)}>{item.state === "active" ? "Tạm dừng" : "Khôi phục"}</button></div></div>)}</section> : null}
 

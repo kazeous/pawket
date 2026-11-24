@@ -15,6 +15,7 @@ export default defineConfig({
   testMatch: "**/*.playwright.ts",
   testIgnore: [
     "auth-sso.playwright.ts",
+    "creator-identity.playwright.ts",
     "tip-journey.playwright.ts",
     "owner-tip-policy.playwright.ts",
     "sepay-journey.playwright.ts",

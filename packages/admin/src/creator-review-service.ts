@@ -240,6 +240,13 @@ export function createCreatorReviewService(input: ServiceInput) {
       return rows.map(({ userId, creatorType, attemptedAt }) => ({ userId, creatorType: creatorType as CreatorType, attemptedAt: attemptedAt! }));
     },
 
+    async getApplicationReferenceForApplicant(userId: string) {
+      const [application] = await input.db.select({ id: creatorApplications.id, state: creatorApplications.state })
+        .from(creatorApplications).where(eq(creatorApplications.userId, userId))
+        .orderBy(desc(creatorApplications.updatedAt), desc(creatorApplications.id)).limit(1);
+      return application ?? null;
+    },
+
     async listSubmitted(ownerUserId?: string, at = now()) {
       const visible = ownerUserId
         ? or(

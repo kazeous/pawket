@@ -371,6 +371,11 @@ jobs:
           NOTIFICATIONS_MODE: enabled
         run: corepack pnpm test:browser:increment-six
 
+      - name: Increment 14 synthetic creator identity browser journeys
+        env:
+          PAWKET_BROWSER_DATABASE_URL: postgresql://pawket:pawket_ci_only@127.0.0.1:5432/pawket_increment14_identity_browser
+        run: corepack pnpm test:browser:increment-fourteen
+
   arm64-images:
     # Native arm64 runner (free for public repositories): no QEMU emulation.
     name: Production images for linux/arm64
