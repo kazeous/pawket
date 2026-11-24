@@ -29,6 +29,9 @@ These are choices the spec left open or that this plan makes differently from th
   (Spec §6.3 said applications cannot be submitted with the switch off; with P1 an application can be submitted and
   approved while the switch is off, but nothing can be displayed or sold, and once the switch is on every creator must
   have a passed verification before any public or paid action.)
+  **Config gate lifted by the owner on 2026-11-24:** production goes live with identity disabled until the legal review and
+  provider contract are done (Jira PAW-150). Staging and production no longer refuse publishing, tips or intake while
+  identity is disabled. See `../decisions/active-decisions.md`, "Go live without creator identity verification".
 - **P2 Fake provider only.** This increment ships the port and a fake provider. Config refuses `CREATOR_IDENTITY_PROVIDER=fake`
   in `staging` and `production`, so the switch cannot be enabled in production until the real adapter exists. The real
   adapter is a follow-up task written after OS-ID-1 (provider chosen and contracted); it adds one enum value and one file.

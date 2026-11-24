@@ -1,18 +1,29 @@
 # Wave 1 go-live
 
-This runbook covers the original wave 1 smoke and rollback procedure for `CREATOR_PUBLISHING_MODE=general_audience`, `TIP_PAYMENTS_MODE=manual_only` and `TRUST_ENFORCEMENT_MODE=enabled`. Follow the approved full switch-on sequence in [Current status](../../docs/progress/current-status.md#next-actions-in-order) and apply the creator identity gate below.
+This runbook covers the original wave 1 smoke and rollback procedure for `CREATOR_PUBLISHING_MODE=general_audience`, `TIP_PAYMENTS_MODE=manual_only` and `TRUST_ENFORCEMENT_MODE=enabled`. Follow the approved full switch-on sequence in [Current status](../../docs/progress/current-status.md#next-actions-in-order). Creator identity stays off at go-live (see below).
 
 Wave 2 sections (commissions) are out of scope here; the Stage C plan adds them.
 
 All first checks are read-only. Never put secrets, setting values, account ids, bank details or personal data into this file, a PR, an audit record or an incident. Use placeholders such as `<revision>` and `<time>`.
 
-## Creator identity gate
+## Creator identity
 
-In staging and production, turning on creator publishing, tip payments or commission intake requires
-`CREATOR_IDENTITY_MODE=enabled` (P1). The configuration rejects the fake provider in both environments.
-Production commerce waits for owner step OS-ID-1 (legal review of the official texts and selection and contracting of the
-provider) and the real provider adapter. Before the switch, check that the deployed web and worker have the real
-`CREATOR_IDENTITY_PROVIDER`, `CREATOR_IDENTITY_WEBHOOK_SECRET`, and the validated PII keyring and lookup HMAC key.
+By owner decision 2026-11-24 the full switch-on keeps `CREATOR_IDENTITY_MODE=disabled`. Production shows no verification
+step and collects no creator identity data until the owner has done the legal review and signed the provider contract
+(Jira PAW-150). The configuration no longer requires identity for publishing, tips or commission intake. It still refuses
+the fake provider in staging and production. Leave `CREATOR_IDENTITY_PROVIDER` and `CREATOR_IDENTITY_WEBHOOK_SECRET` empty.
+
+### Later: switching identity on
+
+Switching identity on needs three things:
+- owner step OS-ID-1;
+- the real provider adapter;
+- its own recorded approval.
+
+Before the switch, check that the deployed web and worker have:
+- the real `CREATOR_IDENTITY_PROVIDER`;
+- `CREATOR_IDENTITY_WEBHOOK_SECRET`;
+- the validated PII keyring and lookup HMAC key.
 
 When identity mode is enabled, creators approved before Increment 14 who have no passed verification lose public
 visibility for their page, artworks, packages and tip offering. They cannot receive new commission orders until they pass.
@@ -129,12 +140,12 @@ Not wave 1 settings, but required to be healthy before it: the email adapter (`S
 
 Presence alone proves little: the HTTPS endpoint, the distinct buckets and the tip step-up limits are only checked once a mode is on, so production running with every switch `disabled` says nothing about them. A refusal at switch-on is an outage, because Coolify removes the old containers before the new ones start.
 
-After the presence check, run the configuration check read-only inside the running web and worker containers with the candidate mode values injected into that one command only. It runs the same settings parsing and mode refusals each service runs at start, changes nothing, connects to nothing, and prints `ok` or one line per refusal: the setting name and a fixed reason, never a value. The image must already contain `/app/dist/ops/config-check.mjs` and the real identity provider adapter. The examples use the original wave 1 values plus the identity gate. For the full switch-on, inject all approved candidate mode values.
+After the presence check, run the configuration check read-only inside the running web and worker containers with the candidate mode values injected into that one command only. It runs the same settings parsing and mode refusals each service runs at start, changes nothing, connects to nothing, and prints `ok` or one line per refusal: the setting name and a fixed reason, never a value. The image must already contain `/app/dist/ops/config-check.mjs`. The examples use the original wave 1 values. For the full switch-on, inject all approved candidate mode values. Leave `CREATOR_IDENTITY_MODE` out, so it stays `disabled`.
 
 ```
 docker ps --format '{{.Names}}' | grep -E '^(web|worker)-'
-docker exec -e CREATOR_PUBLISHING_MODE=general_audience -e TIP_PAYMENTS_MODE=manual_only -e TRUST_ENFORCEMENT_MODE=enabled -e CREATOR_IDENTITY_MODE=enabled <web container> node /app/dist/ops/config-check.mjs --service=web
-docker exec -e CREATOR_PUBLISHING_MODE=general_audience -e TIP_PAYMENTS_MODE=manual_only -e TRUST_ENFORCEMENT_MODE=enabled -e CREATOR_IDENTITY_MODE=enabled <worker container> node /app/dist/ops/config-check.mjs --service=worker
+docker exec -e CREATOR_PUBLISHING_MODE=general_audience -e TIP_PAYMENTS_MODE=manual_only -e TRUST_ENFORCEMENT_MODE=enabled <web container> node /app/dist/ops/config-check.mjs --service=web
+docker exec -e CREATOR_PUBLISHING_MODE=general_audience -e TIP_PAYMENTS_MODE=manual_only -e TRUST_ENFORCEMENT_MODE=enabled <worker container> node /app/dist/ops/config-check.mjs --service=worker
 ```
 
 Both must print `ok` before the switch PR merges. A line such as `PUBLIC_MEDIA_S3_ENDPOINT must use HTTPS when deployed` or `TIP_RECENT_AUTH_SECONDS requires and cannot exceed the primary identity step-up lifetime` names the setting to fix in Coolify. Fix it, redeploy with the switches still `disabled`, and run both commands again: refusals are reported one settings area at a time, so a fix can reveal the next one. Exit code 2 with a usage line means a mistyped `--service`. The output contains no values and may go into the evidence. The check does not test credentials or reachability. For those, read the current `/api/health/ready`: once publishing is on, web readiness also requires `publicMediaStorage` and `publicMediaWorkerScan` to be `up`, and the payload already reports both while publishing is `disabled` whenever the six `PUBLIC_MEDIA_*` settings are present. Both must read `up` before the switch PR merges.
@@ -176,12 +187,12 @@ Findings: <id, severity P1-P4, one-line evidence>
 
 ## Switch-on and post-deploy checks
 
-The switch-on PR changes the approved mode values in `compose.prod.yaml` for both web and worker. Before merging, check that each mode change has a recorded approval and that both services use the same approved values, including `CREATOR_IDENTITY_MODE=enabled`. Every push is deployment-affecting.
+The switch-on PR changes the approved mode values in `compose.prod.yaml` for both web and worker. Before merging, check that each mode change has a recorded approval, that both services use the same approved values, and that `CREATOR_IDENTITY_MODE` stays `disabled` until its own approval (Jira PAW-150). Every push is deployment-affecting.
 
 After Coolify deploys, all read-only:
 
 1. Web and worker `/api/health/ready` report ready and the exact revision of the merged commit. Source and build revision must match on web, worker and migration images.
-2. In the running web and worker containers, verify that the mode variables match the approved values and that `CREATOR_IDENTITY_MODE` reads `enabled`.
+2. In the running web and worker containers, verify that the mode variables match the approved values and that `CREATOR_IDENTITY_MODE` reads `disabled`.
 3. Worker readiness, including the tip expiry scan. Since Task 12 the scan runs, and gates worker readiness, whenever tip payments are wired, even while `TIP_PAYMENTS_MODE` is `disabled`. Check that readiness shows the tip expiry scan healthy (a success within 3 times `TIP_EXPIRY_SCAN_INTERVAL_MS`, default 60 seconds). Metric `pawket_worker_scan_healthy{scan="tip_expiry"}` is 1. Its alert only fires while `pawket_tip_payments_enabled == 1`, so after switch-on it can fire, and before switch-on a stuck scan is visible only through worker readiness and the `tip_expiry_failed` log category.
 4. `pawket_tip_payments_enabled` is 1, and the other alerts are quiet (`PawketMetricsAbsent`, backup and WAL alerts, disk alerts).
 5. A signed-out visitor still sees only the public pages; `/admin/policies` shows the four policies published. Whether a creator application is accepted is confirmed by the owner in the smoke script, not here, since submitting one writes production data.

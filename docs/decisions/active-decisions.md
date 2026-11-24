@@ -365,7 +365,8 @@ account of their own.
 - M2 SePay is the collection integration; money lands in Pawket's company account. SePay only reads that account, so in law
   Pawket receives the money.
 - M3 Creator information collection follows the law: electronic identity verification under E-commerce Law 122/2025/QH15 and
-  Decree 248/2026/NĐ-CP (Increment 14, built before the full switch-on).
+  Decree 248/2026/NĐ-CP (Increment 14, built before the full switch-on). Switching it on is deferred by the owner's
+  2026-11-24 decision "Go live without creator identity verification" below.
 - M4 Pawket is the seller of record for commissions; creators are Pawket's service providers under a versioned creator
   service contract.
 - M5 Tips also go to Pawket's account; creators request withdrawals when they need them (replaces the owner's earlier pick of
@@ -400,6 +401,18 @@ account of their own.
   identities listed for the owner (P6); failed, expired and superseded attempts minimized after 30 days under
   `RETENTION_MODE` (P7); one encrypted identity envelope per verification (P8); creators approved earlier get a banner and
   stay gated until they pass (P9).
+- **Go live without creator identity verification** (owner decision 2026-11-24, in chat: "hiện tại production sẽ go live mà
+  không xác minh danh tính, cũng như không thu thập thông tin cá nhân cho đến khi tui go legal và ký hợp đồng sau").
+  - The full switch-on keeps `CREATOR_IDENTITY_MODE=disabled`. Production shows no verification step and collects and
+    stores no creator identity data. The sender name is not checked or kept at deposit reconciliation.
+  - This lifts plan call P1, the config refusal of publishing, tips or intake in staging and production while identity is
+    disabled. It also lifts the "Increment 14 gates the full switch-on" call of spec §11. The fake provider stays refused
+    when deployed.
+  - OS-ID-1, the real provider adapter, the retention choice and switching identity on are tracked as Jira PAW-150
+    ("Later — not scheduled").
+  - The identity-processing text drafted for the privacy notice and creator terms waits until then.
+  - Increment 15's merchant switches still wait for identity, because withdrawals go only to a verified account.
+  - The creator application keeps its earlier date-of-birth field for the age check while identity is disabled.
 
 ## Monetization
 

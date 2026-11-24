@@ -21,7 +21,8 @@ the artist to the buyer; free. The creator-funded receiving-account verification
 in both models.
 
 **Creator identity (Increment 14):** creators (Vietnamese individuals, household businesses, foreign artists) are verified
-electronically before approval and before listing, as the E-commerce Law requires.
+electronically before approval and before listing, as the E-commerce Law requires. Built behind `CREATOR_IDENTITY_MODE`. By
+owner decision 2026-11-24 it stays disabled at go-live until the legal review and provider contract are done (Jira PAW-150).
 
 `2026-08-23-pawket-mvp-foundation-design.md` stays as the umbrella design for I9 and I10; its §2.2 custody and fee non-goals,
 §3 platform role and §21 monetization are superseded by the merchant-model design.
@@ -114,8 +115,18 @@ Local verification at `83cff5c` on `claude/i14-creator-identity` passed lint, ty
 tests and build. Browser passes in CI order were 19 + 3 + 23 base, 25 Increment 4, 7 auth SSO, 6 Increment 5, 55 Increment 6,
 4 Increment 14 and 22 UI regression. Gitleaks found zero leaks across 431 commits. The branch awaits merge.
 
-Owner step OS-ID-1 remains open. The lawyer reads the official texts of Law 122/2025 and Decree 248/2026, and the owner
-selects and contracts the identity provider. The real adapter follows and is required before deploying with commerce enabled.
+**Owner decision 2026-11-24:** production goes live with `CREATOR_IDENTITY_MODE=disabled`, with no verification step and no
+collection of creator identity data, until the owner has done the legal review and signed the provider contract. The P1
+config gate is lifted, so identity no longer gates the full switch-on.
+
+The rest is tracked as Jira PAW-150 ("Later — not scheduled"):
+- owner step OS-ID-1: the lawyer reads the official texts of Law 122/2025 and Decree 248/2026, and the owner selects and
+  contracts the identity provider;
+- the real adapter;
+- the retention choice;
+- switching identity on.
+
+Increment 15's merchant switches still wait for it.
 
 ### Increment 15 — Pawket as merchant (spec approved 2026-11-21; after the full switch-on; plan after Increment 14)
 
