@@ -44,7 +44,12 @@ come from owner reports and old audits, not from a fresh check: **verify live be
   commission intake, files, fulfilment and resolution, trust enforcement, SePay ingress. Retention stays `report_only`. Order:
   1. I11 R3 (package card, package page, `/packages`, home commission section) merged as PR #63.
   2. CAT-1 fix (the only High in the local audit: a hidden showcase comes back by delete and re-create or by reusing its
-     image): short fix plan, owner approval, build, merge.
+     image): plan `plans/2026-11-24-cat-1-showcase-hold-fix-plan.md`, approved 2026-11-24. **Built on branch
+     `claude/cat-1-hold-fix`** (`d4fc55d` trust, `6ce78f1` catalog; Codex built, Claude reviewed), not yet merged; next:
+     PR, CI, merge. Verified locally 2026-11-25 on `6ce78f1`: lint 0 errors, typecheck, unit 2,299/2,299, integration
+     2,018/2,018, build, `test:browser` 45/45 (19 + 3 + 23), Increment 4 browser 25/25, Increment 6 browser 55/55.
+     Follow-ups: (a) C3: re-uploading the same picture as a new file is not blocked; an exact content-hash check stays a
+     follow-up. (b) C1 residual: copied showcase text with a new image is new content and needs a new report.
   3. Switch PR: rework or replace draft PR #52 to set all nine values in both services, update the tests that pin switch
      values, the release-gate validator and the runbooks (`go-live.md` covers wave 1 only today). Note: compose does not pass
      `COMMISSION_RECENT_AUTH_SECONDS` or `COMMISSION_TOTP_AUTH_SECONDS`, so their 3600-second defaults must not exceed the

@@ -23,8 +23,10 @@ const journalSchema = `${schemaName}_journal`;
 const now = new Date("2026-08-31T04:00:00.000Z");
 const pageId = "11000000-0000-4000-8000-000000000201";
 const revisionId = "22000000-0000-4000-8000-000000000202";
+const revision2Id = "22000000-0000-4000-8000-000000000209";
 const showcaseId = "33000000-0000-4000-8000-000000000203";
 const showcaseRowId = "44000000-0000-4000-8000-000000000204";
+const revision2ShowcaseRowId = "44000000-0000-4000-8000-000000000210";
 const avatarAssetId = "55000000-0000-4000-8000-000000000205";
 const coverAssetId = "55000000-0000-4000-8000-000000000206";
 const showcaseAssetId = "55000000-0000-4000-8000-000000000207";
@@ -55,11 +57,11 @@ function snapshot(candidate: ReportTarget) {
   };
 }
 
-function service() {
+function service(at = now) {
   return createTriageService({
     db: connection.db,
     commandFingerprintKey: Buffer.alloc(32, 18),
-    clock: () => new Date(now),
+    clock: () => new Date(at),
     catalogModeration: {
       async resolveVisibleReportTarget() { return null; },
       async readRevisionTarget(_db, candidate) {
@@ -68,6 +70,10 @@ function service() {
     },
     consumeStepUpProof: async (_tx: PawketTransaction, proof) => proof.proofId === proof.actionClass.replace("owner.public_report_", ""),
   });
+}
+
+function port() {
+  return service().visibilityReadPort;
 }
 
 async function report(targetType: "page" | "showcase", state = "open"): Promise<string> {
@@ -123,16 +129,23 @@ describe("Trust visibility and public-media retention adapters", () => {
       values (${revisionId}, ${pageId}, 1, 'visibility-creator', 'Visibility Creator', 'Introduction',
         'illustration', array[]::text[], 'creator-discipline-v1', 'general-audience-v1',
         ${avatarAssetId}, ${coverAssetId}, ${creatorUserId}, 'creator-session', 1,
-        'creator-publication', ${now.toISOString()})`;
+        'creator-publication', ${now.toISOString()}),
+        (${revision2Id}, ${pageId}, 2, 'visibility-creator', 'Visibility Creator', 'Introduction',
+        'illustration', array[]::text[], 'creator-discipline-v1', 'general-audience-v1',
+        ${avatarAssetId}, ${coverAssetId}, ${creatorUserId}, 'creator-session', 2,
+        'creator-publication-r2', ${now.toISOString()})`;
     await schemaClient`
       insert into creator_publication_showcases
         (id, revision_id, source_showcase_id, position, title, description, discipline, content_label, external_url)
-      values (${showcaseRowId}, ${revisionId}, ${showcaseId}, 0, 'Stable showcase', '', 'illustration', 'general_audience', null)`;
+      values (${showcaseRowId}, ${revisionId}, ${showcaseId}, 0, 'Stable showcase', '', 'illustration', 'general_audience', null),
+        (${revision2ShowcaseRowId}, ${revision2Id}, ${showcaseId}, 0, 'Stable showcase', '', 'illustration', 'general_audience', null)`;
     await schemaClient`
       insert into creator_publication_media
         (id, publication_showcase_id, asset_id, position, alternative_text,
          thumb_derivative_id, display_derivative_id, large_derivative_id)
       values (${randomUUID()}, ${showcaseRowId}, ${showcaseAssetId}, 0, 'Artwork',
+        ${randomUUID()}, ${randomUUID()}, ${randomUUID()}),
+        (${randomUUID()}, ${revision2ShowcaseRowId}, ${unprotectedAssetId}, 0, 'Replacement artwork',
         ${randomUUID()}, ${randomUUID()}, ${randomUUID()})`;
     for (const assetId of [avatarAssetId, coverAssetId, showcaseAssetId, unprotectedAssetId]) {
       await schemaClient`
@@ -179,6 +192,48 @@ describe("Trust visibility and public-media retention adapters", () => {
     });
     const batch = await service().visibilityReadPort.readHoldsBatch(connection.db, [{ pageId, revisionId: laterRevisionId, showcaseIds: [showcaseId] }]);
     expect(batch).toEqual(new Map([[pageId, { pageHeld: false, heldShowcaseIds: new Set([showcaseId]) }]]));
+  });
+
+  test("a showcase hold covers the images of its reported revision", async () => {
+    // Break caught: a creator re-creates a hidden showcase or reuses its image elsewhere (CAT-1).
+    const reportId = await report("showcase");
+    await service().hide(hideCommand(reportId));
+    await expect(port().readHeldAssetIds(connection.db, [showcaseAssetId, unprotectedAssetId, avatarAssetId, coverAssetId]))
+      .resolves.toEqual(new Set([showcaseAssetId]));
+  });
+
+  test("a page hold, a released hold and an empty input hold no images", async () => {
+    const pageReportId = await report("page");
+    await service().hide(hideCommand(pageReportId));
+    const candidates = [showcaseAssetId, unprotectedAssetId, avatarAssetId, coverAssetId];
+    await expect(port().readHeldAssetIds(connection.db, candidates)).resolves.toEqual(new Set());
+
+    const showcaseReportId = await report("showcase");
+    const { holdId } = await service().hide(hideCommand(showcaseReportId));
+    if (holdId === null) throw new Error("Showcase hide did not return a hold ID");
+    await service(new Date(now.getTime() + 1)).restore({
+      ...hideCommand(showcaseReportId),
+      stepUpProofId: "restore",
+      expectedVersion: 2,
+      holdId,
+      idempotencyKey: `restore-${showcaseReportId}`,
+      requestId: `restore-request-${showcaseReportId}`,
+    });
+    await expect(port().readHeldAssetIds(connection.db, candidates)).resolves.toEqual(new Set());
+    await expect(port().readHeldAssetIds(connection.db, [])).resolves.toEqual(new Set());
+  });
+
+  test("a hold covers the reported revision's images, not a later revision's", async () => {
+    const reportId = await report("showcase");
+    await service().hide(hideCommand(reportId));
+    await expect(port().readHeldAssetIds(connection.db, [showcaseAssetId, unprotectedAssetId]))
+      .resolves.toEqual(new Set([showcaseAssetId]));
+  });
+
+  test("rejects malformed input", async () => {
+    for (const input of [["not-a-uuid"], Array.from({ length: 2_401 }, () => randomUUID()), "x" as unknown as string[]]) {
+      await expect(port().readHeldAssetIds(connection.db, input)).rejects.toMatchObject({ code: "POLICY_VIOLATION" });
+    }
   });
 
   test("open reports and active visibility holds protect the exact referenced media", async () => {

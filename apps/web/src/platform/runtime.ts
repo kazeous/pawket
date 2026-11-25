@@ -292,6 +292,10 @@ export function getPlatformRuntime(): WebPlatformRuntime {
       if (!trustServices.triage) throw new Error("Trust visibility unavailable");
       return trustServices.triage.visibilityReadPort.readHoldsBatch(db, requests);
     },
+    readHeldAssetIds(db, assetIds) {
+      if (!trustServices.triage) throw new Error("Trust visibility unavailable");
+      return trustServices.triage.visibilityReadPort.readHeldAssetIds(db, assetIds);
+    },
   };
   const mediaService = createPublicMediaService({
     db: database.db,

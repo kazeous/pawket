@@ -32,7 +32,7 @@ import {
   type Discipline,
 } from "./catalog-policy.js";
 import type { IdentityCreatorSeedPort, MediaCatalogPort, MediaReference, OwnedMedia, ReadyMedia, VisibilityReadPort } from "./catalog-ports.js";
-import { readCreatorSeed, readExactNativeMap, readExactNativeStringSet, readExactOwnRecord } from "./runtime-boundary.js";
+import { readCreatorSeed, readExactNativeMap, readExactNativeStringSet, readExactOwnRecord, readHeldAssetSet } from "./runtime-boundary.js";
 
 export const HANDLE_RECENT_AUTH_MS = 15 * 60_000;
 export const HANDLE_RENAME_COOLDOWN_MS = 30 * 24 * 60 * 60_000;
@@ -620,6 +620,12 @@ export function createCatalogService(input: CatalogServiceInput) {
         const holds = exactHolds(await input.visibility.readHolds(tx, page.id, revisionId, showcaseIds), showcaseIds);
         if (!holds) fail("POLICY_VIOLATION");
         if (holds.pageHeld || showcases.some((showcase) => holds.heldShowcaseIds.has(showcase.id))) fail("POLICY_VIOLATION");
+
+        const assetIds = [...new Set(mediaRows.map((item) => item.assetId))];
+        if (assetIds.length > 0) {
+          const heldAssetIds = readHeldAssetSet(await input.visibility.readHeldAssetIds(tx, assetIds), assetIds);
+          if (!heldAssetIds || heldAssetIds.size > 0) fail("POLICY_VIOLATION");
+        }
 
         const references: MediaReference[] = [];
         if (normalizedDraft.avatarAssetId) references.push({ assetId: normalizedDraft.avatarAssetId, purpose: "avatar", altText: null });

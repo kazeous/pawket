@@ -266,6 +266,7 @@ test("requires a passed creator identity across the public package lists", async
       async readHoldsBatch(_db, requests) {
         return new Map(requests.map(({ pageId }) => [pageId, { pageHeld: false, heldShowcaseIds: new Set<string>() }]));
       },
+      async readHeldAssetIds() { return new Set<string>(); },
     },
   });
   const service = catalog({ visibility });

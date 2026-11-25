@@ -93,4 +93,8 @@ export type VisibilityReadPort = {
     db: PawketDatabase | PawketTransaction,
     requests: readonly VisibilityHoldRequest[],
   ): Promise<ReadonlyMap<string, VisibilityHoldSnapshot>>;
+  readHeldAssetIds(
+    db: PawketDatabase | PawketTransaction,
+    assetIds: readonly string[],
+  ): Promise<ReadonlySet<string>>;
 };

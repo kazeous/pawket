@@ -40,6 +40,8 @@ const capabilities = new Map<string, CreatorSeed["capabilityState"] | null>();
 const media = new Map<string, ReadyMedia>();
 let pageHoldIds = new Set<string>();
 let showcaseHoldIds = new Set<string>();
+const assetHoldIds = new Set<string>();
+let assetHoldMode: "exact" | "extra_id" | "proxy" | "array" | "throws" = "exact";
 let publishingMode: "disabled" | "general_audience" = "general_audience";
 let mediaResolveCalls = 0;
 let mediaMapMode: "exact" | "get_only" | "missing" | "extra" | "wrong_key" | "wrong_asset" | "wrong_owner" | "wrong_purpose" | "masked_extra" | "subclass" | "proxy" | "outer_get_only" | "outer_missing" | "outer_extra" | "outer_masked_extra" | "outer_subclass" | "outer_proxy" = "exact";
@@ -50,7 +52,7 @@ let holdValueMode: "exact" | "extra" | "prototype" | "accessor" | "proxy" = "exa
 let holdSetMode: "exact" | "masked_extra" | "subclass" | "proxy" = "exact";
 let mediaValueMode: "exact" | "extra" | "prototype" | "accessor" | "proxy" | "derivative_extra" | "derivative_prototype" | "derivative_accessor" = "exact";
 let boundaryGetterCalls = 0;
-const providerCalls = { identitySingle: 0, identityBatch: 0, visibilitySingle: 0, visibilityBatch: 0, mediaSingle: 0, mediaBatch: 0 };
+const providerCalls = { identitySingle: 0, identityBatch: 0, visibilitySingle: 0, visibilityBatch: 0, visibilityAssets: 0, mediaSingle: 0, mediaBatch: 0 };
 function resetProviderCalls() { for (const key of Object.keys(providerCalls) as (keyof typeof providerCalls)[]) providerCalls[key] = 0; }
 function mutateAssetMap(result: Map<string, ReadyMedia>): unknown {
   const [firstKey, firstValue] = result.entries().next().value ?? [];
@@ -191,6 +193,17 @@ const visibility = {
     }));
     return spoofMap(result, visibilityBatchMode, randomUUID(), { pageHeld: false, heldShowcaseIds: new Set<string>() }) as ReadonlyMap<string, { pageHeld: boolean; heldShowcaseIds: ReadonlySet<string> }>;
   },
+  async readHeldAssetIds(_database: unknown, assetIds: readonly string[]): Promise<ReadonlySet<string>> {
+    providerCalls.visibilityAssets += 1;
+    const held = new Set(assetIds.filter((id) => assetHoldIds.has(id)));
+    switch (assetHoldMode) {
+      case "extra_id": return new Set([randomUUID()]);
+      case "proxy": return new Proxy(held, {});
+      case "array": return [...held] as unknown as ReadonlySet<string>;
+      case "throws": throw new Error("injected held-image read failure");
+      default: return held;
+    }
+  },
 };
 
 function composition() {
@@ -220,7 +233,11 @@ function readyMedia(ownerUserId: string, purpose: MediaReference["purpose"]): Re
   };
 }
 
-async function publishCreator(handle: string, options: { discipline?: "illustration" | "drawing"; showcases?: number } = {}) {
+async function publishCreator(handle: string, options: {
+  discipline?: "illustration" | "drawing";
+  showcases?: number;
+  showcaseAssetSlots?: readonly (readonly number[])[];
+} = {}) {
   const userId = `query-${handle}-${randomUUID()}`;
   capabilities.set(userId, "active");
   await db.insert(identityUsers).values({
@@ -238,12 +255,17 @@ async function publishCreator(handle: string, options: { discipline?: "illustrat
   })).draftVersion;
   const showcaseIds: string[] = [];
   const showcaseAssets: ReadyMedia[] = [];
-  for (let position = 0; position < (options.showcases ?? 1); position += 1) {
-    const asset = readyMedia(userId, "showcase"); media.set(asset.assetId, asset);
-    showcaseAssets.push(asset);
+  const assetSlots = options.showcaseAssetSlots ?? Array.from({ length: options.showcases ?? 1 }, (_, position) => [position]);
+  for (const [position, slots] of assetSlots.entries()) {
+    const assets = slots.map((slot) => {
+      const asset = showcaseAssets[slot] ?? readyMedia(userId, "showcase");
+      showcaseAssets[slot] = asset;
+      media.set(asset.assetId, asset);
+      return asset;
+    });
     version = (await service.upsertShowcase({
       actor: actor(userId), pageId: initialized.pageId, expectedVersion: version, idempotencyKey: `showcase-${handle}-${position}`, requestId: `showcase-${handle}-${position}`,
-      showcase: { position, title: `${handle} work ${position}`, description: "Public work", discipline: options.discipline ?? "illustration", contentLabel: "general_audience", externalUrl: null, media: [{ assetId: asset.assetId, alternativeText: `${handle} image ${position}` }] },
+      showcase: { position, title: `${handle} work ${position}`, description: "Public work", discipline: options.discipline ?? "illustration", contentLabel: "general_audience", externalUrl: null, media: assets.map((asset) => ({ assetId: asset.assetId, alternativeText: `${handle} image ${position}` })) },
     })).draftVersion;
     const workspace = await service.getWorkspace({ actorUserId: userId, pageId: initialized.pageId });
     showcaseIds.push(workspace.showcases[position]!.id);
@@ -303,6 +325,67 @@ describe("effective public catalog query", () => {
     expect(JSON.stringify(result)).not.toMatch(/held|holdReason|ownerNote/i);
     pageHoldIds.add(creator.pageId);
     expect(await query.resolvePublicCreator(handle)).toEqual({ kind: "not_found" });
+  });
+
+  test("a held image is dropped from every showcase that reuses it and is not served", async () => {
+    pageHoldIds = new Set(); showcaseHoldIds = new Set(); publishingMode = "general_audience";
+    const handle = `shared-image-${randomUUID().slice(0, 6)}`;
+    const creator = await publishCreator(handle, { showcaseAssetSlots: [[0], [0, 1]] });
+    const onlyHeldHandle = `only-held-image-${randomUUID().slice(0, 6)}`;
+    const onlyHeld = await publishCreator(onlyHeldHandle, { showcaseAssetSlots: [[0], [0]] });
+    const [held, clean] = creator.showcaseAssets;
+    const { query } = composition();
+    assetHoldIds.add(held!.assetId);
+    assetHoldIds.add(onlyHeld.showcaseAssets[0]!.assetId);
+    try {
+      expect(await query.resolvePublicCreator(handle)).toMatchObject({ kind: "visible", page: { showcases: [
+        { sourceShowcaseId: creator.showcaseIds[0], media: [] },
+        { sourceShowcaseId: creator.showcaseIds[1], media: [{ assetId: clean!.assetId }] },
+      ] } });
+      for (const variant of ["thumb", "display", "large"] as const) {
+        expect(await query.isDerivativePublic(db, held!.assetId, variant)).toBe(false);
+      }
+      expect(await query.isDerivativePublic(db, clean!.assetId, "large")).toBe(true);
+      expect(await query.resolveVisibleReportTarget(db, {
+        targetType: "showcase", targetId: creator.showcaseIds[1]!, publicationRevisionId: creator.revisionId,
+      })).toMatchObject({ mediaAssetIds: [clean!.assetId] });
+
+      expect(await query.resolvePublicCreator(onlyHeldHandle)).toMatchObject({ kind: "visible", page: { showcases: [
+        { sourceShowcaseId: onlyHeld.showcaseIds[0], media: [] },
+        { sourceShowcaseId: onlyHeld.showcaseIds[1], media: [] },
+      ] } });
+      const { items } = await query.listPublicArtworks({ discipline: null, cursor: null, limit: 24 });
+      expect(items.map((item) => item.sourceShowcaseId)).toContain(creator.showcaseIds[1]);
+      expect(items.map((item) => item.sourceShowcaseId)).not.toContain(onlyHeld.showcaseIds[1]);
+    } finally {
+      assetHoldIds.clear();
+    }
+  });
+
+  test("one held-image read per batch", async () => {
+    pageHoldIds = new Set(); showcaseHoldIds = new Set(); publishingMode = "general_audience";
+    const pageIds = [];
+    for (let index = 0; index < 3; index += 1) {
+      const creator = await publishCreator(`hold-batch-${randomUUID().slice(0, 6)}`);
+      pageIds.push(creator.pageId);
+    }
+    resetProviderCalls();
+    expect(await composition().query.readPublicPages(pageIds)).toHaveProperty("size", 3);
+    expect(providerCalls.visibilityAssets).toBe(1);
+  });
+
+  test.each(["extra_id", "proxy", "array", "throws"] as const)("a %s held-image answer hides the batch", async (mode) => {
+    pageHoldIds = new Set(); showcaseHoldIds = new Set(); publishingMode = "general_audience";
+    const handle = `asset-answer-${randomUUID().slice(0, 6)}`;
+    const creator = await publishCreator(handle);
+    assetHoldMode = mode;
+    try {
+      const { query } = composition();
+      expect(await query.resolvePublicCreator(handle)).toEqual({ kind: "not_found" });
+      expect(await query.isDerivativePublic(db, creator.showcaseAssets[0]!.assetId, "large")).toBe(false);
+    } finally {
+      assetHoldMode = "exact";
+    }
   });
 
   test("fails closed for disabled mode, stale projection, missing media, and changed media authorization", async () => {
@@ -372,7 +455,8 @@ describe("effective public catalog query", () => {
     resetProviderCalls();
     await composition().query.listSitemapCreators();
     const expectedBatches = Math.ceil(enabled.length / 48);
-    expect(providerCalls).toEqual({ identitySingle: 0, identityBatch: expectedBatches, visibilitySingle: 0, visibilityBatch: expectedBatches, mediaSingle: 0, mediaBatch: expectedBatches });
+    expect(providerCalls).toEqual({ identitySingle: 0, identityBatch: expectedBatches, visibilitySingle: 0, visibilityBatch: expectedBatches, visibilityAssets: expect.any(Number), mediaSingle: 0, mediaBatch: expectedBatches });
+    expect(providerCalls.visibilityAssets).toBeLessThanOrEqual(expectedBatches);
   });
 
   test("sitemap and structural authorization adapters share effective visibility", async () => {
