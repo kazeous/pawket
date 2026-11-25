@@ -7,6 +7,8 @@ import {
   beginIdempotentCommand,
   completeIdempotentCommand,
   creatorPages,
+  creatorPublicationMedia,
+  creatorPublicationShowcases,
   insertOutboxEvent,
   publicContentReports,
   publicContentTriageEvents,
@@ -552,8 +554,39 @@ export function createTriageService(value: FactoryInput) {
     };
   }
 
+  async function readHeldAssetIds(
+    database: PawketDatabase | PawketTransaction,
+    assetIds: readonly string[],
+  ): Promise<ReadonlySet<string>> {
+    if (!Array.isArray(assetIds)) fail("POLICY_VIOLATION");
+    const ids = new Set<string>();
+    for (const assetId of assetIds) {
+      if (!validUuid(assetId)) fail("POLICY_VIOLATION");
+      ids.add(assetId);
+      // The largest public read batch contains 48 pages with up to 50 references each.
+      if (ids.size > 2_400) fail("POLICY_VIOLATION");
+    }
+    if (ids.size === 0) return new Set();
+
+    const rows = await database.selectDistinct({ assetId: creatorPublicationMedia.assetId })
+      .from(creatorPublicationMedia)
+      .innerJoin(creatorPublicationShowcases, eq(creatorPublicationMedia.publicationShowcaseId, creatorPublicationShowcases.id))
+      .innerJoin(publicVisibilityHolds, and(
+        eq(publicVisibilityHolds.targetType, "showcase"),
+        eq(publicVisibilityHolds.targetId, creatorPublicationShowcases.sourceShowcaseId),
+        eq(publicVisibilityHolds.publicationRevisionId, creatorPublicationShowcases.revisionId),
+        isNull(publicVisibilityHolds.releasedAt),
+      ))
+      .where(inArray(creatorPublicationMedia.assetId, [...ids]));
+
+    // PostgreSQL returns lowercase UUIDs. Return the matching IDs as supplied by the caller.
+    const heldIds = new Set(rows.map((row) => row.assetId));
+    return new Set([...ids].filter((id) => heldIds.has(id.toLowerCase())));
+  }
+
   const visibilityReadPort = {
     readHolds,
+    readHeldAssetIds,
     async readHoldsBatch(database: PawketDatabase | PawketTransaction, requests: readonly Readonly<{ pageId: string; revisionId: string; showcaseIds: readonly string[] }>[]) {
       if (!Array.isArray(requests) || requests.length > 48) return new Map<string, { pageHeld: boolean; heldShowcaseIds: ReadonlySet<string> }>();
       if (requests.some((request) => !validUuid(request.pageId) || !validUuid(request.revisionId) || !Array.isArray(request.showcaseIds) || request.showcaseIds.length > 12 || request.showcaseIds.some((id: unknown) => !validUuid(id)))) return new Map();
