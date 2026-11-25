@@ -53,6 +53,8 @@ function harness(input: {
   capabilityState?: CreatorSeed["capabilityState"] | null;
   pageHeld?: boolean;
   heldShowcaseIds?: ReadonlySet<string>;
+  heldAssetIds?: ReadonlySet<string>;
+  heldAssetMode?: "extra_id" | "proxy" | "array" | "throws";
   mutateMedia?: (media: ReadyMedia, reference: MediaReference) => ReadyMedia | null;
   mutateResolvedMap?: (result: Map<string, ReadyMedia>, references: readonly MediaReference[]) => unknown;
   mutateHolds?: (snapshot: { pageHeld: boolean; heldShowcaseIds: ReadonlySet<string> }) => unknown;
@@ -66,6 +68,7 @@ function harness(input: {
   let malformedVisibility = false;
   let mediaMutationEnabled = true;
   const media = new Map<string, ReadyMedia>();
+  const heldAssetReads: string[][] = [];
   const creatorSeeds = {
     async getCreatorSeed(_database: unknown, userId: string): Promise<CreatorSeed | null> {
       const stateAtRead = capabilityState;
@@ -119,6 +122,17 @@ function harness(input: {
     async readHoldsBatch(_database: unknown, requests: readonly { pageId: string; revisionId: string; showcaseIds: readonly string[] }[]) {
       return new Map(requests.map((request) => [request.pageId, { pageHeld, heldShowcaseIds }] as const));
     },
+    async readHeldAssetIds(_database: unknown, assetIds: readonly string[]): Promise<ReadonlySet<string>> {
+      heldAssetReads.push([...assetIds]);
+      const held = new Set(assetIds.filter((id) => input.heldAssetIds?.has(id)));
+      switch (input.heldAssetMode) {
+        case "extra_id": return new Set([randomUUID()]);
+        case "proxy": return new Proxy(held, {});
+        case "array": return [...held] as unknown as ReadonlySet<string>;
+        case "throws": throw new Error("injected held-image read failure");
+        default: return held;
+      }
+    },
   };
   const serviceForMode = (publishingMode: "disabled" | "general_audience", withVisibility = true) => createCatalogService({
     db, creatorSeeds, mediaCatalog, publishingMode, commandFingerprintKey, now: () => at,
@@ -142,6 +156,7 @@ function harness(input: {
     serviceForMode,
     query,
     media,
+    heldAssetReads,
     setCapability(value: CreatorSeed["capabilityState"] | null) { capabilityState = value; },
     setIdentityVerified(value: boolean) { identityVerified = value; },
     setHolds(value: { pageHeld: boolean; heldShowcaseIds: ReadonlySet<string> }) { pageHeld = value.pageHeld; heldShowcaseIds = new Set(value.heldShowcaseIds); },
@@ -247,6 +262,29 @@ function publishCommand(page: Awaited<ReturnType<typeof preparedPage>>, suffix =
     idempotencyKey: `publish-${suffix}-${page.pageId}`,
     requestId: `request-publish-${suffix}`,
   };
+}
+
+function saveShowcase(
+  fixture: Harness,
+  page: Awaited<ReturnType<typeof preparedPage>>,
+  suffix: string,
+  position: number,
+  assetIds: readonly string[],
+  showcaseId?: string,
+) {
+  return fixture.service.upsertShowcase({
+    ...publishCommand(page, suffix),
+    showcase: {
+      id: showcaseId,
+      position,
+      title: "Showcase",
+      description: "Public work",
+      discipline: "illustration",
+      contentLabel: "general_audience",
+      externalUrl: null,
+      media: assetIds.map((assetId) => ({ assetId, alternativeText: "Finished illustration" })),
+    },
+  });
 }
 
 async function authoritativePublication(pageId: string, userId: string) {
@@ -374,6 +412,67 @@ describe("creator publication", () => {
     heldShowcaseIds.add(workspace.showcases[0]!.id);
     const before = await authoritativePublication(page.pageId, page.userId);
     await expect(testHarness.service.publish(publishCommand(page, "held-showcase"))).rejects.toMatchObject({ code: "POLICY_VIOLATION" });
+    expect(await authoritativePublication(page.pageId, page.userId)).toEqual(before);
+  });
+
+  test("publish refuses a re-created showcase that reuses a held image", async () => {
+    const heldAssetIds = new Set<string>();
+    const fixture = harness({ heldAssetIds });
+    const page = await preparedPage(fixture, "recreated-showcase");
+    const { showcases } = await fixture.service.getWorkspace({ actorUserId: page.userId, pageId: page.pageId });
+    const assetId = page.showcaseMedia.assetId;
+    await fixture.service.publish(publishCommand(page));
+    heldAssetIds.add(assetId);
+    page.version = (await fixture.service.removeShowcase({
+      ...publishCommand(page, "remove-original"), showcaseId: showcases[0]!.id,
+    })).draftVersion;
+    const reCreated = saveShowcase(fixture, page, "recreate", 0, [assetId]);
+    await expect(reCreated).resolves.toMatchObject({ draftVersion: page.version + 1 });
+    page.version = (await reCreated).draftVersion;
+    const before = await authoritativePublication(page.pageId, page.userId);
+    await expect(fixture.service.publish(publishCommand(page, "recreated"))).rejects.toMatchObject({ code: "POLICY_VIOLATION" });
+    expect(await authoritativePublication(page.pageId, page.userId)).toEqual(before);
+  });
+
+  test("publish refuses a draft whose other showcase still holds a held image", async () => {
+    const heldAssetIds = new Set<string>();
+    const fixture = harness({ heldAssetIds });
+    const page = await preparedPage(fixture, "shared-held-image");
+    const assetId = page.showcaseMedia.assetId;
+    const clean = readyMedia(page.userId, "showcase");
+    fixture.media.set(clean.assetId, clean);
+    page.version = (await saveShowcase(fixture, page, "shared", 1, [assetId, clean.assetId])).draftVersion;
+    const { showcases } = await fixture.service.getWorkspace({ actorUserId: page.userId, pageId: page.pageId });
+    heldAssetIds.add(assetId);
+    page.version = (await fixture.service.removeShowcase({
+      ...publishCommand(page, "remove-original"), showcaseId: showcases[0]!.id,
+    })).draftVersion;
+    await expect(fixture.service.publish(publishCommand(page, "shared-held"))).rejects.toMatchObject({ code: "POLICY_VIOLATION" });
+    page.version = (await saveShowcase(fixture, page, "clean-shared", 1, [clean.assetId], showcases[1]!.id)).draftVersion;
+    await expect(fixture.service.publish(publishCommand(page, "shared-clean"))).resolves.toMatchObject({ pageId: page.pageId });
+  });
+
+  test("publish asks once with the draft's deduplicated showcase image ids", async () => {
+    const fixture = harness();
+    const page = await preparedPage(fixture, "dedup-held-images");
+    const assetId = page.showcaseMedia.assetId;
+    const clean = readyMedia(page.userId, "showcase");
+    fixture.media.set(clean.assetId, clean);
+    page.version = (await saveShowcase(fixture, page, "shared", 1, [assetId, clean.assetId])).draftVersion;
+    await fixture.service.publish(publishCommand(page));
+    expect(fixture.heldAssetReads.map((ids) => [...ids].sort())).toEqual([[assetId, clean.assetId].sort()]);
+  });
+
+  test.each(["extra_id", "proxy", "array", "throws"] as const)("publish fails closed when the held-image answer is %s", async (heldAssetMode) => {
+    const fixture = harness({ heldAssetMode });
+    const page = await preparedPage(fixture, `held-answer-${heldAssetMode.replace("_", "-")}`);
+    const before = await authoritativePublication(page.pageId, page.userId);
+    const publish = fixture.service.publish(publishCommand(page));
+    if (heldAssetMode === "throws") {
+      await expect(publish).rejects.toThrow();
+    } else {
+      await expect(publish).rejects.toMatchObject({ code: "POLICY_VIOLATION" });
+    }
     expect(await authoritativePublication(page.pageId, page.userId)).toEqual(before);
   });
 

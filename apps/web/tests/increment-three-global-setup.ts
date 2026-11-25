@@ -129,6 +129,7 @@ async function seedFeedArtist(db: PawketDatabase, now: Date) {
       async readHoldsBatch(_database, requests) {
         return new Map(requests.map(({ pageId }) => [pageId, { pageHeld: false, heldShowcaseIds: new Set<string>() }]));
       },
+      async readHeldAssetIds() { return new Set<string>(); },
     },
     idFactory() {
       const id = nextShowcaseId ?? randomUUID();
@@ -207,7 +208,11 @@ export async function resetIncrementThreeState() {
     const storage = createS3ObjectStorage({ ...storageFixture, now: () => now });
     const mediaIds = ["15000000-0000-4000-8000-000000000009", seededAvatarAssetId];
     const mediaService = createPublicMediaService({ db, storage, creator: { async getCreatorCapability(_database, userId) { return userId === creatorUserId ? { userId, state: "active" as const } : null; } }, catalog: createCatalogMediaOwnershipPort(), publishingMode: "general_audience", commandFingerprintKey: new Uint8Array(32).fill(2), now: () => now, idFactory: () => mediaIds.shift()! });
-    const service = createCatalogService({ db, creatorSeeds: seedPort, mediaCatalog: mediaService, visibility: { async readHolds() { return { pageHeld: false, heldShowcaseIds: new Set<string>() }; }, async readHoldsBatch(_database, requests) { return new Map(requests.map((request) => [request.pageId, { pageHeld: false, heldShowcaseIds: new Set<string>() }])); } }, publishingMode: "general_audience", commandFingerprintKey: new Uint8Array(32).fill(2), now: () => now });
+    const service = createCatalogService({ db, creatorSeeds: seedPort, mediaCatalog: mediaService, visibility: {
+      async readHolds() { return { pageHeld: false, heldShowcaseIds: new Set<string>() }; },
+      async readHoldsBatch(_database, requests) { return new Map(requests.map((request) => [request.pageId, { pageHeld: false, heldShowcaseIds: new Set<string>() }])); },
+      async readHeldAssetIds() { return new Set<string>(); },
+    }, publishingMode: "general_audience", commandFingerprintKey: new Uint8Array(32).fill(2), now: () => now });
     const actor = { userId: creatorUserId, sessionId: "task15-creator-session", primaryAuthenticatedAt: now };
     let workspace = existingPage ? await service.getWorkspace({ actorUserId: creatorUserId, pageId: existingPage.id }) : await service.initialize({ userId: creatorUserId, requestId: "task15-initialize" });
     let version = workspace.draftVersion;

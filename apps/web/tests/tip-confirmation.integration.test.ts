@@ -42,6 +42,7 @@ function service(overrides: Partial<Parameters<typeof createCreatorTipSettingsSe
     visibility: {
       async readHolds(_db, pageId) { return { pageHeld: heldPages.has(pageId), heldShowcaseIds: new Set<string>() }; },
       async readHoldsBatch(_db, requests) { return new Map(requests.map((r) => [r.pageId, { pageHeld: heldPages.has(r.pageId), heldShowcaseIds: new Set<string>() }])); },
+      async readHeldAssetIds() { return new Set<string>(); },
     },
     mediaCatalog: {
       async resolveReadyAssets() { return new Map(); },

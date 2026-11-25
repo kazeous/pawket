@@ -79,6 +79,7 @@ const publicCatalog = createPublicCatalogQuery({
     async readHoldsBatch(_database, requests) {
       return new Map(requests.map((request) => [request.pageId, { pageHeld: false, heldShowcaseIds: new Set<string>() }] as const));
     },
+    async readHeldAssetIds() { return new Set<string>(); },
   },
 });
 

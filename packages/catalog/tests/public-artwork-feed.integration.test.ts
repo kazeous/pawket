@@ -83,6 +83,7 @@ const visibility = {
     visibilityBatches += 1;
     return new Map(requests.map(({ pageId, showcaseIds }) => [pageId, holds(pageId, showcaseIds)] as const));
   },
+  async readHeldAssetIds() { return new Set<string>(); },
 };
 
 function composition(publishingMode: "disabled" | "general_audience" = "general_audience") {

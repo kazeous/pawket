@@ -69,3 +69,13 @@ export function readExactNativeStringSet(value: unknown): Set<string> | null {
     return null;
   }
 }
+
+export function readHeldAssetSet(value: unknown, requestedIds: readonly string[]): ReadonlySet<string> | null {
+  const heldIds = readExactNativeStringSet(value);
+  if (!heldIds) return null;
+  const requested = new Set(requestedIds);
+  for (const id of heldIds) {
+    if (!requested.has(id)) return null;
+  }
+  return heldIds;
+}

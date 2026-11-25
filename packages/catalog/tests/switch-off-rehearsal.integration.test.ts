@@ -50,6 +50,7 @@ const visibility = {
   async readHoldsBatch(_database: unknown, requests: readonly { pageId: string }[]) {
     return new Map(requests.map((request) => [request.pageId, { pageHeld: false, heldShowcaseIds: new Set<string>() }] as const));
   },
+  async readHeldAssetIds() { return new Set<string>(); },
 };
 function composition(publishingMode: "disabled" | "general_audience") {
   const common = { db, creatorSeeds, mediaCatalog, visibility, publishingMode } as const;

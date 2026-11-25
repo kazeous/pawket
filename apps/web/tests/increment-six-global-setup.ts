@@ -42,7 +42,11 @@ export default async function setup() {
       }
     });
     const visibility = createPublicCatalogQuery({ db, publishingMode: "general_audience", creatorSeeds: createIdentityCreatorSeedPort(),
-      visibility: { async readHolds() { return { pageHeld: false, heldShowcaseIds: new Set<string>() }; }, async readHoldsBatch(_db, requests) { return new Map(requests.map((r) => [r.pageId, { pageHeld: false, heldShowcaseIds: new Set<string>() }])); } },
+      visibility: {
+        async readHolds() { return { pageHeld: false, heldShowcaseIds: new Set<string>() }; },
+        async readHoldsBatch(_db, requests) { return new Map(requests.map((r) => [r.pageId, { pageHeld: false, heldShowcaseIds: new Set<string>() }])); },
+        async readHeldAssetIds() { return new Set<string>(); },
+      },
       mediaCatalog: { async resolveReadyAssets() { return new Map(); }, async resolveReadyAssetsBatch(_db, requests) { return new Map(requests.map((r) => [r.ownerUserId, new Map()])); } } });
     const catalog = createCommissionPackageService({ db, applicationRevision: "synthetic-increment-six-browser", lookupHmacKey: key,
       intakeMode: "enabled", paymentsMode: "manual_only", publishingMode: "general_audience", policy: createCommissionPolicyReadPort({ environment: "test" }),

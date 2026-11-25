@@ -9,7 +9,7 @@ import {
 import { CONTENT_POLICY_VERSION, DISCIPLINES, TAXONOMY_VERSION, type Discipline } from "./catalog-policy.js";
 import type { IdentityCreatorSeedPort, MediaCatalogPort, MediaReference, ReadyMedia, VisibilityReadPort } from "./catalog-ports.js";
 import { decodeTimeCursor, encodeTimeCursor, isUuid } from "./keyset-cursor.js";
-import { readCreatorSeed, readExactNativeMap, readExactNativeStringSet, readExactOwnRecord } from "./runtime-boundary.js";
+import { readCreatorSeed, readExactNativeMap, readExactNativeStringSet, readExactOwnRecord, readHeldAssetSet } from "./runtime-boundary.js";
 
 export type PublicDerivative = Readonly<{ derivativeId: string; width: number; height: number }>;
 export type PublicCreatorMedia = Readonly<{ assetId: string; thumbDerivativeId: string; displayDerivativeId: string; largeDerivativeId: string; alternativeText: string; dimensions: Readonly<Record<"thumb" | "display" | "large", Readonly<{ width: number; height: number }>>> }>;
@@ -186,13 +186,21 @@ export function createPublicCatalogQuery(input: Input) {
         const heldShowcaseIds = readExactNativeStringSet(holds.heldShowcaseIds);
         if (!heldShowcaseIds || [...heldShowcaseIds].some((id) => !request.showcaseIds.includes(id))) return [];
         if (holds.pageHeld) return [];
-        return [{ ...context, heldShowcaseIds }];
+        const visibleShowcases = context.revisionShowcases.filter((showcase) => !heldShowcaseIds.has(showcase.sourceShowcaseId));
+        return [{ ...context, visibleShowcases }];
       });
+      const visibleShowcaseRowIds = new Set(heldChecked.flatMap((context) => context.visibleShowcases.map((showcase) => showcase.id)));
+      const assetIds = unique(mediaRows.filter((item) => visibleShowcaseRowIds.has(item.publicationShowcaseId)).map((item) => item.assetId));
+      const heldAssetIds = assetIds.length === 0
+        ? new Set<string>()
+        : readHeldAssetSet(await input.visibility.readHeldAssetIds(database, assetIds), assetIds);
+      if (!heldAssetIds) return result;
+
       const mediaContexts = heldChecked.flatMap((context) => {
-        const visibleShowcases = context.revisionShowcases.filter((showcase) => !context.heldShowcaseIds.has(showcase.sourceShowcaseId));
+        const { visibleShowcases } = context;
         if (visibleShowcases.some((showcase) => !isDiscipline(showcase.discipline) || showcase.contentLabel !== "general_audience")) return [];
         const visibleIds = new Set(visibleShowcases.map((showcase) => showcase.id));
-        const visibleMedia = mediaRows.filter((item) => visibleIds.has(item.publicationShowcaseId));
+        const visibleMedia = mediaRows.filter((item) => visibleIds.has(item.publicationShowcaseId) && !heldAssetIds.has(item.assetId));
         const references: MediaReference[] = [];
         if (context.revision.avatarAssetId) references.push({ assetId: context.revision.avatarAssetId, purpose: "avatar", altText: null });
         if (context.revision.coverAssetId) references.push({ assetId: context.revision.coverAssetId, purpose: "cover", altText: null });
