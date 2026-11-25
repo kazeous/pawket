@@ -59,7 +59,7 @@ describe("commission file controls", () => {
     expect(() => parseServerEnv({ ...base, COMMISSION_FILES_CLAMD_HOST: "tcp://clamd" })).toThrow("COMMISSION_FILES_CLAMD_HOST");
     expect(parseServerEnv({ ...base, COMMISSION_FILES_CLAMD_HOST: "clamd" })).toMatchObject({ COMMISSION_FILES_CLAMD_HOST: "clamd" });
   });
-  test("delivery surfaces keep files disabled and retention report-only", () => {
+  test("local example and CI keep files disabled, deployed services enable them, retention stays report-only", () => {
     const root = new URL("../../../", import.meta.url);
     const read = (path: string) => readFileSync(new URL(path, root), "utf8");
     expect(read(".env.example")).toContain("COMMISSION_FILES_MODE=disabled");
@@ -68,7 +68,8 @@ describe("commission file controls", () => {
     expect(read(".env.example")).toContain("COMMISSION_FILE_RETENTION_MODE=report_only");
     expect(read(".github/workflows/verify.yml")).toContain("COMMISSION_FILES_MODE: disabled");
     expect(read(".github/workflows/verify.yml").includes("COMMISSION_FULFILLMENT_MODE: disabled")).toBe(true);
-    expect(read("compose.prod.yaml").match(/^      COMMISSION_FILES_MODE: disabled$/gmu)).toHaveLength(2);
+    // Full switch-on (owner decision 2026-11-21): files enabled in web and worker; example and CI stay disabled.
+    expect(read("compose.prod.yaml").match(/^      COMMISSION_FILES_MODE: enabled$/gmu)).toHaveLength(2);
     expect(read("compose.prod.yaml").match(/^      COMMISSION_FILE_RETENTION_MODE: report_only$/gmu)).toHaveLength(2);
   });
 });

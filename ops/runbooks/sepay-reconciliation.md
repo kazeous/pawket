@@ -2,12 +2,17 @@
 
 ## Disabled release and contract gates
 
-Deploy with `TIP_PAYMENTS_MODE=disabled` and `SEPAY_INGRESS_MODE=disabled`.
-The production adapter remains `contract_pending`: no environment switch can
+Before the full switch-on, production deployed with `TIP_PAYMENTS_MODE=disabled`
+and `SEPAY_INGRESS_MODE=disabled`. From the full switch-on (owner decision
+2026-11-21, `ops/runbooks/go-live.md`) it runs `TIP_PAYMENTS_MODE` and
+`COMMISSION_PAYMENTS_MODE` at `sepay_optional` and `SEPAY_INGRESS_MODE=enabled`
+with `SEPAY_ENVIRONMENT=live`. That changes no provider gate:
+the production adapter remains `contract_pending`, so no creator can connect, and
+without a connection no SePay event can confirm a payment. No environment switch can
 assert the missing SePay OAuth app, PKCE, stable tenant/account/event identity,
 bank/VA/time/reference or remote revocation proofs. Synthetic tests are not
-provider acceptance. Do not register an app, obtain credentials, add scopes,
-enable production ingestion or perform real transfers under this runbook alone.
+provider acceptance. Do not register an app, obtain credentials, add scopes
+or perform real transfers under this runbook alone.
 
 Platform client credentials belong in server-only settings. Creator OAuth grants
 and webhook secrets belong in encrypted, versioned database records. The only

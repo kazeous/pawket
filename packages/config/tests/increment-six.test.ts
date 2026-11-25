@@ -52,12 +52,13 @@ describe("commission operational controls", () => {
     const parsed = parseServerEnv({ ...base, COMMISSION_MINIMUM_VND: "1", COMMISSION_PAYMENT_TTL_SECONDS: "999999", COMMISSION_RETENTION_MODE: "enforce" });
     expect(parsed).not.toHaveProperty("COMMISSION_MINIMUM_VND"); expect(parsed).not.toHaveProperty("COMMISSION_PAYMENT_TTL_SECONDS"); expect(parsed).not.toHaveProperty("COMMISSION_RETENTION_MODE");
   });
-  test("delivery surfaces keep both controls disabled", () => {
+  test("local example and CI keep both controls disabled and deployed services switch them on", () => {
     const root = new URL("../../../", import.meta.url);
-    for (const key of ["COMMISSION_INTAKE_MODE", "COMMISSION_PAYMENTS_MODE"]) {
+    // Full switch-on (owner decision 2026-11-21): intake enabled and payments sepay_optional in web and worker.
+    for (const [key, deployed] of [["COMMISSION_INTAKE_MODE", "enabled"], ["COMMISSION_PAYMENTS_MODE", "sepay_optional"]] as const) {
       expect(readFileSync(new URL(".env.example", root), "utf8")).toContain(`${key}=disabled`);
       expect(readFileSync(new URL(".github/workflows/verify.yml", root), "utf8")).toContain(`${key}: disabled`);
-      expect(readFileSync(new URL("compose.prod.yaml", root), "utf8").match(new RegExp(`^      ${key}: disabled$`, "gm"))).toHaveLength(2);
+      expect(readFileSync(new URL("compose.prod.yaml", root), "utf8").match(new RegExp(`^      ${key}: ${deployed}$`, "gm"))).toHaveLength(2);
     }
   });
 });
