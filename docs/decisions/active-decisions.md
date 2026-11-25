@@ -328,7 +328,8 @@ next to VGen, Pipipen and Draw Market, the three reference sites the owner named
 - D3 Split into increments in this order: I11 new look, art-first public pages and browse; I12 bookmarks and follow; I13 reviews
   and sold counts. General chat stays out unless "no general direct messaging" is reversed by a new owner decision.
 - D4 I11 is built before the wave 1 switch-on; I12 and I13 after go-live. Wave 1 moves back by the time I11 takes. Since
-  2026-11-21 this applies to the single full switch-on (see "Full switch-on before the rest of Increment 10").
+  2026-11-21 this applies to the single full switch-on (see "Full switch-on before the rest of Increment 10"). Met: I11 was
+  closed on 2026-11-25 with R1, R2 and R3 live.
 - D5 Tone A, "Đêm studio": dark surfaces, amber accent, on every screen. The site does not follow the OS colour scheme.
 - D6 Creator page uses the profile-column layout (profile, tip action and commission list pinned beside the artwork).
 - D7 Home is artworks and artists at wave 1 and gains a commission grid when commission intake is enabled; the package page is

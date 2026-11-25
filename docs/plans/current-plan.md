@@ -87,7 +87,7 @@ retention still `report_only`. It follows I11 R3 and the CAT-1 fix; backups and 
 it, and policies are published after it. The remaining Stage A owner steps, Stage B and the Stage C audit come after the
 switch-on. The settings presence check and the `config-check` dry run still gate the deploy.
 
-### Increment 11 — artist-platform redesign (spec and R1 plan approved 2026-11-14; R1 merged as PR #59 and deployed 2026-11-19; R2 merged as PR #60 and deployed 2026-11-19)
+### Increment 11 — artist-platform redesign (done 2026-11-25: R1 PR #59, R2 PR #60 and R3 PR #63 merged and live)
 
 Spec: `2026-11-14-increment-11-artist-platform-redesign-design.md` (owner decisions D1–D8, recorded in
 `../decisions/active-decisions.md`). By owner decision D4 it is built **before** the wave 1 switch-on, so wave 1 (I10 Stage A,
@@ -322,6 +322,6 @@ the real suites, not against a handoff's claims.
 - `2026-11-14-increment-11-r1-retheme-plan.md`: I11 R1 plan (5 tasks: tokens, font, legacy rules, QR plate, snapshots and verification), owner-approved 2026-11-14; built 2026-11-19, merged as PR #59 (`ac0a2b9`).
 - `2026-11-21-pawket-merchant-model-design.md`: approved spec for Increments 14 (creator identity) and 15 (Pawket as merchant), M1–M9, owner-approved 2026-11-21.
 - `2026-11-21-increment-14-creator-identity-plan.md`: Increment 14 plan (10 tasks, plan calls P1–P9), approved by the owner 2026-11-21.
-- `2026-11-19-increment-11-r2-public-pages-plan.md`: I11 R2 plan (7 tasks: artwork feed query and index, home and directory read models, shared public UI and header, home/feed/directory pages, creator and artwork pages with the shared preview, browser tests, verification), approved by the owner 2026-11-19.
-- `2026-11-20-increment-11-r3-packages-plan.md`: I11 R3 plan (6 tasks: cross-creator package listing and batch page reader, package card and Commission header link, `/packages` with the home and creator-page commission surfaces, two-column package page, browser tests, verification), approved by the owner 2026-11-20.
+- `2026-11-19-increment-11-r2-public-pages-plan.md`: I11 R2 plan (7 tasks: artwork feed query and index, home and directory read models, shared public UI and header, home/feed/directory pages, creator and artwork pages with the shared preview, browser tests, verification), approved by the owner 2026-11-19; merged as PR #60 (`8d0fc02`).
+- `2026-11-20-increment-11-r3-packages-plan.md`: I11 R3 plan (6 tasks: cross-creator package listing and batch page reader, package card and Commission header link, `/packages` with the home and creator-page commission surfaces, two-column package page, browser tests, verification), approved by the owner 2026-11-20; merged as PR #63 (`e08ae95`).
 - `2026-11-24-cat-1-showcase-hold-fix-plan.md`: audit CAT-1 fix plan (3 tasks: held-image read in trust, publish refusal and public filtering in catalog with an end-to-end regression, verification; owner calls C1–C4), approved by the owner as written 2026-11-24; merged as PR #65 (`1889d8a`) and live in production 2026-11-25.
