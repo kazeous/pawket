@@ -25,7 +25,7 @@ export const INCREMENT_THREE_FAILURE_CODES = Object.freeze([
   "acceptance_packet_missing",
   "alert_runbook_missing",
   "compose_media_retention_not_report_only",
-  "compose_publishing_not_disabled",
+  "compose_publishing_mode_invalid",
   "config_media_retention_default_not_report_only",
   "config_publishing_default_not_disabled",
   "content_policy_not_accepted",
@@ -109,6 +109,15 @@ function extractValues(source, name) {
   return [...source.matchAll(expression)].map((match) => match[1].replace(/^["']|["']$/gu, ""));
 }
 
+// Web and worker must both be present and agree; the full switch-on moves them together from disabled to general_audience.
+export function composePublishingModesValid(modes) {
+  return (
+    modes.length === 2 &&
+    modes[0] === modes[1] &&
+    (modes[0] === "disabled" || modes[0] === "general_audience")
+  );
+}
+
 async function verifyStaticRepositoryContracts(failures) {
   const [alerts, compose, config] = await Promise.all([
     readText("ops/alerts/pawket.rules.yml"),
@@ -153,11 +162,8 @@ async function verifyStaticRepositoryContracts(failures) {
 
   const composePublishingModes = extractValues(compose, "CREATOR_PUBLISHING_MODE");
   const composeMediaRetentionModes = extractValues(compose, "PUBLIC_MEDIA_RETENTION_MODE");
-  if (
-    composePublishingModes.length !== 2 ||
-    composePublishingModes.some((value) => value !== "disabled")
-  ) {
-    addFailure(failures, "compose_publishing_not_disabled");
+  if (!composePublishingModesValid(composePublishingModes)) {
+    addFailure(failures, "compose_publishing_mode_invalid");
   }
   if (
     composeMediaRetentionModes.length !== 2 ||

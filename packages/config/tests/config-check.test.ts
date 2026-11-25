@@ -72,6 +72,32 @@ const productionEnvironment: Record<string, string> = {
   TRUST_ENFORCEMENT_MODE: "enabled",
 };
 
+// Full switch-on (owner decision 2026-11-21): every product switch in one deploy, identity and retention unchanged.
+const fullSwitchOnValues = {
+  CREATOR_PUBLISHING_MODE: "general_audience",
+  TIP_PAYMENTS_MODE: "sepay_optional",
+  COMMISSION_INTAKE_MODE: "enabled",
+  COMMISSION_PAYMENTS_MODE: "sepay_optional",
+  COMMISSION_FILES_MODE: "enabled",
+  COMMISSION_FULFILLMENT_MODE: "enabled",
+  COMMISSION_RESOLUTION_MODE: "enabled",
+  TRUST_ENFORCEMENT_MODE: "enabled",
+  SEPAY_INGRESS_MODE: "enabled",
+};
+const fullSwitchOnModes = Object.keys(fullSwitchOnValues);
+const fullSwitchOnSettings: Record<string, string> = {
+  SEPAY_ENVIRONMENT: "live",
+  COMMISSION_RECENT_AUTH_SECONDS: "900",
+  COMMISSION_TOTP_AUTH_SECONDS: "300",
+  COMMISSION_FILES_S3_ENDPOINT: "https://files.storage.example",
+  COMMISSION_FILES_S3_REGION: "ap-singapore-1",
+  COMMISSION_FILES_S3_ACCESS_KEY_ID: "SYNTHETICFILESACCESSKEY",
+  COMMISSION_FILES_S3_SECRET_ACCESS_KEY: "synthetic-files-secret-key-6613",
+  COMMISSION_FILES_QUARANTINE_BUCKET: "pawket-files-quarantine",
+  COMMISSION_FILES_CLEAN_BUCKET: "pawket-files-clean",
+  COMMISSION_FILES_CLAMD_HOST: "clamd",
+};
+
 function check(args: string[], environment: Record<string, string | undefined>) {
   const out: string[] = [];
   const err: string[] = [];
@@ -105,6 +131,53 @@ describe("config check", () => {
     };
     for (const service of ["web", "worker"]) {
       expect(check([`--service=${service}`], environment), service).toMatchObject({ code: 0, out: ["ok"], err: [] });
+    }
+  });
+
+  test("prints ok on web and worker for the full switch-on modes read from compose", () => {
+    // Catches a switch PR whose combined mode values the services would refuse at start (an outage, not a failed deploy).
+    const compose = readFileSync(new URL("../../../compose.prod.yaml", import.meta.url), "utf8").replace(/\r\n/gu, "\n");
+    for (const service of ["web", "worker"]) {
+      const block = compose.split(/^  (?=[a-z][a-z0-9-]*:$)/mu).find((candidate) => candidate.startsWith(`${service}:\n`))!;
+      const modes = Object.fromEntries(fullSwitchOnModes.map((key) => [key, block.match(new RegExp(`^      ${key}: ([a-z_]+)$`, "mu"))?.[1]]));
+      expect(modes, service).toEqual(fullSwitchOnValues);
+      const environment = { ...productionEnvironment, ...fullSwitchOnSettings, ...modes, CREATOR_IDENTITY_MODE: "disabled" };
+      const result = check([`--service=${service}`], environment);
+      expect(result, service).toMatchObject({ code: 0, out: ["ok"], err: [] });
+      expectNoValues(result.printed, environment);
+    }
+  });
+
+  test("walks the full switch-on dry run: each refusal names a setting, and fixing them in turn ends in ok", () => {
+    // Catches the dry run passing on the presence check alone: the 3600-second commission step-up defaults exceed shorter
+    // identity step-up lifetimes, files mode needs the whole storage set, SePay ingress an explicit environment. Refusals come
+    // one settings area at a time, as the go-live runbook says, so this fixes what each round names and runs again.
+    const filesSettings = Object.keys(fullSwitchOnSettings).filter((key) => key.startsWith("COMMISSION_FILES_"));
+    const fixes: Record<string, string[]> = {
+      SEPAY_INGRESS_MODE: ["SEPAY_ENVIRONMENT"],
+      COMMISSION_RECENT_AUTH_SECONDS: ["COMMISSION_RECENT_AUTH_SECONDS"],
+      COMMISSION_TOTP_AUTH_SECONDS: ["COMMISSION_TOTP_AUTH_SECONDS"],
+    };
+    for (const service of ["web", "worker"]) {
+      const environment: Record<string, string | undefined> = { ...productionEnvironment, ...fullSwitchOnValues, CREATOR_IDENTITY_MODE: "disabled" };
+      const refused = new Set<string>();
+      for (let round = 0; round < 6; round += 1) {
+        const result = check([`--service=${service}`], environment);
+        if (result.code === 0) break;
+        expect(result, `${service} round ${round}`).toMatchObject({ code: 1, out: [] });
+        expectNoValues(result.printed, environment);
+        for (const line of result.err) {
+          const field = line.split(" ")[0]!;
+          const keys = field.startsWith("COMMISSION_FILES_") ? filesSettings : fixes[field] ?? [];
+          expect(keys, `${service}: no known fix for "${line}"`).not.toEqual([]);
+          refused.add(field);
+          for (const key of keys) environment[key] = fullSwitchOnSettings[key];
+        }
+      }
+      expect(check([`--service=${service}`], environment), service).toMatchObject({ code: 0, out: ["ok"], err: [] });
+      expect([...refused], service).toEqual(expect.arrayContaining([
+        "SEPAY_INGRESS_MODE", "COMMISSION_RECENT_AUTH_SECONDS", "COMMISSION_TOTP_AUTH_SECONDS", "COMMISSION_FILES_S3_ENDPOINT",
+      ]));
     }
   });
 

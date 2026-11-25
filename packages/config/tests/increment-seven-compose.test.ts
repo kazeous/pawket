@@ -37,12 +37,13 @@ describe("production compose for commission files", () => {
     expect(service("web")).not.toContain("clamd");
     expect(service("worker").match(/depends_on:[\s\S]*$/u)?.[0] ?? "").not.toContain("clamd:");
   });
-  test("gives web no scanner settings and keeps every switch off", () => {
+  test("gives web no scanner settings, runs files and fulfilment together, keeps retention report-only", () => {
     expect(service("web")).not.toContain("COMMISSION_FILES_CLAMD_HOST");
     expect(service("worker")).toContain("COMMISSION_FILES_CLAMD_HOST: clamd");
+    // Full switch-on (owner decision 2026-11-21); fulfilment requires files, so both move together.
     for (const name of ["web", "worker"]) {
-      expect(service(name)).toContain("COMMISSION_FILES_MODE: disabled");
-      expect(/^      COMMISSION_FULFILLMENT_MODE: disabled$/mu.test(service(name))).toBe(true);
+      expect(/^      COMMISSION_FILES_MODE: enabled$/mu.test(service(name))).toBe(true);
+      expect(/^      COMMISSION_FULFILLMENT_MODE: enabled$/mu.test(service(name))).toBe(true);
       expect(service(name)).toContain("COMMISSION_FILE_RETENTION_MODE: report_only");
     }
   });

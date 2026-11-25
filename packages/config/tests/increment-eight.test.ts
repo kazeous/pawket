@@ -68,13 +68,14 @@ describe("trust enforcement controls", () => {
       COMMISSION_RESOLUTION_MODE: "disabled", TRUST_ENFORCEMENT_MODE: "enabled",
     });
   });
-  test("delivery surfaces keep enforcement disabled", () => {
+  test("local example stays disabled and deployed services enforce", () => {
     const root = new URL("../../../", import.meta.url);
     expect(readFileSync(new URL(".env.example", root), "utf8")).toContain("TRUST_ENFORCEMENT_MODE=disabled");
     const compose = readFileSync(new URL("compose.prod.yaml", root), "utf8");
     for (const name of ["web", "worker"]) {
       const service = compose.split(`\n  ${name}:`)[1]!.split(/\n  [a-z][a-z-]*:/u)[0]!;
-      expect(service).toMatch(/^      TRUST_ENFORCEMENT_MODE: disabled$/mu);
+      // Full switch-on (owner decision 2026-11-21): the deployed services enforce; .env.example stays disabled.
+      expect(service).toMatch(/^      TRUST_ENFORCEMENT_MODE: enabled$/mu);
     }
   });
 });
