@@ -2,7 +2,7 @@
 
 ## Switch and deadlines
 
-`TRUST_ENFORCEMENT_MODE` defaults to `disabled` in web and worker. Enabling commerce or enforcement requires recorded owner approval. Keep both services on the same approved value and revision.
+`TRUST_ENFORCEMENT_MODE` defaults to `disabled` in web and worker; production runs `enabled` from the full switch-on (`ops/runbooks/go-live.md`). Enabling commerce or enforcement requires recorded owner approval. Keep both services on the same approved value and revision.
 
 The switch gates new private reports, content hides/restores, owner penalties, appeals and enforcement command checks. Increment 3 page/showcase reporting and triage remain available regardless of this switch. Disabling enforcement does not erase recorded penalties or undo existing identity standing.
 

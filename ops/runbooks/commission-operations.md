@@ -6,7 +6,9 @@ access and commission refund alerts, follow [Commission resolution](commission-r
 ## Release and activation
 
 Ship with `COMMISSION_INTAKE_MODE=disabled` and `COMMISSION_PAYMENTS_MODE=disabled`
-on every web and worker instance. Apply additive migrations 0029 and 0030 before
+on every web and worker instance. (This is the original Increment 6 release; from
+the full switch-on production runs intake `enabled` and payments `sepay_optional`,
+see `ops/runbooks/go-live.md`.) Apply additive migrations 0029 and 0030 before
 starting this revision. Verify embedded web/worker/migration SHA, readiness,
 outbox dispatch and legacy tip flows. Synthetic policy fixtures must never
 authorize a production order; the bootstrap policy is technical only.
@@ -43,7 +45,9 @@ Money goes directly to the creator; no platform wallet or escrow.
 
 Ship with `COMMISSION_FULFILLMENT_MODE=disabled`, `COMMISSION_FILES_MODE=disabled`
 and `COMMISSION_FILE_RETENTION_MODE=report_only` on every web and worker instance.
-Apply additive migrations 0041–0044 before starting the Stage B revision: order
+(This is the original Stage B release; from the full switch-on production runs files,
+fulfilment and resolution `enabled`, retention still `report_only`, see
+`ops/runbooks/go-live.md`.) Apply additive migrations 0041–0044 before starting the Stage B revision: order
 fulfilment and pauses, threads and file contexts, copy-intent closure, then quota
 release for closed copy intents. Follow the worker-first deployment order above;
 every active worker must understand the new states and outbox events before web

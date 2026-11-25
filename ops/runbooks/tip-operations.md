@@ -1,8 +1,9 @@
 # Tip expiry and notification operations
 
-Default: `TIP_PAYMENTS_MODE=disabled`. Publishing and retention keep their own
-disabled/report-only gates. This runbook does not authorize activation, real
-transfers, bank reconciliation or a production mutation.
+Default: `TIP_PAYMENTS_MODE=disabled`; production runs `sepay_optional` from the
+full switch-on (`ops/runbooks/go-live.md`). Retention keeps its report-only gate.
+This runbook does not authorize activation, real transfers, bank reconciliation
+or a production mutation.
 
 ## Owner-managed amount policy
 
