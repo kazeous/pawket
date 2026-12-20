@@ -380,6 +380,7 @@ export function getPlatformRuntime(): WebPlatformRuntime {
 
   const handlers = createOidcAccountHttpHandlers({
     baseURL: env.APP_BASE_URL,
+    issuer: oidcConfig.issuer,
     accountPortalUrl: oidcConfig.accountPortalUrl,
     authenticate,
     getMe: (userId) => getIdentityUserSummary(database.db, userId),

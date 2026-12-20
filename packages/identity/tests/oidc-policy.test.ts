@@ -99,3 +99,31 @@ describe("OIDC application assurance policy", () => {
     expect(oidcLeaseDeadline(now, new Date(now.getTime() + 50_000))).toEqual(new Date(now.getTime() + 50_000));
   });
 });
+
+describe("AstralythID production assurance", () => {
+  const production = { issuer: "https://account.astralyth.org", providerRevision: "3", now };
+  const makeProof = (method: "social" | "passkey", mfa: boolean) => {
+    const { pawket_assurance: unused, ...legacyClaims } = claims();
+    return {
+      ...legacyClaims, iss: production.issuer,
+      amr: mfa ? ["swk", "mfa"] : ["fed"],
+      acr: mfa ? "urn:astralyth:acr:mfa" : "urn:astralyth:acr:primary",
+      astralyth_assurance: { version: 1, policy: "3", primary_at: seconds, primary_method: method,
+        mfa_enrolled: mfa, mfa_at: mfa ? seconds : null },
+    };
+  };
+  test("accepts primary social sign-in and a passkey with fresh MFA", () => {
+    const social = normalizeOidcEvidence(makeProof("social", false), production);
+    expect(social).toMatchObject({ primaryMethod: "social", mfaAt: null });
+    const passkey = normalizeOidcEvidence(makeProof("passkey", true), production);
+    expect(passkey.primaryMethod).toBe("passkey");
+    assertOidcStepUp(passkey, { expectedSubject: passkey.subject, now, requestedAt: now, owner: true });
+  });
+  test("requires policy 3 and consistent primary and MFA claims from the production issuer", () => {
+    const evidence = makeProof("passkey", true);
+    expect(() => normalizeOidcEvidence({ ...evidence, acr: "urn:astralyth:acr:primary" }, production)).toThrow("invalid_response");
+    expect(() => normalizeOidcEvidence({ ...evidence, astralyth_assurance: { ...evidence.astralyth_assurance, policy: "2" } }, production)).toThrow("invalid_response");
+    expect(() => normalizeOidcEvidence(makeProof("passkey", false), production)).toThrow("invalid_response");
+    expect(() => normalizeOidcEvidence({ ...claims(), iss: production.issuer }, production)).toThrow("invalid_response");
+  });
+});

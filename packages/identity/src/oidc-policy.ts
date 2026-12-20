@@ -1,5 +1,14 @@
 import { canonicalizeEmailAddress } from "./email-address.js";
 
+export const ASTRALYTH_ID_ISSUER = "https://account.astralyth.org";
+export const ASTRALYTH_ASSURANCE_POLICY = "3";
+export const ASTRALYTH_MFA_ACR = "urn:astralyth:acr:mfa";
+const ASTRALYTH_PRIMARY_ACR = "urn:astralyth:acr:primary";
+
+export function oidcProviderId(issuer: string): "astralythid" | "authentik" {
+  return issuer === ASTRALYTH_ID_ISSUER ? "astralythid" : "authentik";
+}
+
 export const OIDC_LEASE_MS = 300_000;
 export const OIDC_TRANSACTION_MS = 600_000;
 export const OIDC_PRIMARY_FRESH_MS = 3_600_000;
@@ -14,7 +23,7 @@ export class OidcIdentityError extends Error {
 
 export type OidcEvidence = Readonly<{
   issuer: string; subject: string; sid: string; email: string; canonicalEmail: string;
-  emailVerified: boolean; name: string; primaryAt: Date; primaryMethod: "password" | "source";
+  emailVerified: boolean; name: string; primaryAt: Date; primaryMethod: "password" | "source" | "social" | "passkey";
   mfaStatus: "enrolled" | "not_enrolled" | "unknown"; mfaAt: Date | null; providerRevision: string;
 }>;
 
@@ -35,7 +44,6 @@ function claimDate(value: unknown, now: Date): Date {
 }
 
 /** Only call after the OIDC library has verified protocol, signature, audience and nonce.
- * pawket_assurance is an operator-owned scope mapping, never an editable user attribute.
  * This separate policy validation cannot turn an unverified JWT into trusted evidence.
  */
 export function normalizeOidcEvidence(claims: unknown, options: { issuer: string; providerRevision: string; now: Date }): OidcEvidence {
@@ -48,18 +56,27 @@ export function normalizeOidcEvidence(claims: unknown, options: { issuer: string
   let canonicalEmail: string;
   try { canonicalEmail = canonicalizeEmailAddress(email).canonical; } catch { return fail(); }
   if (typeof c.email_verified !== "boolean") fail();
-  const evidence = record(c.pawket_assurance);
-  if (evidence.version !== 1 || evidence.policy !== options.providerRevision) fail();
+  const astralythId = options.issuer === ASTRALYTH_ID_ISSUER;
+  const evidence = record(astralythId ? c.astralyth_assurance : c.pawket_assurance);
+  const policy = astralythId ? ASTRALYTH_ASSURANCE_POLICY : options.providerRevision;
+  if (evidence.version !== 1 || evidence.policy !== policy || policy !== options.providerRevision) fail();
   const primaryAt = claimDate(c.auth_time, options.now);
   if (evidence.primary_at !== c.auth_time) fail();
-  if (evidence.primary_method !== "password" && evidence.primary_method !== "source") fail();
+  const method = evidence.primary_method;
+  if (method !== "password" && method !== "source" && method !== "social" && method !== "passkey") fail();
+  if (astralythId ? method === "source" : method === "social" || method === "passkey") fail();
   const mfaStatus = evidence.mfa_enrolled === true ? "enrolled" : evidence.mfa_enrolled === false ? "not_enrolled" : "unknown";
   const mfaAt = evidence.mfa_at === null || evidence.mfa_at === undefined ? null : claimDate(evidence.mfa_at, options.now);
   if (mfaAt && (mfaStatus !== "enrolled" || mfaAt < primaryAt)) fail();
-  if (mfaAt && (!Array.isArray(c.amr) || !c.amr.includes("mfa"))) fail();
-  const name = typeof c.name === "string" && c.name.trim() && c.name.length <= 100 ? c.name.trim() : "Người dùng Pawket";
+  const hasMfa = Array.isArray(c.amr) && c.amr.includes("mfa");
+  if (mfaAt && !hasMfa) fail();
+  if (astralythId && (mfaStatus === "unknown" || !Array.isArray(c.amr) || evidence.mfa_at === undefined ||
+    hasMfa !== Boolean(mfaAt) || c.acr !== (mfaAt ? ASTRALYTH_MFA_ACR : ASTRALYTH_PRIMARY_ACR) ||
+    (mfaAt && mfaAt.getTime() !== primaryAt.getTime()) || (method === "passkey" && !mfaAt))) fail();
+  const displayName = c.name ?? (astralythId ? c.nickname : undefined);
+  const name = typeof displayName === "string" && displayName.trim() && displayName.length <= 100 ? displayName.trim() : "Người dùng Pawket";
   return Object.freeze({ issuer: options.issuer, subject, sid, email, canonicalEmail, emailVerified: c.email_verified,
-    name, primaryAt, primaryMethod: evidence.primary_method, mfaStatus, mfaAt, providerRevision: options.providerRevision });
+    name, primaryAt, primaryMethod: method, mfaStatus, mfaAt, providerRevision: options.providerRevision });
 }
 
 export function oidcLeaseDeadline(startedAt: Date, sessionExpiresAt: Date): Date {

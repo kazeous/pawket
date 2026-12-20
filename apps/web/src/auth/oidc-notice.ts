@@ -1,13 +1,13 @@
 const notices: Record<string, string> = {
-  auth_moved: "Đăng nhập, đổi mật khẩu và xác thực hai bước đã chuyển sang Astralyth Account.",
+  auth_moved: "Đăng nhập, đổi mật khẩu và xác thực hai bước đã chuyển sang AstralythID.",
   transaction_expired: "Lượt đăng nhập đã hết hạn. Hãy bắt đầu lại.",
   email_unverified: "Hãy xác minh email tại trang tài khoản chung rồi đăng nhập lại.",
   identity_conflict: "Email này đang gắn với một tài khoản Pawket khác. Liên hệ người quản trị để nối đúng tài khoản.",
   actor_changed: "Tài khoản hoặc phiên đã thay đổi. Hãy quay lại thao tác ban đầu bằng đúng tài khoản.",
-  assurance_required: "Cần đăng nhập lại tại Astralyth Account, kèm bước xác thực thứ hai (mã ứng dụng xác thực hoặc khóa truy cập) nếu đã bật.",
+  assurance_required: "Cần đăng nhập lại tại AstralythID, kèm bước xác thực thứ hai (mã ứng dụng xác thực hoặc khóa truy cập) nếu đã bật.",
   session_revoked: "Phiên đã kết thúc. Hãy đăng nhập lại.",
   provider_unavailable: "Hệ thống tài khoản đang gặp sự cố. Hãy thử lại sau. Bạn vẫn có thể xem các trang công khai.",
-  login_required: "Phiên Astralyth Account đã kết thúc. Hãy đăng nhập lại.",
+  login_required: "Phiên AstralythID đã kết thúc. Hãy đăng nhập lại.",
   rate_limited: "Có quá nhiều lượt đăng nhập. Hãy đợi một lúc rồi thử lại.",
   invalid_response: "Chưa thể xác nhận lượt đăng nhập này. Hãy bắt đầu lại.",
 };

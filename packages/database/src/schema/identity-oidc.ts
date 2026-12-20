@@ -74,7 +74,7 @@ export const identityOidcSessions = pgTable("identity_oidc_sessions", {
   foreignKey({ name: "identity_oidc_sessions_account_actor_fk", columns: [t.userId, t.accountId], foreignColumns: [identityAccounts.userId, identityAccounts.id] }).onDelete("restrict"),
   index("identity_oidc_sessions_account_sid_idx").on(t.accountId, t.clientId, t.sid),
   index("identity_oidc_sessions_lease_idx").on(t.idpValidUntil),
-  check("identity_oidc_sessions_primary_method_check", sql`${t.primaryMethod} in ('password', 'source')`),
+  check("identity_oidc_sessions_primary_method_check", sql`${t.primaryMethod} in ('password', 'source', 'social', 'passkey')`),
   check("identity_oidc_sessions_mfa_status_check", sql`${t.mfaStatus} in ('enrolled', 'not_enrolled', 'unknown')`),
   check("identity_oidc_sessions_lease_check", sql`${t.idpValidUntil} > ${t.leaseStartedAt} and ${t.idpValidUntil} <= ${t.leaseStartedAt} + interval '5 minutes' and ${t.evidenceVerifiedAt} >= ${t.leaseStartedAt}`),
 ]);

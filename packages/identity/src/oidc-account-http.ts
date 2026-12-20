@@ -1,4 +1,5 @@
 import { resolveSessionCookie } from "./core-identity-policy.js";
+import { oidcProviderId } from "./oidc-policy.js";
 import type { OidcSessionContext } from "./oidc-session.js";
 
 const headers = { "cache-control": "no-store", "referrer-policy": "no-referrer" };
@@ -7,7 +8,7 @@ export const retiredIdentityResponse: (request?: Request) => Response = () => js
 
 /** Pawket owns local sessions; credential enrollment and recovery belong to the IdP. */
 export function createOidcAccountHttpHandlers(options: {
-  baseURL: string; accountPortalUrl: string;
+  baseURL: string; accountPortalUrl: string; issuer: string;
   authenticate(headers: Headers, allowExpiredLease?: boolean): Promise<OidcSessionContext | null>;
   getMe(userId: string): Promise<Record<string, unknown> | null>;
   listSessions(userId: string, now: Date): Promise<Array<{ id: string; deviceLabel: string; createdAt: Date; lastUsedAt: Date }>>;
@@ -38,7 +39,7 @@ export function createOidcAccountHttpHandlers(options: {
         const session = await actor(request); if (session instanceof Response) return session;
         const user = await options.getMe(session.userId);
         return user ? json(200, { user: { ...user, twoFactorEnabled: session.mfaStatus === "enrolled" },
-          identityProvider: "authentik", accountPortalUrl: options.accountPortalUrl }) : json(401, { code: "AUTHENTICATION_REQUIRED" });
+          identityProvider: oidcProviderId(options.issuer), accountPortalUrl: options.accountPortalUrl }) : json(401, { code: "AUTHENTICATION_REQUIRED" });
       } catch { return unavailable(); }
     },
     async logout(request: Request): Promise<Response> {

@@ -1,3 +1,4 @@
+import { oidcProviderId } from "./oidc-policy.js";
 import { randomUUID } from "node:crypto";
 import { and, eq, isNull, or } from "drizzle-orm";
 import { appendAdminAuditEvent, identityAccounts, identityOidcOwnerLinks, identityRoleGrants, identityUsers, type PawketDatabase } from "@pawket/database";
@@ -33,7 +34,7 @@ export async function prepareOidcOwnerLink(db: PawketDatabase, input: OidcOwnerL
       eq(identityRoleGrants.role, "owner"), eq(identityRoleGrants.state, "active"))).for("share");
     if (!user || !owner || user.accessStatus !== "active" || !user.emailVerified) throw new OidcOwnerLinkError("OWNER_INELIGIBLE");
     const mapped = await tx.select({ id: identityAccounts.id }).from(identityAccounts).where(and(
-      eq(identityAccounts.providerId, "authentik"), eq(identityAccounts.issuer, input.provider.issuer),
+      eq(identityAccounts.providerId, oidcProviderId(input.provider.issuer)), eq(identityAccounts.issuer, input.provider.issuer),
       or(eq(identityAccounts.userId, input.userId), eq(identityAccounts.accountId, input.subject))));
     if (mapped.length) throw new OidcOwnerLinkError("IDENTITY_CONFLICT");
     const pending = await tx.select().from(identityOidcOwnerLinks).where(and(isNull(identityOidcOwnerLinks.consumedAt),

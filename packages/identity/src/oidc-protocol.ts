@@ -1,6 +1,6 @@
 import * as oidc from "openid-client";
 import { createRemoteJWKSet, customFetch as joseFetch, jwtVerify } from "jose";
-import { OidcIdentityError } from "./oidc-policy.js";
+import { ASTRALYTH_ASSURANCE_POLICY, ASTRALYTH_ID_ISSUER, ASTRALYTH_MFA_ACR, OidcIdentityError } from "./oidc-policy.js";
 
 export type OidcProviderConfig = Readonly<{
   issuer: string; clientId: string; clientSecret: string; redirectUri: string;
@@ -47,7 +47,8 @@ export function validateOidcProviderConfig(config: OidcProviderConfig): void {
   validateUrl(config.redirectUri, true);
   if (portal.origin !== issuer.origin || !config.clientId || config.clientId.length > 255 ||
     config.clientSecret.length < 32 || config.clientSecret.length > 2048 ||
-    !/^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$/u.test(config.providerRevision)) {
+    !/^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$/u.test(config.providerRevision) ||
+    (config.issuer === ASTRALYTH_ID_ISSUER && config.providerRevision !== ASTRALYTH_ASSURANCE_POLICY)) {
     throw new Error("Invalid OIDC provider configuration");
   }
 }
@@ -60,6 +61,10 @@ export function createOidcProtocol(config: OidcProviderConfig, dependencies: {
 } = {}) {
   validateOidcProviderConfig(config);
   const allowedOrigin = new URL(config.issuer).origin;
+  const astralythId = config.issuer === ASTRALYTH_ID_ISSUER;
+  const tokenAuthMethod = astralythId ? "client_secret_basic" : "client_secret_post";
+  // Keep POST for legacy authentik, which does not form-decode Basic credentials.
+  const clientAuth = astralythId ? oidc.ClientSecretBasic(config.clientSecret) : oidc.ClientSecretPost(config.clientSecret);
   const fetcher = dependencies.fetch ?? fetch;
   const guardedFetch: typeof fetch = async (input, init) => {
     const url = new URL(input instanceof Request ? input.url : input.toString());
@@ -89,16 +94,14 @@ export function createOidcProtocol(config: OidcProviderConfig, dependencies: {
     if (!configuration) {
       configuration = oidc.discovery(new URL(config.issuer), config.clientId,
         { client_secret: config.clientSecret, id_token_signed_response_alg: "RS256", [oidc.clockTolerance]: 0 },
-        // authentik 2025.10 does not form-decode HTTP Basic credentials. Use its
-        // advertised POST method so client IDs/secrets retain their exact bytes.
-        oidc.ClientSecretPost(config.clientSecret),
+        clientAuth,
         { execute: [oidc.enableNonRepudiationChecks], [oidc.customFetch]: (url, init) => guardedFetch(url, {
           ...init, body: init.body instanceof Uint8Array ? new Uint8Array(init.body).buffer : init.body,
         }), timeout: 5 })
         .then((result) => {
           const metadata = result.serverMetadata();
           if (metadata.issuer !== config.issuer || !metadata.code_challenge_methods_supported?.includes("S256") ||
-            !metadata.token_endpoint_auth_methods_supported?.includes("client_secret_post")) {
+            !metadata.token_endpoint_auth_methods_supported?.includes(tokenAuthMethod)) {
             throw new Error("OIDC metadata mismatch");
           }
           for (const value of [metadata.authorization_endpoint, metadata.token_endpoint, metadata.jwks_uri]) {
@@ -122,11 +125,12 @@ export function createOidcProtocol(config: OidcProviderConfig, dependencies: {
       purpose: "login" | "reauthenticate" | "lease_check" | "step_up" | "owner_link"): Promise<string> {
       const client = await discover();
       return oidc.buildAuthorizationUrl(client, {
-        redirect_uri: config.redirectUri, scope: "openid email pawket_assurance", response_type: "code",
+        redirect_uri: config.redirectUri, scope: astralythId ? "openid email profile" : "openid email pawket_assurance", response_type: "code",
         state: material.state, nonce: material.nonce,
         code_challenge: await oidc.calculatePKCECodeChallenge(material.verifier), code_challenge_method: "S256",
         ...(purpose === "lease_check" ? { prompt: "none" } : purpose === "step_up" || purpose === "owner_link" || purpose === "reauthenticate"
-          ?{ prompt: "login", max_age: String(reauthenticationMaxAgeSeconds) } : {}),
+          ? { prompt: "login", max_age: String(reauthenticationMaxAgeSeconds) } : {}),
+        ...(astralythId && (purpose === "step_up" || purpose === "owner_link") ? { acr_values: ASTRALYTH_MFA_ACR } : {}),
       }).href;
     },
     async exchange(callback: URL, material: OidcAuthorizationMaterial): Promise<Record<string, unknown>> {

@@ -15,20 +15,22 @@ beforeAll(async () => {
 });
 
 function harness(options: { token?: (material: OidcAuthorizationMaterial) => Promise<string>; metadata?: Record<string, unknown>;
-  tokenError?: string; tokenFailure?: "network" | "timeout" | "unavailable" | "oversized";
+  provider?: OidcProviderConfig; tokenError?: string; tokenFailure?: "network" | "timeout" | "unavailable" | "oversized";
   onExchangeFailure?: (diagnostic: { code: string; claim?: string; providerError?: string }) => void;
 } = {}) {
-  const requests: Array<{ url: string; body: string; redirect?: string }> = [];
+  const activeProvider = options.provider ?? provider;
+  const activeOrigin = new URL(activeProvider.issuer).origin;
+  const requests: Array<{ url: string; body: string; authorization: string | null; redirect?: string }> = [];
   const fetcher: typeof fetch = async (input, init) => {
     const url = input instanceof Request ? input.url : input.toString();
-    requests.push({ url, body: init?.body?.toString() ?? "", redirect: init?.redirect });
+    requests.push({ url, body: init?.body?.toString() ?? "", authorization: new Headers(init?.headers).get("authorization"), redirect: init?.redirect });
     if (url.endsWith("/token") && options.tokenFailure === "network") throw new TypeError("fetch failed");
     if (url.endsWith("/token") && options.tokenFailure === "timeout") throw new DOMException("The operation timed out", "TimeoutError");
     if (url.endsWith("/token") && options.tokenFailure === "unavailable") return new Response("bad gateway", { status: 502 });
     if (url.endsWith("/token") && options.tokenFailure === "oversized") return Response.json({ padding: "x".repeat(200_000) });
-    if (url.includes(".well-known")) return Response.json({ issuer: provider.issuer,
-      authorization_endpoint: "https://idp.example/authorize", token_endpoint: "https://idp.example/token",
-      jwks_uri: "https://idp.example/jwks", response_types_supported: ["code"], subject_types_supported: ["public"],
+    if (url.includes(".well-known")) return Response.json({ issuer: activeProvider.issuer,
+      authorization_endpoint: activeOrigin + "/authorize", token_endpoint: activeOrigin + "/token",
+      jwks_uri: activeOrigin + "/jwks", response_types_supported: ["code"], subject_types_supported: ["public"],
       id_token_signing_alg_values_supported: ["RS256"], code_challenge_methods_supported: ["S256"],
       token_endpoint_auth_methods_supported: ["client_secret_post"], ...options.metadata });
     if (url.endsWith("/jwks")) return Response.json({ keys: [jwk] });
@@ -38,9 +40,9 @@ function harness(options: { token?: (material: OidcAuthorizationMaterial) => Pro
       id_token: await (options.token ?? ((m) => signId(m)))(material) });
     throw new Error("Unexpected endpoint");
   };
-  const protocol = createOidcProtocol(provider, { fetch: fetcher, onExchangeFailure: options.onExchangeFailure });
+  const protocol = createOidcProtocol(activeProvider, { fetch: fetcher, onExchangeFailure: options.onExchangeFailure });
   const material = protocol.newAuthorizationMaterial();
-  const callback = new URL(provider.redirectUri); callback.searchParams.set("state", material.state); callback.searchParams.set("code", "synthetic-code");
+  const callback = new URL(activeProvider.redirectUri); callback.searchParams.set("state", material.state); callback.searchParams.set("code", "synthetic-code");
   return { protocol, material, callback, requests };
 }
 async function signId(material: OidcAuthorizationMaterial, claims: Record<string, unknown> = {}, signingKey = key.privateKey, algorithm = "RS256") {
@@ -159,4 +161,20 @@ describe("OIDC protocol boundary", () => {
       old: { iat: at - 301 }, future: { iat: at + 10 }, wrong_audience: { aud: "other-project" } }[kind]!;
     const h = harness(); await expect(h.protocol.verifyLogout(await signLogout(changes), new Date())).rejects.toThrow("invalid_response");
   });
+});
+
+test("uses registered AstralythID scopes, fresh MFA and Basic client authentication", async () => {
+  const live = { ...provider, issuer: "https://account.astralyth.org", clientId: "pawket", providerRevision: "3",
+    accountPortalUrl: "https://account.astralyth.org/account" };
+  const h = harness({ provider: live, metadata: { token_endpoint_auth_methods_supported: ["client_secret_basic"] },
+    token: (material) => signId(material, { iss: live.issuer, aud: live.clientId }) });
+  const url = new URL(await h.protocol.authorizationUrl(h.material, "step_up"));
+  expect(url.searchParams.get("scope")).toBe("openid email profile");
+  expect(url.searchParams.get("acr_values")).toBe("urn:astralyth:acr:mfa");
+  expect(url.searchParams.get("code_challenge_method")).toBe("S256");
+  expect(new URL(await h.protocol.authorizationUrl(h.material, "lease_check")).searchParams.get("prompt")).toBe("none");
+  await expect(h.protocol.exchange(h.callback, h.material)).resolves.toMatchObject({ sub: "subject-1" });
+  const tokenRequest = h.requests.find((request) => request.url.endsWith("/token"))!;
+  expect(tokenRequest.authorization).toMatch(/^Basic /);
+  expect(new URLSearchParams(tokenRequest.body).has("client_secret")).toBe(false);
 });

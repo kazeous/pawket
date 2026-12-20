@@ -35,3 +35,7 @@ describe("OIDC environment", () => {
     expect(oidcSignUpUrl("https://idp.example:8443/nested/if/user/")).toBe("https://idp.example:8443/if/flow/pawket-enrollment-v1/");
   });
 });
+
+test("links production registration to AstralythID", () => {
+  expect(oidcSignUpUrl("https://account.astralyth.org/account")).toBe("https://account.astralyth.org/account/sign-in");
+});

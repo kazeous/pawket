@@ -140,7 +140,8 @@ export const identityAccounts = pgTable(
       sql`(${table.providerId} = 'credential' and ${table.issuer} = 'local:credential')
         or (${table.providerId} = 'google' and ${table.issuer} = 'https://accounts.google.com')
         or (${table.providerId} = 'discord' and ${table.issuer} = 'https://discord.com')
-        or (${table.providerId} = 'authentik' and ${table.issuer} like 'https://%' and ${table.password} is null and ${table.passwordHashVersion} is null)`,
+        or (${table.providerId} = 'authentik' and ${table.issuer} like 'https://%' and ${table.password} is null and ${table.passwordHashVersion} is null)
+        or (${table.providerId} = 'astralythid' and ${table.issuer} = 'https://account.astralyth.org' and ${table.password} is null and ${table.passwordHashVersion} is null)`,
     ),
     check(
       "identity_accounts_no_provider_tokens_check",

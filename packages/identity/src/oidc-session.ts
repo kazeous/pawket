@@ -1,3 +1,4 @@
+import { oidcProviderId } from "./oidc-policy.js";
 import { and, eq, isNull } from "drizzle-orm";
 import {
   identityAccounts, identityOidcSessions, identityRoleGrants, identitySessions, identityUsers,
@@ -28,7 +29,7 @@ export async function readOidcSessionEvidence(tx: PawketTransaction, input: {
     transactionId: identityOidcSessions.transactionId,
   }).from(identityOidcSessions).innerJoin(identityAccounts, eq(identityAccounts.id, identityOidcSessions.accountId))
     .where(and(eq(identityOidcSessions.sessionId, input.sessionId), eq(identityOidcSessions.userId, input.userId),
-      eq(identityAccounts.userId, input.userId), eq(identityAccounts.providerId, "authentik"), eq(identityAccounts.issuer, input.provider.issuer),
+      eq(identityAccounts.userId, input.userId), eq(identityAccounts.providerId, oidcProviderId(input.provider.issuer)), eq(identityAccounts.issuer, input.provider.issuer),
       eq(identityOidcSessions.clientId, input.provider.clientId), eq(identityOidcSessions.providerRevision, input.provider.providerRevision)))
     .limit(1);
   if (!evidence || evidence.idpValidUntil <= input.now) return null;
@@ -59,7 +60,7 @@ export function createOidcSessionResolver(deps: { db: PawketDatabase; provider: 
         idpValidUntil: identityOidcSessions.idpValidUntil }).from(identityOidcSessions)
         .innerJoin(identityAccounts, eq(identityAccounts.id, identityOidcSessions.accountId))
         .where(and(eq(identityOidcSessions.sessionId, session.id), eq(identityOidcSessions.userId, session.userId),
-          eq(identityAccounts.userId, session.userId), eq(identityAccounts.providerId, "authentik"), eq(identityAccounts.issuer, deps.provider.issuer),
+          eq(identityAccounts.userId, session.userId), eq(identityAccounts.providerId, oidcProviderId(deps.provider.issuer)), eq(identityAccounts.issuer, deps.provider.issuer),
           eq(identityOidcSessions.clientId, deps.provider.clientId), eq(identityOidcSessions.providerRevision, deps.provider.providerRevision))).limit(1);
       if (!sidecar) return null;
       const [role] = await tx.select({ id: identityRoleGrants.id }).from(identityRoleGrants).where(and(

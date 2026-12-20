@@ -13,10 +13,10 @@ export default function RegisterPage() {
     <div className="auth-layout reveal">
       <div className="auth-intro"><p className="eyebrow">Bắt đầu</p><h1>Tạo tài khoản Pawket.</h1><p>Một tài khoản chung để đăng nhập Pawket và quản lý bảo mật.</p></div>
       <Card>
-        <CardHeader><CardTitle>Astralyth Account</CardTitle><CardDescription>Đăng ký và xác minh email tại trang tài khoản chung.</CardDescription></CardHeader>
-        <CardContent><p>Sau khi mở liên kết xác minh trong email, quay lại Pawket và đăng nhập.</p></CardContent>
+        <CardHeader><CardTitle>AstralythID</CardTitle><CardDescription>Đăng ký và xác minh email tại trang tài khoản chung.</CardDescription></CardHeader>
+        <CardContent><p>Sau khi xác minh email, quay lại Pawket và đăng nhập.</p></CardContent>
         <CardFooter className="flex flex-wrap gap-3">
-          <a className={buttonVariants()} href={signUpUrl} referrerPolicy="no-referrer">Tạo tài khoản với Astralyth Account</a>
+          <a className={buttonVariants()} href={signUpUrl} referrerPolicy="no-referrer">Tạo tài khoản với AstralythID</a>
           <Link className={buttonVariants({ variant: "ghost" })} href="/sign-in">Đã có tài khoản? Đăng nhập</Link>
         </CardFooter>
       </Card>

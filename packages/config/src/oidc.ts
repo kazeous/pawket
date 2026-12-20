@@ -13,7 +13,11 @@ const schema = z.object({
 export const OIDC_SIGN_UP_FLOW_SLUG = "pawket-enrollment-v1";
 
 export function oidcSignUpUrl(accountPortalUrl: string): string {
-  return new URL(`/if/flow/${OIDC_SIGN_UP_FLOW_SLUG}/`, new URL(accountPortalUrl).origin).href;
+  const portal = new URL(accountPortalUrl);
+  const path = portal.origin === "https://account.astralyth.org" && portal.pathname === "/account"
+    ? "/account/sign-in"
+    : `/if/flow/${OIDC_SIGN_UP_FLOW_SLUG}/`;
+  return new URL(path, portal).href;
 }
 
 /** Workers need the public trust boundary, never the confidential client secret. */

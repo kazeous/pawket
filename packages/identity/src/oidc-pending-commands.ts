@@ -3,7 +3,7 @@ import { and, count, eq, gt, isNull, sql } from "drizzle-orm";
 import { identityAccounts, identityOidcPendingCommands, identityOidcSessions, identitySessions, identityUsers,
   type PawketDatabase, type PawketTransaction } from "@pawket/database";
 import { createLookupHmac, decryptSensitiveField, encryptSensitiveField, type EncryptionKeyring } from "@pawket/security";
-import { OidcIdentityError } from "./oidc-policy.js";
+import { oidcProviderId, OidcIdentityError } from "./oidc-policy.js";
 import { createOidcProofRepository, type OidcFreshness } from "./oidc-proofs.js";
 import type { OidcSessionProvider } from "./oidc-session.js";
 import { safeOidcReturnPath, type OidcActorBinding, type OidcTransaction } from "./oidc-transactions.js";
@@ -51,7 +51,7 @@ export function createOidcPendingCommandRepository(options: {
     const [identity] = await tx.select({ subject: identityAccounts.accountId }).from(identityOidcSessions)
       .innerJoin(identityAccounts, eq(identityAccounts.id, identityOidcSessions.accountId)).where(and(
         eq(identityOidcSessions.sessionId, actor.sessionId), eq(identityOidcSessions.userId, actor.userId), eq(identityAccounts.userId, actor.userId),
-        eq(identityAccounts.providerId, "authentik"), eq(identityAccounts.issuer, options.provider.issuer),
+        eq(identityAccounts.providerId, oidcProviderId(options.provider.issuer)), eq(identityAccounts.issuer, options.provider.issuer),
         eq(identityOidcSessions.clientId, options.provider.clientId), eq(identityOidcSessions.providerRevision, options.provider.providerRevision),
       )).limit(1);
     // Expired lease may preserve a command for reauthentication, never authorize execution.

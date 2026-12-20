@@ -8,7 +8,7 @@ const actor: OidcSessionContext = { userId: "user", sessionId: "session", author
 function fixture(leaseRequired = false) {
   const revoke = vi.fn(async () => true); const revokeAll = vi.fn(async () => 2);
   const authenticate = vi.fn(async () => ({ ...actor, leaseRequired }));
-  return { revoke, revokeAll, authenticate, handlers: createOidcAccountHttpHandlers({ baseURL: "https://pawket.example",
+  return { revoke, revokeAll, authenticate, handlers: createOidcAccountHttpHandlers({ baseURL: "https://pawket.example", issuer: "https://idp.example/application/o/pawket/",
     accountPortalUrl: "https://idp.example/if/user/", authenticate, getMe: async () => ({ id: "user", twoFactorEnabled: true }),
     listSessions: async () => [{ id: "session", deviceLabel: "Browser", createdAt: new Date(), lastUsedAt: new Date() }],
     revokeSession: revoke, revokeAllSessions: revokeAll }) };

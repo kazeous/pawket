@@ -9,7 +9,7 @@ import {
 import { hashOpaqueToken } from "@pawket/security";
 import { normalizeUserAgentFamily } from "./identity-repository.js";
 import { resolveSessionPolicy, type SessionLifetimes } from "./core-identity-policy.js";
-import { assertOidcStepUp, oidcLeaseDeadline, OidcIdentityError, type OidcEvidence } from "./oidc-policy.js";
+import { oidcProviderId, assertOidcStepUp, oidcLeaseDeadline, OidcIdentityError, type OidcEvidence } from "./oidc-policy.js";
 import { lockOidcRevocationScope, type OidcTransaction } from "./oidc-transactions.js";
 import type { OidcLogout, OidcProviderConfig } from "./oidc-protocol.js";
 
@@ -41,7 +41,7 @@ export async function revokeOidcLocalSessions(tx: PawketTransaction, input: {
 }, provider: Pick<OidcProviderConfig, "issuer" | "clientId">): Promise<number> {
   if (!input.sessionId) {
     const accounts = await tx.select({ subject: identityAccounts.accountId }).from(identityAccounts).where(and(
-      eq(identityAccounts.userId, input.userId), eq(identityAccounts.providerId, "authentik"), eq(identityAccounts.issuer, provider.issuer),
+      eq(identityAccounts.userId, input.userId), eq(identityAccounts.providerId, oidcProviderId(provider.issuer)), eq(identityAccounts.issuer, provider.issuer),
     )).orderBy(identityAccounts.accountId);
     for (const account of accounts) {
       await lockOidcRevocationScope(tx, { ...provider, subject: account.subject });
@@ -129,7 +129,7 @@ export function createOidcSessionStore(deps: { db: PawketDatabase; config: OidcP
       await lockEmail(tx, evidence.canonicalEmail);
       if (expired()) return reject("transaction_expired");
       let [account] = await tx.select().from(identityAccounts).where(and(
-        eq(identityAccounts.issuer, config.issuer), eq(identityAccounts.accountId, evidence.subject), eq(identityAccounts.providerId, "authentik"),
+        eq(identityAccounts.issuer, config.issuer), eq(identityAccounts.accountId, evidence.subject), eq(identityAccounts.providerId, oidcProviderId(config.issuer)),
       )).limit(1);
 
       // Existing identities are never located by email. A pin created by an operator is required for linking.
@@ -154,7 +154,7 @@ export function createOidcSessionStore(deps: { db: PawketDatabase; config: OidcP
       if (transaction.purpose === "owner_link") {
         if (!owner) return reject("actor_changed");
         const otherAccounts = await tx.select({ subject: identityAccounts.accountId }).from(identityAccounts).where(and(
-          eq(identityAccounts.userId, user.id), eq(identityAccounts.issuer, config.issuer), eq(identityAccounts.providerId, "authentik"),
+          eq(identityAccounts.userId, user.id), eq(identityAccounts.issuer, config.issuer), eq(identityAccounts.providerId, oidcProviderId(config.issuer)),
         ));
         if (otherAccounts.some((existing) => existing.subject !== evidence.subject)) return reject("identity_conflict");
         try { assertOidcStepUp(evidence, { expectedSubject: transaction.expectedSubject!, requestedAt: transaction.createdAt, now, owner: true }); }
@@ -183,7 +183,7 @@ export function createOidcSessionStore(deps: { db: PawketDatabase; config: OidcP
       }
       if (!account) {
         [account] = await tx.insert(identityAccounts).values({ id: randomUUID(), userId: user.id, issuer: config.issuer,
-          accountId: evidence.subject, providerId: "authentik", createdAt: now, updatedAt: now }).returning();
+          accountId: evidence.subject, providerId: oidcProviderId(config.issuer), createdAt: now, updatedAt: now }).returning();
       }
       if (!account || account.userId !== user.id) return reject("identity_conflict");
       if (transaction.purpose === "lease_check" || transaction.purpose === "step_up") {
@@ -243,7 +243,7 @@ export function createOidcSessionStore(deps: { db: PawketDatabase; config: OidcP
         if (logout.sid && logout.subject) {
           const linkedSubjects = await tx.select({ subject: identityAccounts.accountId }).from(identityOidcSessions)
             .innerJoin(identityAccounts, eq(identityAccounts.id, identityOidcSessions.accountId)).where(and(
-              eq(identityAccounts.issuer, config.issuer), eq(identityAccounts.providerId, "authentik"),
+              eq(identityAccounts.issuer, config.issuer), eq(identityAccounts.providerId, oidcProviderId(config.issuer)),
               eq(identityOidcSessions.clientId, config.clientId), eq(identityOidcSessions.sid, logout.sid),
             ));
           if (linkedSubjects.some((linked) => linked.subject !== logout.subject)) throw new OidcIdentityError("invalid_response");
@@ -262,7 +262,7 @@ export function createOidcSessionStore(deps: { db: PawketDatabase; config: OidcP
         const sessions = await tx.select({ userId: identitySessions.userId, sessionId: identitySessions.id })
           .from(identityOidcSessions).innerJoin(identitySessions, eq(identitySessions.id, identityOidcSessions.sessionId))
           .innerJoin(identityAccounts, eq(identityAccounts.id, identityOidcSessions.accountId))
-          .where(and(eq(identityAccounts.issuer, config.issuer), eq(identityAccounts.providerId, "authentik"),
+          .where(and(eq(identityAccounts.issuer, config.issuer), eq(identityAccounts.providerId, oidcProviderId(config.issuer)),
             eq(identityOidcSessions.clientId, config.clientId), isNull(identitySessions.revokedAt),
             ...(logout.sid ? [eq(identityOidcSessions.sid, logout.sid)] : [eq(identityAccounts.accountId, logout.subject!)])));
         const userIds = [...new Set(sessions.map((session) => session.userId))].sort();
@@ -280,7 +280,7 @@ export function createOidcSessionStore(deps: { db: PawketDatabase; config: OidcP
       await db.transaction(async (tx) => {
         await lockOidcRevocationScope(tx, { issuer: config.issuer, clientId: config.clientId, subject });
         const [account] = await tx.select({ userId: identityAccounts.userId }).from(identityAccounts).where(and(
-          eq(identityAccounts.issuer, config.issuer), eq(identityAccounts.providerId, "authentik"), eq(identityAccounts.accountId, subject),
+          eq(identityAccounts.issuer, config.issuer), eq(identityAccounts.providerId, oidcProviderId(config.issuer)), eq(identityAccounts.accountId, subject),
         )).limit(1);
         if (!account) return;
         await tx.select({ id: identityUsers.id }).from(identityUsers).where(eq(identityUsers.id, account.userId)).for("update");
