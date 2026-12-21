@@ -2,7 +2,7 @@
 
 PostgreSQL runs from the `pawket-postgres` image (`ops/postgres`): the official PostgreSQL 18 image plus pgBackRest, with WAL archiving on and about five minutes of possible data loss (`archive_timeout=300`). A second service, `backup`, runs from the same image and holds only the schedule: a full backup on Sunday 02:00, a differential on Monday to Saturday 02:00 and a restore check at 04:00 on the 1st, all in Asia/Ho_Chi_Minh time. Backups are encrypted (`aes-256-cbc`) before they leave the VM and kept in an S3 bucket in `us-east-1`; four full backups and the WAL they need are retained.
 
-This file covers, in order: the owner steps to set backups up (OS-1 to OS-3), day-to-day operation, restoring production, the off-VM rehearsal and the authentik confirmation (OS-5), rollback, and the evidence template. Detection and response for the alerts is last. Never write a key, passphrase, connection string, bucket name or account id into this file, an incident, a commit or a chat; use placeholders such as `<bucket>` and `<account-id>`.
+This file covers, in order: the owner steps to set backups up (OS-1 to OS-3), day-to-day operation, restoring production, the off-VM rehearsal and the AstralythID confirmation (OS-5), rollback, and the evidence template. Detection and response for the alerts is last. Never write a key, passphrase, connection string, bucket name or account id into this file, an incident, a commit or a chat; use placeholders such as `<bucket>` and `<account-id>`.
 
 Everything here is a read-only check unless a step says it changes something. Backups are inert until `PAWKET_BACKUP_MODE=enabled`: while it is `disabled` the archive command reports success without copying anything, and `full`, `diff` and the restore check do nothing.
 
@@ -384,14 +384,14 @@ Steps, on Docker Desktop in Git Bash (or WSL). In Git Bash run `export MSYS_NO_P
 
 Record the evidence under its own environment heading in `docs/audits/open-findings.md`.
 
-## authentik backup confirmation
+## AstralythID backup confirmation
 
-OS-5, in the same sitting (decision H11). authentik is outside this repository, but restoring Pawket without it leaves nobody able to sign in. Confirm and record, with no secrets:
+OS-5, in the same sitting (decision H11). AstralythID is outside this repository, but restoring Pawket without it leaves nobody able to sign in. Confirm and record, with no secrets:
 
-- authentik has its own scheduled backup of its database and media, stored off the Oracle VM.
+- AstralythID has its own scheduled off-host backup and recovery procedure. See `D:/docs/runbooks/astralythid-production-cutover.md`.
 - The date and size of its most recent successful backup.
 - Where its restore credentials and secret key are kept (the place, not the values), and that they are not only on the VM.
-- Whether a restore of authentik has ever been rehearsed, and the date. If never, record that as an open finding rather than a pass.
+- Whether a restore of AstralythID has ever been rehearsed, and the date. If never, record that as an open finding rather than a pass.
 
 ## Rollback to the stock image
 
@@ -455,7 +455,7 @@ Production restore
   New full backup label:
   Moved copy name / removal date (owner decision) or kept:
 
-authentik
+AstralythID
   Own off-VM backup exists: yes | no
   Last successful backup (date, size):
   Restore rehearsed (date) or never:

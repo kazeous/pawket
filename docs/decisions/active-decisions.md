@@ -46,20 +46,14 @@ Code, migrations and `ops/runbooks/` carry the implementation detail. A decision
 - Passkey-only test account (owner, 2026-11-19). The sole account with only a passkey for the old hostname is a
   disposable vFurst test identity. The owner accepts it may lose access after the scheduled hostname retirement.
 
-- Pawket uses the studio's shared Authentik SSO (OIDC). Public account screens use the studio's account name.
-  Pawket keeps roles and capabilities in its own database; the IdP user type grants none.
-- Account domain cutover (owner, 2026-11-18). Stop serving authentik at `account.reyuugames.com` in the same cutover
-  that moves public sign-in to `account.reiyuu.com`, so the new hostname is the sole public account domain at reopening.
-  [Domain cutover design and outcome](../plans/current-plan.md#reiyuu-account-domain-migration)
-- Shared account-domain dependencies (owner, 2026-11-18). Include the vFurst issuer configuration and sign-in check in
-  the same cutover. The owner also approved the Next.js `16.4.1` to `16.4.5` patch for Pawket release verification.
-- Pawket users are authentik **Internal** users with no admin rights (D5). The IdP is not reconfigured to External.
-- Self-service sign-up and password reset exist before cutover: Cloudflare Turnstile, minimum 12 characters with zxcvbn ≥ 3 and no
-  HIBP check, generic rejection of duplicate emails, hidden username derived from email (D6).
-- The IdP signing key is RSA-2048 (RSA-4096 was too slow on the ARM host). Step-up uses `prompt=login` plus `max_age`; Pawket rejects
-  stale proof (D7).
-- Owner login without TOTP evidence (portal passkey session) shows an interactive retry that starts `prompt=login`; one click, never an
-  automatic redirect.
+- Pawket uses AstralythID at `https://account.astralyth.org` for sign-in, verified
+  email, and MFA (Studio Owner, 2026-12-21 ICT). Pawket retains its local
+  roles and capabilities. Sign-up and account recovery belong to AstralythID.
+- For an owner or sensitive action use fresh primary authentication and
+  AstralythID MFA with an enrolled passkey or authenticator. Preserve the
+  production issuer fence and fix subsequent sign-in incidents on AstralythID.
+  The same-instance Authentik issuer-change CLI is retired. The historical
+  transitions remain in the [account cutover record](../../ops/runbooks/reiyuu-account-cutover.md).
 - Sensitive actions (owner tip policy, owner reviews, payment confirmation, SePay connection, commission settlement, refund-account
   reveal) require a primary and a second-factor proof no older than **60 minutes**. Owner sessions: 30-minute idle, 12-hour absolute.
   The IdP lease check stays at 5 minutes.

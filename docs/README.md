@@ -32,7 +32,7 @@ state is in `D:\GitHub\pawket-docs-backup-2026-10-09.zip` (outside the repo; del
 - `plans/2026-11-19-increment-11-r2-public-pages-plan.md`: Increment 11 R2 (art-first public pages) implementation plan, 7 tasks, approved 2026-11-19; merged as PR #60 (`8d0fc02`).
 - `plans/2026-11-20-increment-11-r3-packages-plan.md`: Increment 11 R3 (package card, package page, `/packages`, home commission section) implementation plan, 6 tasks, approved 2026-11-20; merged as PR #63 (`e08ae95`). Increment 11 is done (closed 2026-11-25).
 - `plans/2026-11-15-audit-onb-2-unmatched-deposit-resolution-plan.md`: audit ONB-2 plan (unmatched deposit resolution, U1–U6), awaiting owner approval.
-- [Reiyuu Account cutover runbook](../ops/runbooks/reiyuu-account-cutover.md) covers the original migration from local credentials to Reiyuu Account SSO.
+- [Reiyuu Account cutover runbook](../ops/runbooks/reiyuu-account-cutover.md) links to the historical migrations. Current AstralythID operations are in `D:/docs/runbooks/astralythid-production-cutover.md`.
 - [Account-domain cutover plan](plans/2026-11-18-account-domain-cutover-plan.md) covers the move to `account.reiyuu.com`, the PostgreSQL issuer transition and production verification.
 - `audits/2026-09-23-increment-5-oauth-plan-contract-gates.md`: referenced from code (`packages/payments/src/sepay-provider.ts`).
 - `audits/scripts/increment6-production-check.sh`: read-only production host check for the final audit.

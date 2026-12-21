@@ -49,8 +49,9 @@ Configure these required values in Coolify:
   `METRICS_TOKEN` must contain at least 32 characters. Keep retired PII keys in
   the keyring until all matching envelopes have been rotated.
 
-Pawket delegates sign-in, email verification, primary authentication and TOTP to
-its dedicated authentik client. Use the exact HTTPS per-provider issuer, callback
+Pawket delegates sign-in, email verification, and MFA to AstralythID. Production
+uses `https://account.astralyth.org`, client `pawket`, provider revision `3`, and
+account portal `https://account.astralyth.org/account`. The client uses callback
 `APP_BASE_URL/api/v1/auth/oidc/callback` and backchannel logout endpoint
 `APP_BASE_URL/api/v1/auth/oidc/backchannel-logout`. Use an RS256 signing key and the
 reviewed email/assurance claims contract. Web receives the confidential client
@@ -59,25 +60,21 @@ longer has direct social, password or local MFA authentication.
 
 Use `link:owner-oidc` to dry-run a pinned mapping for the existing owner. Apply
 requires exact revision/confirmation, evidence references and an exclusive0600
-invitation file in the Linux container. Fresh primary authentication and TOTP in
+invitation file in the Linux container. Fresh primary authentication and MFA in
 the browser complete the link. It neither grants a role nor merges by email.
-The old `recover:owner-mfa` command always refuses; recover at authentik and follow
+The old `recover:owner-mfa` command always refuses; recover through AstralythID and follow
 the audited local session-revocation runbook. `OIDC_OWNER_RECOVERY_*` records the
 external recovery acceptance and rehearsal; it enables no local credential path.
 
-Before cutover, complete real provider acceptance, owner binding and rollback
-rehearsal. Record rollback deadline, responsible operator and backup retention.
-Stop and drain the old credential issuers before activating SSO. Preserve user
-IDs, roles, domain references and historical credentials during that window;
-purging old credential material is a separate authorized cleanup afterward.
-Use `cutover:oidc` for the read-only preflight and audited transition described in
-[Reiyuu Account cutover runbook](ops/runbooks/reiyuu-account-cutover.md). The shared
-database marker prevents legacy session issuance after cutover; it does not
-replace stopping and draining old web/delivery processes.
+The production move and retained legacy identity records are documented in the
+studio cutover runbook at `D:/docs/runbooks/astralythid-production-cutover.md`.
+Use the [provider outage runbook](ops/runbooks/provider-outage.md) for incidents.
+The old `change-oidc-issuer` operator command has been retired. Resolve production
+sign-in problems on AstralythID and keep the recorded issuer fence.
 
 Pawket uses hashed opaque session cookies, local roles and a five-minute IdP
 lease. Sensitive drafts are encrypted and bound to the original account/session
-and exact command. Returning from authentik opens a review; explicit confirmation
+and exact command. Returning from AstralythID opens a review; explicit confirmation
 is required before a business action. Local logout affects Pawket; account-wide
 sign-out belongs to the account portal.
 
