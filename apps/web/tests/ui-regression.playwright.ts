@@ -75,7 +75,7 @@ for (const width of [375, 1440]) {
       await expect(legacyPrimary).toHaveCSS("color", "rgb(26, 21, 5)");
       await snapshot(page, `home-${width}`);
       await page.goto("/sign-in");
-      const email = page.getByRole("button", { name: "Đăng nhập với Astralyth Account" });
+      const email = page.getByRole("button", { name: "Đăng nhập với AstralythID" });
       await tabTo(page, email);
       await assertAccessible(page);
       await snapshot(page, `sign-in-focus-${width}`);
@@ -133,7 +133,7 @@ for (const width of [375, 1440]) {
         await pendingResponse; await route.fulfill({ status: 503, json: { code: "provider_unavailable" } });
       });
       await page.goto("/sign-in");
-      await page.getByRole("button", { name: "Đăng nhập với Astralyth Account", exact: true }).click();
+      await page.getByRole("button", { name: "Đăng nhập với AstralythID", exact: true }).click();
       await expect(page.getByRole("button", { name: "Đang chuyển đến trang tài khoản…" })).toBeDisabled();
       try { await snapshot(page, 'sign-in-pending-' + width); } finally { releaseResponse(); }
       await expect(page.getByRole("alert").filter({ hasText: "Chưa thể kết nối dịch vụ tài khoản." })).toBeVisible();
