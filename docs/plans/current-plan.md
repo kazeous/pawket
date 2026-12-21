@@ -145,6 +145,8 @@ database backups with a verified restore, G-O3 per-switch approvals.
 
 ### Reiyuu Account domain migration
 
+Historical Authentik rollout. Current AstralythID operations are recorded in `D:/docs/runbooks/astralythid-production-cutover.md`.
+
 The cutover completed on 2026-11-19 ICT. See the [implementation and production verification record](2026-11-18-account-domain-cutover-plan.md).
 
 Move the account portal and Pawket's OIDC issuer from `account.reyuugames.com` to `account.reiyuu.com` on the
@@ -232,6 +234,8 @@ Use the [implementation plan](2026-11-18-account-domain-cutover-plan.md) for the
 and production prerequisites.
 
 ### Astralyth Account cutover
+
+Historical Authentik rollout. Current AstralythID operations are recorded in `D:/docs/runbooks/astralythid-production-cutover.md`.
 
 **Owner approval (2026-11-20 ICT).** Move the shared account service to `account.astralyth.org` and use
 **Astralyth Account** on account surfaces. At preflight, discovery and the public RSA signing key matched for Pawket and

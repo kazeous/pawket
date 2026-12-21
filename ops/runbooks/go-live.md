@@ -92,7 +92,7 @@ Gate lines (spec section 9 wave 1 rows, in table order):
 - [ ] **W1-05 I4 manual-confirmation rehearsal, disclosures, abuse, support and monitoring owners**: owner acceptances recorded and the manual confirmation rehearsed; evidence: OS-7 entry in `docs/decisions/active-decisions.md` and smoke step 6.
 - [ ] **W1-06 I3 storage, IAM, derivative restore, ingress isolation, report-queue rehearsal**: private versioned buckets, least-privilege credentials, exact-origin CORS and the derivative restore rehearsal (OS-8); evidence: `ops/runbooks/public-media-backup-restore.md` evidence record; the report queue is exercised in smoke step 8.
 - [ ] **W1-07 I2 Gate 1 rejection cooldown and reopen**: local suite evidence; no production record is created; evidence: the passing identity integration suites named in the audit entry.
-- [ ] **W1-08 I2 Gate 2 provider-link journeys and second-identity authorization matrix**: re-scoped to authentik; matrix from the integration suites, spot-checked in the smoke; evidence: audit entry plus smoke steps 1 to 3.
+- [ ] **W1-08 I2 Gate 2 provider-link journeys and second-identity authorization matrix**: re-scoped to AstralythID; matrix from the integration suites, spot-checked in the smoke; evidence: audit entry plus smoke steps 1 to 3.
 - [ ] **W1-09 I2 Gate 3 no-real-funds creator and payment evidence**: local evidence plus the read-only audit; the synthetic 10,000 VND obligation is never marked sent; evidence: audit entry (aggregate counts inside `BEGIN READ ONLY; ... ROLLBACK;`).
 - [ ] **W1-10 I2 Gate 4 owner acceptances**: SMTP, bot and password-abuse controls, operating bank ownership and access, deposit, refund, reconciliation, liability, accounting and legal handling, privacy and retention including the `us-east-1` cross-border note, production business-calendar snapshot, owner bootstrap and MFA-recovery rehearsal; evidence: OS-7 entries in `docs/decisions/active-decisions.md`, and the deposit, reconciliation and refund acceptances exercised on production data in smoke step 2.
 - [ ] **W1-11 I2 Gate 5 acceptance-matrix alignment**: matrix aligned with the accepted rows; retention enforcement stays a separate decision and stays `report_only`; evidence: `docs/progress/current-status.md` testing backlog updated.
@@ -105,7 +105,7 @@ Gate lines (spec section 9 wave 1 rows, in table order):
 - [ ] **W1-18 Braces advisory exception**: `corepack pnpm audit --prod` shows no unaccepted high or critical advisory, with the braces exception re-checked; evidence: audit entry (wave 1 part of the row, which is also a wave 2 row).
 - [ ] **W1-19 Real email via nodemailer 10, first brand-new sign-up, admin-assisted recovery**: evidence: smoke steps 1 and 7, and the MFA-recovery rehearsal (`ops/runbooks/owner-mfa-break-glass.md`, `ops/runbooks/account-recovery.md`).
 
-Infrastructure gates from spec section 6.2 that are not triage rows but still block the switch: the off-VM restore rehearsal (OS-5) and the authentik backup confirmation are done and recorded in `ops/runbooks/database-backup-restore.md` evidence.
+Infrastructure gates from spec section 6.2 that are not triage rows but still block the switch: the off-VM restore rehearsal (OS-5) and the AstralythID backup confirmation are done and recorded in `ops/runbooks/database-backup-restore.md` evidence.
 
 ## Required Coolify settings per mode
 
@@ -152,7 +152,7 @@ Both must print `ok` before the switch PR merges. A line such as `PUBLIC_MEDIA_S
 
 ## Audit procedure
 
-Controller, OS-10, on the exact candidate revision, per spec section 6.4. Scope: I1 to I4, the owner tip policy, the I8 Stage B pages and APIs, I9 and authentik.
+Controller, OS-10, on the exact candidate revision, per spec section 6.4. Scope: I1 to I4, the owner tip policy, the I8 Stage B pages and APIs, I9 and AstralythID.
 
 Rules:
 
@@ -203,8 +203,8 @@ If any check fails, stop and go to Rollback. Do not change settings in Coolify t
 
 Owner, per spec section 6.5 step 3, on production, after the post-deploy checks pass. Synthetic data only. The step 2 verification deposit and its refund are real transfers between the owner's own accounts. The 10,000 VND tip is a real tip to the owner's own receiving account and is never marked as sent to anyone else. Record each result as pass or fail plus the time; no screenshots of personal or bank data.
 
-1. **Brand-new sign-up.** A brand-new account signs up through the Pawket flow with real email. Expected: the verification email arrives from the SMTP adapter, the link works, the account is signed in through authentik and can open its own settings.
-2. **Creator onboarding.** Nothing in production records an approved creator yet, and the O2a approval rules have never run on production data, so the smoke onboards one. Real money moves twice, the deposit in and the refund out; use only the owner's own bank accounts. The applicant is the owner's non-owner account (the step 1 account will do): signed in through authentik, email verified, aged 18 or over.
+1. **Brand-new sign-up.** A brand-new account signs up through the Pawket flow with real email. Expected: the AstralythID verification code arrives by email and is accepted, then the account signs in and can open its Pawket settings.
+2. **Creator onboarding.** Nothing in production records an approved creator yet, and the O2a approval rules have never run on production data, so the smoke onboards one. Real money moves twice, the deposit in and the refund out; use only the owner's own bank accounts. The applicant is the owner's non-owner account (the step 1 account will do): signed in through AstralythID, email verified, aged 18 or over.
    1. *Apply.* The applicant opens `/creator/apply`, fills in the profile and portfolio, adds the receiving account, accepts the policies and submits. Expected: the policy step shows the published privacy notice and creator terms revisions; the submission is accepted, not refused with 409 `policies_unpublished`; the page shows the application as submitted. Relies on the privacy and retention acceptance, including the `us-east-1` note.
    2. *Issue the deposit challenge.* The owner, on `/admin/creator-applications`, claims the application, opens its detail with a fresh TOTP step-up and issues the deposit challenge for the current revision and receiving account (another step-up). Expected: the challenge is issued, and the applicant's `/creator/apply` page shows the deposit instruction: the exact amount, the operating account, a transfer reference and an expiry. Relies on the operating bank ownership and access acceptance and the deposit acceptance.
    3. *Deposit.* Before that expiry, the applicant transfers exactly that amount with that reference from the receiving account, then reports it sent on the page. Expected: the page shows the report as received.

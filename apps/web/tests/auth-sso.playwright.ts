@@ -55,7 +55,7 @@ for (const width of [375, 1440]) test(`pending review never executes on load and
 test("review rejects an external authorization destination and never executes after failed reauthentication", async ({ page }) => {
   await signIn(page); const executions = await mockReview(page, {});
   await page.route("**/api/v1/auth/oidc/step-up", (route) => route.fulfill({ json: { authorizationUrl: "https://untrusted.example/" } }));
-  await page.goto(`/auth/review/${pendingId}`); await page.getByRole("button", { name: "Xác thực lại với Astralyth Account" }).click();
+  await page.goto(`/auth/review/${pendingId}`); await page.getByRole("button", { name: "Xác thực lại với AstralythID" }).click();
   await expect(page.getByText("Chưa thể hoàn tất yêu cầu.", { exact: false })).toBeVisible();
   expect(executions()).toBe(0); expect(new URL(page.url()).origin).toBe("http://127.0.0.1:4177");
 });
@@ -90,11 +90,11 @@ test("an assurance rejection and the reauth tab force a fresh login instead of r
   });
   await page.goto("/sign-in?notice=assurance_required");
   await expect(page.getByText("mã ứng dụng xác thực hoặc khóa truy cập", { exact: false })).toBeVisible();
-  await page.getByRole("button", { name: "Đăng nhập lại với Astralyth Account", exact: true }).click();
+  await page.getByRole("button", { name: "Đăng nhập lại với AstralythID", exact: true }).click();
   await expect(page.getByRole("alert").filter({ hasText: "Chưa thể kết nối dịch vụ tài khoản." })).toBeVisible();
   await page.goto("/sign-in/reauth");
   await expect(page.getByRole("heading", { name: "Đăng nhập lại để tiếp tục." })).toBeVisible();
-  await page.getByRole("button", { name: "Đăng nhập lại với Astralyth Account", exact: true }).click();
+  await page.getByRole("button", { name: "Đăng nhập lại với AstralythID", exact: true }).click();
   await expect.poll(() => bodies.length).toBe(2);
   expect(bodies).toEqual([{ returnPath: "/settings/security", reauthenticate: true }, { returnPath: "/settings/security", reauthenticate: true }]);
 });

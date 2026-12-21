@@ -9,7 +9,7 @@ const schema = z.object({
   OIDC_ACCOUNT_PORTAL_URL: endpoint,
 });
 
-/** Sign-up flow installed by deploy/authentik/pawket-enrollment-v1.yaml on the account origin. */
+/** Historical sign-up flow identifier retained for legacy portal URLs. */
 export const OIDC_SIGN_UP_FLOW_SLUG = "pawket-enrollment-v1";
 
 export function oidcSignUpUrl(accountPortalUrl: string): string {
