@@ -24,7 +24,10 @@ const ownerEmail = "issuer-owner@example.test";
 const buyerEmail = "issuer-buyer@example.test";
 const opaque = () => randomBytes(32).toString("base64url");
 
-async function beginLogin(provider: typeof oldProvider) {
+async function beginLogin(
+  provider: typeof oldProvider,
+  intent: identity.OidcTransactionIntent = { purpose: "login" },
+) {
   const config = {
     ...provider, clientSecret: opaque(), redirectUri: "http://localhost:3000/callback",
     accountPortalUrl: new URL("/if/user/", provider.issuer).href,
@@ -34,7 +37,7 @@ async function beginLogin(provider: typeof oldProvider) {
   const material = { state: opaque(), nonce: opaque(), verifier: opaque() };
   const browserBinding = opaque();
   const now = new Date();
-  const transaction = await transactions.start({ material, browserBinding, intent: { purpose: "login" }, returnPath: "/", now });
+  const transaction = await transactions.start({ material, browserBinding, intent, returnPath: "/", now });
   const token = opaque();
   return {
     id: transaction.id,
@@ -225,4 +228,30 @@ test("moves identities through two issuer cutovers with independent rollback bou
   const lateRollback = { ...undo, operationReference: "astralyth-rollback-after-retirement-test", now: new Date() };
   await expect(identity.performOidcIssuerChange(db, { ...lateRollback, confirmation: identity.oidcIssuerChangeConfirmation(lateRollback) }))
     .rejects.toMatchObject({ code: "ISSUER_CHANGE_CONFLICT" });
+
+  const production = { issuer: "https://account.astralyth.org", clientId: "pawket", providerRevision: "3" };
+  const newOwnerSubject = randomUUID();
+  const pin = { provider: production, userId: ownerId, subject: newOwnerSubject, operatorReference: "op",
+    evidenceReference: "production-issuer-test", applicationRevision: "candidate", confirmedRevision: "candidate", now: new Date() };
+  const { authorizationVersion } = await identity.prepareOidcOwnerLink(db, {
+    ...pin, mode: "apply", invitation: opaque(), confirmation: identity.oidcOwnerLinkConfirmation(pin),
+  });
+  const ownerEnrollment = await beginLogin(production, {
+    purpose: "owner_link", userId: ownerId, subject: newOwnerSubject, authorizationVersion,
+  });
+  await ownerEnrollment.claim();
+  expect(await ownerEnrollment.complete(newOwnerSubject, "new-issuer-owner@example.test")).toMatchObject({ ok: true, userId: ownerId });
+  await expect(identity.createOidcSessionResolver({ db, provider: production })({ token: ownerEnrollment.token, now: new Date() }))
+    .resolves.toMatchObject({ userId: ownerId, owner: true });
+
+  for (const provider of [{ ...production, clientId: "wrong-client" }, { ...production, providerRevision: "2" }]) {
+    const rejected = await beginLogin(provider);
+    await rejected.claim();
+    await expect(rejected.complete(randomUUID(), `${randomUUID()}@example.test`))
+      .rejects.toMatchObject({ code: "23514", message: "AUTH_MOVED" });
+  }
+  expect((await db.select().from(identityOidcCutover))[0]).toEqual(originalCutover);
+  expect((await db.select().from(identityAccounts).where(eq(identityAccounts.id, ownerMappingId)))[0]).toMatchObject({
+    userId: ownerId, accountId: ownerSubject, issuer: astralythProvider.issuer, providerId: "authentik",
+  });
 }, 30_000);

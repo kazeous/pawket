@@ -477,6 +477,13 @@
       "when": 1797788088413,
       "tag": "0067_astralythid_identity",
       "breakpoints": true
+    },
+    {
+      "idx": 68,
+      "version": "7",
+      "when": 1797834129623,
+      "tag": "0068_astralythid_session_guard",
+      "breakpoints": true
     }
   ]
 }
